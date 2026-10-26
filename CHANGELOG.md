@@ -42,6 +42,12 @@ before two applications were read; the exception and what is owed are in
   (`tests/test_what_a_command_takes.py::test_a_profile_never_names_a_folder_a_picture_may_come_from`,
   `tests/test_js_parity.py::test_text_in_a_profile_is_the_value_of_its_own_setting_or_refused_and_never_a_flag`).
 
+### Changed
+
+- The records of the three reviews of 2026-09-18 refer to each reviewer by number, not by
+  product, and the ledger ids of their findings carry that number (`REV2-`, `REV3-`). A record
+  says how many rounds and how many reviewers; it names none.
+
 ## [0.3.4] - 2026-10-09
 
 No golden moves: a build writes the bytes 0.3.0 wrote, so what was read on them holds
