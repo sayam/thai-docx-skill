@@ -221,7 +221,8 @@ rebase, so each commit should stand on its own.
 shape, not a list of tools: a trailer whose key is a credit (`Co-authored-by:`, `Generated-by:`,
 `Assisted-by:`, `AI-Assistant:`, any `*-Session:`), a line that opens with a credit verb and
 `with`, `by`, `using` or `via` before a name ("Generated with …", "Created by …", "สร้างด้วย …"),
-or a link alone on its line to a session, with an id after the path word. Check a branch with
+also with words before the verb or between it and its name ("Lovingly hand-crafted together with …",
+"Written with the help of …", "สร้างโดยใช้ …"), or a link alone on its line to a session, with an id after the path word. Check a branch with
 `python3 tools/lint_credit_lines.py --range main..HEAD`.
 
 **A commit is written under an address that signed it.** The address in its author field is the
