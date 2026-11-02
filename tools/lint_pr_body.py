@@ -11,7 +11,8 @@ request's description is published under the same name, so it is held to the sam
 
 What is refused is read by its shape in `tools/lint_credit_lines.py`, the checker the `commits` job
 runs on every commit message: a trailer whose key is a credit, a line that opens with a credit verb
-and `with`, `by`, `using` or `via` before a name, a link alone on its line to a session. The first
+and `with`, `by`, `using` or `via` before a name, with or without words before the verb or between it
+and its name, a link alone on its line to a session. The first
 version of this file knew nine tools by name, and a footer naming a tenth passed it (planted and
 measured, 2026-10-14).
 

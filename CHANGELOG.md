@@ -21,6 +21,11 @@ before two applications were read; the exception and what is owed are in
   `Copilot`. A link is a session only with an id after the path word: `/code/README` and
   `/docs/session-handling` pass (`tests/test_credit_lines.py::test_a_credit_is_refused_by_its_shape_whatever_the_tool_is_called`,
   `tests/test_credit_lines.py::test_a_mention_a_path_and_the_signer_s_own_line_pass`).
+- The credit checks read a credit verb after an adverb or a hyphened prefix (`Lovingly hand-crafted by …`),
+  with `together`, `in collaboration with`, `alongside` or `with the help of` before its name, and
+  the Thai `โดยใช้` and `ร่วมกับ`. A mention in the middle of a sentence still passes
+  (`tests/test_credit_lines.py::test_a_credit_with_a_word_before_or_inside_its_verb_is_refused`,
+  `tests/test_credit_lines.py::test_a_worded_mention_or_a_phrase_after_the_verb_passes`).
 - The author check reads a commit's sign-off from its trailer block, the last paragraph, where
   `git commit -s` writes it: the same line quoted in the body signs nothing. Every sign-off is by the commit's
   author or its committer; a `Signed-off-by:` from an address that did neither is named
