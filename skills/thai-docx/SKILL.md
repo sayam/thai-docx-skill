@@ -77,6 +77,7 @@ right), `--page-numbers top-center` or `--page-numbers bottom-center`; heading n
 `--heading-numbers`. Every other flag, its default and an example:
 [references/settings.md](references/settings.md) — page and type, page furniture, tables,
 headings, thesis structure. Read it before you use a flag not named here; never guess a name.
+Tables with Thai: [references/tables.md](references/tables.md).
 
 When the user asks for a change ("ขอฟอนต์ Sarabun ขนาด 14", "add page numbers"), build
 again with every flag of the last build plus the flags for what they now ask (nothing built
