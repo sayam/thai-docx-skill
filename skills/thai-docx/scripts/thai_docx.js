@@ -4975,6 +4975,53 @@ function letterScript(text, last) {
 }
 // Thai marks above and below a consonant take no width of their own when a column is measured
 const THAI_MARKS = new Set([0x0e31, 0x0e34, 0x0e35, 0x0e36, 0x0e37, 0x0e38, 0x0e39, 0x0e3a, 0x0e47, 0x0e48, 0x0e49, 0x0e4a, 0x0e4b, 0x0e4c, 0x0e4d, 0x0e4e]);
+const CELL_MARGIN_TWIPS = 216; // the two cell margins, which a cell's text does not reach
+// How wide a character is, in thousandths of an em, by its class: the mean advance of the class
+// in TH Sarabun New (writer.py's advance_milli says where the figures come from).
+const THAI_VOWEL_LETTERS = new Set("ฯะาำเแโใไๅๆ");
+// a Thai word of up to eight advancing letters, or a run of other characters of up to sixteen, is
+// held on one line (writer.py says why a longer Thai run asks for eight)
+const UNBROKEN_THAI = 8;
+const UNBROKEN_OTHER = 16;
+const WORD_BREAK = /[ \t\n]+/;
+const THAI_RANGE = /[฀-๿]/;
+
+function advanceMilli(ch) {
+  const o = ch.codePointAt(0);
+  if (THAI_MARKS.has(o)) return 0;
+  if (o >= 0x0e01 && o <= 0x0e2e) return 406;
+  if (THAI_VOWEL_LETTERS.has(ch)) return 308;
+  if (o >= 0x0e50 && o <= 0x0e59) return 449;
+  if (o >= 48 && o <= 57) return 362;
+  if (o >= 97 && o <= 122) return 335;
+  if (o >= 65 && o <= 90) return 401;
+  if (o < 128) return 198;
+  return 500;
+}
+
+// The width in twips of the widest word in `text` — text between spaces or line breaks, its
+// first UNBROKEN_CHARS advancing characters — at `hp` half-points, and the word itself.
+function widestWord(text, hp) {
+  let widest = 0;
+  let word = "";
+  for (const token of text.split(WORD_BREAK)) {
+    let milli = 0;
+    let n = 0;
+    const cap = THAI_RANGE.test(token) ? UNBROKEN_THAI : UNBROKEN_OTHER;
+    for (const c of token) {
+      const a = advanceMilli(c);
+      if (a === 0) continue;
+      n += 1;
+      if (n > cap) break;
+      milli += a;
+    }
+    if (milli > widest) {
+      widest = milli;
+      word = token;
+    }
+  }
+  return [Math.floor((widest * hp * 10 + 500) / 1000), word];
+}
 // Word's own table default; with no table style it would otherwise be 0 and text touches the borders
 const CELL_MARGINS = '<w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar>';
 
@@ -5529,24 +5576,60 @@ class Writer {
 
   // Twips per column, filling the text width. `auto`: each column a quarter of an equal
   // share, and the rest shared by the longest line of text the column holds.
+  // Twips per column, filling the text width (writer.py's column_widths says why a column is
+  // never narrower than its longest word under `auto`, and warns under `equal`).
   columnWidths(b) {
     const n = b.aligns.length;
     const width = this.textWidthTwips;
-    if (this.opts.table_widths === "equal") return new Array(n).fill(Math.floor(width / n));
+    const hp = halfUp((this.opts.table_size !== null ? this.opts.table_size : this.opts.size) * 2);
     const need = new Array(n).fill(1);
+    const hold = new Array(n).fill(0);
+    const word = new Array(n).fill("");
     for (const row of b.rows) {
       row.forEach((cell, ci) => {
-        for (const line of inlineText(cell).split("\n")) {
+        const text = inlineText(cell);
+        for (const line of text.split("\n")) {
           let count = 0;
           for (const c of line) if (!THAI_MARKS.has(c.codePointAt(0))) count += 1;
           need[ci] = Math.max(need[ci], count);
         }
+        const [twips, token] = widestWord(text, hp);
+        if (twips + CELL_MARGIN_TWIPS > hold[ci]) {
+          hold[ci] = twips + CELL_MARGIN_TWIPS;
+          word[ci] = token;
+        }
       });
     }
+    if (this.opts.table_widths === "equal") {
+      const share = Math.floor(width / n);
+      const short = [...Array(n).keys()].filter((ci) => hold[ci] > share);
+      if (short.length) {
+        const ci = short.reduce((best, k) => (hold[k] - share > hold[best] - share ? k : best), short[0]);
+        this.layoutWarnings.push("line " + b.line + ": column " + (ci + 1) + " of the table is narrower than its" +
+          " longest word (" + word[ci] + "), which an application breaks inside the word;" +
+          " --table-widths auto gives the column its width");
+      }
+      return new Array(n).fill(share);
+    }
     const floor = Math.floor(width / (4 * n));
-    const spare = width - floor * n;
+    let base = hold.map((h) => Math.max(floor, h));
+    let sumBase = base.reduce((a, k) => a + k, 0);
+    if (sumBase > width) {
+      // not every column can hold its longest word: what each asks above the floor is cut in
+      // the same proportion, and the build says which column is shortest of it
+      const room = width - floor * n;
+      const asked = sumBase - floor * n;
+      base = base.map((h) => floor + Math.floor(((h - floor) * room) / asked));
+      sumBase = base.reduce((a, k) => a + k, 0);
+      let ci = 0;
+      for (let k = 1; k < n; k++) if (hold[k] - base[k] > hold[ci] - base[ci]) ci = k;
+      this.layoutWarnings.push("line " + b.line + ": the table's " + n + " columns cannot all hold their longest" +
+        " word at this width; column " + (ci + 1) + " (" + word[ci] + ") falls shortest of it, and an" +
+        " application breaks inside the word; a smaller --table-size, --landscape or fewer columns would hold it");
+    }
+    const spare = width - sumBase;
     const total = need.reduce((a, k) => a + k, 0);
-    const widths = need.map((k) => floor + Math.floor((spare * k) / total));
+    const widths = base.map((k, ci) => k + Math.floor((spare * need[ci]) / total));
     widths[n - 1] += width - widths.reduce((a, k) => a + k, 0);
     return widths;
   }

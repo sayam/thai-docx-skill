@@ -148,6 +148,64 @@ def letter_script(text: str, last: bool) -> str:
     return ""
 # Word's own table default; with no table style it would otherwise be 0 and text touches the borders
 CELL_MARGINS = '<w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar>'
+CELL_MARGIN_TWIPS = 216  # the two margins above, which a cell's text does not reach
+# How wide a character is, in thousandths of an em, by the class it belongs to — the mean advance
+# of the class in TH Sarabun New (its hmtx and cmap tables, read 2026-12-10): a mark above or
+# below the letter advances nothing; a consonant 0.406; a vowel written as a letter, ๆ and ฯ
+# 0.308; a Thai digit 0.449; an Arabic digit 0.362; a lower-case letter 0.335; an upper-case one
+# 0.401; other ASCII 0.198. A character of another script is taken at half an em. Bold draws
+# about five hundredths wider, which the measure leaves out: it is a floor, not a fit.
+THAI_VOWEL_LETTERS = frozenset("ฯะาำเแโใไๅๆ")
+# What a column is asked to hold on one line: a Thai word of up to eight letters that advance, or
+# a run of other characters — a date, an address, a code, a Latin word — of up to sixteen. A
+# longer Thai run is a phrase, which an application breaks between its words by dictionary; the
+# build has none (ADR 0034) and asks for the first eight letters of it.
+UNBROKEN_THAI = 8
+UNBROKEN_OTHER = 16
+_WORD_BREAK = re.compile("[ \t\n]+")
+_THAI = re.compile("[฀-๿]")
+
+
+def advance_milli(ch: str) -> int:
+    o = ord(ch)
+    if o in THAI_MARKS:
+        return 0
+    if 0x0E01 <= o <= 0x0E2E:
+        return 406
+    if ch in THAI_VOWEL_LETTERS:
+        return 308
+    if 0x0E50 <= o <= 0x0E59:
+        return 449
+    if 48 <= o <= 57:
+        return 362
+    if 97 <= o <= 122:
+        return 335
+    if 65 <= o <= 90:
+        return 401
+    if o < 128:
+        return 198
+    return 500
+
+
+def widest_word(text: str, hp: int) -> tuple[int, str]:
+    """The width in twips of the widest word in `text` — text between spaces or line breaks, its
+    first UNBROKEN_THAI or UNBROKEN_OTHER advancing characters — at `hp` half-points, and the
+    word itself."""
+    widest, word = 0, ""
+    for token in _WORD_BREAK.split(text):
+        milli, n = 0, 0
+        cap = UNBROKEN_THAI if _THAI.search(token) else UNBROKEN_OTHER
+        for c in token:
+            a = advance_milli(c)
+            if a == 0:
+                continue
+            n += 1
+            if n > cap:
+                break
+            milli += a
+        if milli > widest:
+            widest, word = milli, token
+    return (widest * hp * 10 + 500) // 1000, word
 def esc(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
@@ -725,18 +783,43 @@ class Writer:
 
     def column_widths(self, b: dict) -> list[int]:
         """Twips per column, filling the text width. `auto`: each column a quarter of an equal
-        share, and the rest shared by the longest line of text the column holds."""
+        share, or the width of its longest word where that is more, and the rest shared by the
+        longest line of text the column holds. A column narrower than its longest word is broken
+        inside the word by every application (a user's 7-column table drew one letter a line), so
+        `auto` holds the word and `equal`, whose widths are the flag's promise, warns."""
         n, width = len(b["aligns"]), self.text_width_twips
-        if self.opts["table_widths"] == "equal":
-            return [width // n] * n
-        need = [1] * n
+        hp = half_up((self.opts["table_size"] if self.opts["table_size"] is not None else self.opts["size"]) * 2)
+        need, hold, word = [1] * n, [0] * n, [""] * n
         for row in b["rows"]:
             for ci, cell in enumerate(row):
-                for line in md.inline_text(cell).split("\n"):
+                text = md.inline_text(cell)
+                for line in text.split("\n"):
                     need[ci] = max(need[ci], sum(1 for c in line if ord(c) not in THAI_MARKS))
+                twips, token = widest_word(text, hp)
+                if twips + CELL_MARGIN_TWIPS > hold[ci]:
+                    hold[ci], word[ci] = twips + CELL_MARGIN_TWIPS, token
+        if self.opts["table_widths"] == "equal":
+            share = width // n
+            short = [ci for ci in range(n) if hold[ci] > share]
+            if short:
+                ci = max(short, key=lambda ci: hold[ci] - share)
+                self.layout_warnings.append("line " + str(b["line"]) + ": column " + str(ci + 1) + " of the table is narrower than its"
+                                            " longest word (" + word[ci] + "), which an application breaks inside the word;"
+                                            " --table-widths auto gives the column its width")
+            return [share] * n
         floor = width // (4 * n)
-        spare, total = width - floor * n, sum(need)
-        widths = [floor + spare * k // total for k in need]
+        base = [max(floor, h) for h in hold]
+        if sum(base) > width:
+            # not every column can hold its longest word: what each asks above the floor is cut
+            # in the same proportion, and the build says which column is shortest of it
+            room, asked = width - floor * n, sum(base) - floor * n
+            base = [floor + (h - floor) * room // asked for h in base]
+            ci = max(range(n), key=lambda ci: hold[ci] - base[ci])
+            self.layout_warnings.append("line " + str(b["line"]) + ": the table's " + str(n) + " columns cannot all hold their longest"
+                                        " word at this width; column " + str(ci + 1) + " (" + word[ci] + ") falls shortest of it, and an"
+                                        " application breaks inside the word; a smaller --table-size, --landscape or fewer columns would hold it")
+        spare, total = width - sum(base), sum(need)
+        widths = [base[ci] + spare * need[ci] // total for ci in range(n)]
         widths[-1] += width - sum(widths)
         return widths
 
