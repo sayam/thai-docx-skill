@@ -278,7 +278,9 @@ regular file (a FIFO, a device); an output path that is the Markdown file itself
 is not UTF-8 text.
 
 **A picture is fitted to the page** — to the text width, and to the text height too, so a tall
-one no longer runs off the page.
+one no longer runs off the page. Its bytes are written as they came: the build neither resamples
+nor recompresses a picture, so a document holds the sum of its pictures' files, whatever size they
+are drawn at. A picture to be shown small is shrunk before the build, by whatever made it.
 
 **Warned — the file is written, and the warning must be passed to the user:** a flag that changed
 nothing; `--toc` beside `<!-- toc -->`, which gives two tables of contents; `--toc` in a document

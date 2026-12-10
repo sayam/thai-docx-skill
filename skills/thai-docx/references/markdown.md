@@ -34,6 +34,13 @@ footnotes.
   the headings ([heading-styles.md](heading-styles.md)), and other keys are ignored — one that looks like a heading key but is not (`h1`, `Heading-1`) with a warning. Any
   other shape (lists, nesting) is read as ordinary Markdown text.
 
+**Markdown made from text that already exists** — an HTML page, a report typed elsewhere — needs
+CommonMark's own escapes, and nothing of this skill's: a paragraph that opens with `1.` or `1)`
+and a space is a list; `#`, `>`, `-` or `+` at the start of a line opens a heading, a quotation
+or a list; `*`, `_`, `[`, `]`, `<` and `` ` `` inside the text may open formatting. A backslash
+before the character (`1\.`, `\*`, `\<`) keeps it text, and `|` inside a table cell is `\|`.
+The build reads what CommonMark reads, and changes none of it.
+
 A line break inside a paragraph between two Thai characters joins them with no
 space, so wrapping long Thai lines in the Markdown is safe. So does one after a `.` that closes a
 Thai character, before a Thai character: `พ.` and `ศ.` on two lines are `พ.ศ.`. After a comma

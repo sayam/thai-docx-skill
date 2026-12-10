@@ -62,7 +62,9 @@ Table: ผู้ตอบแบบสอบถาม
   any that is read as an ordinary comment.
 - **Pages:** every `#` starts a new page (a section). The cover has no page number; front
   pages count ก ข ค; the chapters restart at 1 and the rest go on from there. Page numbers
-  show only when the build is given them (below).
+  show only when the build is given them (below). A document with no region comments has no
+  sections: nothing starts a new page, and `--heading-numbers` numbers every `#` as 1., 2., 3.
+  — the shape of a short report or a summary.
 - **Chapters:** in `chapters`, `#` reads "บทที่ 1 บทนำ" — the comment alone does this; a
   request for "บทที่ 1" or numbered chapters needs no flag.
 - **Appendices:** in `appendices`, `#` reads "ภาคผนวก ก แบบสอบถาม". Headings in the cover,
