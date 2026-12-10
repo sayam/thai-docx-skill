@@ -213,6 +213,11 @@ class Package(Writer):
             applied += own("TableofFigures", "table of figures")
         if any(item["block"]["t"] == "directive" and item["block"]["name"] == "toc" for item in self.items) and not self.opts["toc"]:
             applied += own("TOC1", "toc 1") + own("TOC2", "toc 2", '<w:ind w:left="240"/>') + own("TOC3", "toc 3", '<w:ind w:left="480"/>')
+        if any(item.get("toc_heading") for item in self.items):
+            # the title above the contents, as Word's own TOC Heading: a level-1 heading's look at
+            # the outline level of body text, which the TOC field (\o, \u) does not collect
+            applied += ('<w:style w:type="paragraph" w:styleId="TOCHeading"><w:name w:val="TOC Heading"/><w:basedOn w:val="Heading1"/>'
+                        '<w:next w:val="Normal"/><w:pPr><w:outlineLvl w:val="9"/></w:pPr></w:style>')
         if self.opts["table_size"] is not None:
             pt = hp(self.opts["table_size"])
             applied += ('<w:style w:type="paragraph" w:styleId="TableText"><w:name w:val="Table Text"/><w:basedOn w:val="Normal"/><w:qFormat/>'

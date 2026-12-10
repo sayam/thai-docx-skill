@@ -376,6 +376,13 @@ function layout(doc, opts) {
     }
     items.push(item);
   });
+  items.forEach((item, i) => {
+    const b = item.block;
+    if (b.t === "directive" && b.name === "toc" && i && items[i - 1].block.t === "heading") {
+      // the heading just above <!-- toc --> is the contents' own title (layout.py says why)
+      items[i - 1].toc_heading = true;
+    }
+  });
   return [items, regions, warnings];
 }
 
@@ -426,7 +433,7 @@ function listEntries(items, name) {
   for (const item of items) {
     const b = item.block;
     if (name === "toc") {
-      if (!item.caption && b.t === "heading" && b.level <= 3) {
+      if (!item.caption && b.t === "heading" && b.level <= 3 && !item.toc_heading) {
         out.push([b.level, oneLine((item.number === undefined ? "" : item.number + " ") + inlineText(b.inlines))]);
       }
     } else if (item.caption && item.caption.kind === LIST_KINDS[name]) {

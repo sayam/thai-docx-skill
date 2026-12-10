@@ -392,6 +392,12 @@ def layout(doc: md.Document, opts: dict) -> tuple[list[dict], list[str], list[st
             else:
                 items[-1]["keep_next"] = True
         items.append(item)
+    for i, item in enumerate(items):
+        b = item["block"]
+        if b["t"] == "directive" and b["name"] == "toc" and i and items[i - 1]["block"]["t"] == "heading":
+            # the heading just above <!-- toc --> is the contents' own title: it is not listed in
+            # them, and its style tells Word so (a user's contents opened with "สารบัญ")
+            items[i - 1]["toc_heading"] = True
     return items, regions, warnings
 
 
@@ -444,7 +450,7 @@ def list_entries(items: list[dict], name: str) -> list[tuple[int, str]]:
     for item in items:
         b = item["block"]
         if name == "toc":
-            if "caption" not in item and b["t"] == "heading" and b["level"] <= 3:
+            if "caption" not in item and b["t"] == "heading" and b["level"] <= 3 and not item.get("toc_heading"):
                 number = item["number"] + " " if "number" in item else ""
                 out.append((b["level"], _one_line(number + md.inline_text(b["inlines"]))))
         elif "caption" in item and item["caption"]["kind"] == LIST_KINDS[name]:

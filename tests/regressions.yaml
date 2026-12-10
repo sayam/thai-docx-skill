@@ -1695,3 +1695,10 @@
   found_by: outside-review
   test:
     - tests/test_build.py::test_an_auto_column_is_never_narrower_than_its_longest_word
+
+- id: V35-13
+  what: the heading written just above `<!-- toc -->` was a Heading1 like any other, so the contents the build wrote, and Word's update of them, listed their own title "สารบัญ" as the first entry
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build.py::test_the_heading_above_the_contents_is_their_title_not_an_entry

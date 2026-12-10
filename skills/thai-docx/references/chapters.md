@@ -85,7 +85,10 @@ Table: ผู้ตอบแบบสอบถาม
   applications draw that file differently — LibreOffice writes `ตารางที่ บทนำ-ก` — so read
   [numbering.md](numbering.md) before you offer it.
 - **Lists:** `<!-- toc -->`, `<!-- list-of-tables -->`, `<!-- list-of-figures -->` are filled in
-  by the build; their page numbers appear once fields are updated ([limits.md](limits.md) §3); write the heading above each yourself. Do not add `--toc` as
+  by the build; their page numbers appear once fields are updated ([limits.md](limits.md) §3); write the heading above each yourself. The heading just above `<!-- toc -->` is the
+  contents' own title: it is drawn as a level-1 heading and is not listed in them (Word's `TOC
+  Heading`); the heading above a list of tables or figures is listed, as a thesis lists its
+  สารบัญตาราง. Do not add `--toc` as
   well: it puts a second table of contents on the cover, and the build warns so. A flag
   whose region or caption the document lacks is warned about too — pass the warning on.
 

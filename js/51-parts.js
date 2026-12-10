@@ -198,6 +198,11 @@ class Package extends Writer {
     if (this.items.some((item) => item.block.t === "directive" && item.block.name === "toc") && !this.opts.toc) {
       applied += own("TOC1", "toc 1") + own("TOC2", "toc 2", '<w:ind w:left="240"/>') + own("TOC3", "toc 3", '<w:ind w:left="480"/>');
     }
+    if (this.items.some((item) => item.toc_heading)) {
+      // the title above the contents, as Word's own TOC Heading (parts.py says why)
+      applied += '<w:style w:type="paragraph" w:styleId="TOCHeading"><w:name w:val="TOC Heading"/><w:basedOn w:val="Heading1"/>' +
+        '<w:next w:val="Normal"/><w:pPr><w:outlineLvl w:val="9"/></w:pPr></w:style>';
+    }
     if (this.opts.table_size !== null) {
       const pt = hp(this.opts.table_size);
       applied += '<w:style w:type="paragraph" w:styleId="TableText"><w:name w:val="Table Text"/><w:basedOn w:val="Normal"/><w:qFormat/>' +
