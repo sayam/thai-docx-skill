@@ -541,6 +541,13 @@ def test_where_this_reading_and_githubs_differ_the_build_stops_at_the_line(tmp_p
         ("<?x?>\n", 1, "HTML blocks are not supported"),
         ("<!DOCTYPE x>\n", 1, "HTML blocks are not supported"),
         ("<![CDATA[x]]>\n", 1, "HTML blocks are not supported"),
+        # a refused tag is named, with the Markdown that stands for it where there is one: a
+        # writer turning an HTML page into Markdown had only "HTML blocks are not supported"
+        ("ก\n\n<div class=\"note\">\nข\n</div>\n", 3,
+         "HTML <div> is not supported; write it as Markdown (a paragraph); only <br>, <sup>, <sub>, <u>, <kbd> inside text, and comments are read"),
+        ("ก <span>ข</span>\n", 1, "HTML <span> is not supported; write it as Markdown (the words themselves); only <br>"),
+        ("<marquee>\nก\n</marquee>\n", 1, "HTML <marquee> is not supported; write it as Markdown; only <br>"),
+        ("<H2>ก</H2>\n", 1, "HTML <H2> is not supported; write it as Markdown (## a heading); only <br>"),
     ]
     for text, line, said in stops:
         (tmp_path / "in.md").write_text(text, encoding="utf-8")

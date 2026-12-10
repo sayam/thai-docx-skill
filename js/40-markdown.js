@@ -9,6 +9,24 @@ const ENTITIES = /*@@ENTITIES@@*/ null;
 
 const FLAGS = ["b", "i", "strike", "code", "u", "sup", "sub"];
 const ALLOWED_TAGS = ["br", "sup", "sub", "u", "kbd"];
+// what a refused tag is written as in Markdown, named in the refusal: a writer turning an HTML
+// page into Markdown asked what to use instead (markdown.py's MARKDOWN_FOR_TAG)
+const MARKDOWN_FOR_TAG = {
+  p: "a paragraph", div: "a paragraph", span: "the words themselves", b: "**bold**", strong: "**bold**",
+  i: "*italic*", em: "*italic*", s: "~~strike~~", del: "~~strike~~", code: "`code`",
+  pre: "a fenced code block", h1: "# a heading", h2: "## a heading", h3: "### a heading",
+  h4: "#### a heading", h5: "##### a heading", h6: "###### a heading", ul: "- a list", ol: "1. a list",
+  li: "a list item", table: "a | table |", img: "![alt](file.png)", a: "[text](url)",
+  blockquote: "> a quotation", hr: "---",
+};
+
+// The refusal of an HTML tag names the tag, the Markdown that stands for it where there is one,
+// and what the build does read (markdown.py's unsupported_tag).
+function unsupportedTag(line, name) {
+  const hint = Object.prototype.hasOwnProperty.call(MARKDOWN_FOR_TAG, name.toLowerCase()) ? MARKDOWN_FOR_TAG[name.toLowerCase()] : null;
+  return new Unsupported(line, "HTML <" + name + "> is not supported; write it as Markdown" + (hint ? " (" + hint + ")" : "") +
+    "; only <br>, <sup>, <sub>, <u>, <kbd> inside text, and comments are read");
+}
 const CODE_INDENT = 4;
 
 // Deepest nesting of blocks, and of inline formatting within a block, that is read —
@@ -667,6 +685,7 @@ function finalizeHtmlBlock(p, b) {
     throw new Unsupported(b.line, "<" + alone[1] + "> alone on its line is an HTML block, which is not supported;" +
       " write it inside a paragraph's text, on the line with the words around it");
   }
+  if (alone !== null) throw unsupportedTag(b.line, alone[1]);
   throw new Unsupported(b.line, "HTML blocks are not supported; only <br>, <sup>, <sub>, <u>, <kbd> inside text, and comments");
 }
 
@@ -1507,7 +1526,7 @@ class InlineParser {
         block.appendChild(node);
         return true;
       }
-      throw new Unsupported(line, "HTML <" + name + "> is not supported; only <br>, <sup>, <sub>, <u>, <kbd> and comments are");
+      throw unsupportedTag(line, name);
     }
     throw new Unsupported(line, "HTML declarations, processing instructions and CDATA are not supported");
   }
