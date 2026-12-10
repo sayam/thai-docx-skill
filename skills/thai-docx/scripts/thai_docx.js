@@ -4767,6 +4767,13 @@ function layout(doc, opts) {
     }
     items.push(item);
   });
+  items.forEach((item, i) => {
+    const b = item.block;
+    if (b.t === "directive" && b.name === "toc" && i && items[i - 1].block.t === "heading") {
+      // the heading just above <!-- toc --> is the contents' own title (layout.py says why)
+      items[i - 1].toc_heading = true;
+    }
+  });
   return [items, regions, warnings];
 }
 
@@ -4817,7 +4824,7 @@ function listEntries(items, name) {
   for (const item of items) {
     const b = item.block;
     if (name === "toc") {
-      if (!item.caption && b.t === "heading" && b.level <= 3) {
+      if (!item.caption && b.t === "heading" && b.level <= 3 && !item.toc_heading) {
         out.push([b.level, oneLine((item.number === undefined ? "" : item.number + " ") + inlineText(b.inlines))]);
       }
     } else if (item.caption && item.caption.kind === LIST_KINDS[name]) {
@@ -5394,7 +5401,7 @@ class Writer {
       } else if (b.t === "heading") {
         this.counts.headings += 1;
         const [inlines, ppr, lead] = this.numberedHeading(item);
-        out.push(this.paragraph(inlines, "Heading" + b.level, ppr, false, lead));
+        out.push(this.paragraph(inlines, item.toc_heading ? "TOCHeading" : "Heading" + b.level, ppr, false, lead));
       } else {
         out.push(this.blocks([b], 0, false, true, Boolean(item.keep_next)));
       }
@@ -5886,6 +5893,11 @@ class Package extends Writer {
     if (this.items.some((item) => item.block.t === "directive" && item.block.name !== "toc")) applied += own("TableofFigures", "table of figures");
     if (this.items.some((item) => item.block.t === "directive" && item.block.name === "toc") && !this.opts.toc) {
       applied += own("TOC1", "toc 1") + own("TOC2", "toc 2", '<w:ind w:left="240"/>') + own("TOC3", "toc 3", '<w:ind w:left="480"/>');
+    }
+    if (this.items.some((item) => item.toc_heading)) {
+      // the title above the contents, as Word's own TOC Heading (parts.py says why)
+      applied += '<w:style w:type="paragraph" w:styleId="TOCHeading"><w:name w:val="TOC Heading"/><w:basedOn w:val="Heading1"/>' +
+        '<w:next w:val="Normal"/><w:pPr><w:outlineLvl w:val="9"/></w:pPr></w:style>';
     }
     if (this.opts.table_size !== null) {
       const pt = hp(this.opts.table_size);

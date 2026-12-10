@@ -1144,3 +1144,25 @@
     - tests/test_js_parity.py::test_command_line_is_the_same
   holds:
     - V35-12
+
+- id: contents-list-their-own-title
+  file: skills/thai-docx/scripts/thai_docx/layout.py
+  find: |-
+    items[i - 1]["toc_heading"] = True
+  replace: |-
+    items[i - 1]["toc_heading"] = False
+  test:
+    - tests/test_build.py::test_the_heading_above_the_contents_is_their_title_not_an_entry
+  holds:
+    - V35-13
+
+- id: js-contents-list-their-own-title
+  file: js/48-layout.js
+  find: |-
+    items[i - 1].toc_heading = true;
+  replace: |-
+    items[i - 1].toc_heading = false;
+  test:
+    - tests/test_js_parity.py::test_command_line_is_the_same
+  holds:
+    - V35-13

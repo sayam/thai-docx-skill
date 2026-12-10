@@ -597,7 +597,8 @@ class Writer:
             elif b["t"] == "heading":
                 self.counts["headings"] += 1
                 inlines, ppr, lead = self.numbered_heading(item)
-                out.append(self.paragraph(inlines, "Heading" + str(b["level"]), ppr, lead=lead))
+                style = "TOCHeading" if item.get("toc_heading") else "Heading" + str(b["level"])
+                out.append(self.paragraph(inlines, style, ppr, lead=lead))
             else:
                 out.append(self.blocks([b], body=True, keep_next=item.get("keep_next", False)))
         return "".join(out)

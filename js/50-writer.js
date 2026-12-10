@@ -560,7 +560,7 @@ class Writer {
       } else if (b.t === "heading") {
         this.counts.headings += 1;
         const [inlines, ppr, lead] = this.numberedHeading(item);
-        out.push(this.paragraph(inlines, "Heading" + b.level, ppr, false, lead));
+        out.push(this.paragraph(inlines, item.toc_heading ? "TOCHeading" : "Heading" + b.level, ppr, false, lead));
       } else {
         out.push(this.blocks([b], 0, false, true, Boolean(item.keep_next)));
       }

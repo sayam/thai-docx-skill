@@ -433,6 +433,32 @@ def test_an_auto_column_is_never_narrower_than_its_longest_word(tmp_path):
         assert result["ok"] and bool(result["warnings"]) == warns, (long_word[:3], result["warnings"])
 
 
+def test_the_heading_above_the_contents_is_their_title_not_an_entry(tmp_path):
+    """A user's contents listed "สารบัญ" as their own first entry: the heading written above
+    <!-- toc --> was a Heading1 like any other, so the build's entries and Word's update both
+    collected it. It is the contents' title: drawn as Word's own TOC Heading — a level-1 heading
+    at the outline level of body text — which the entries and the TOC field leave out (outside
+    review, 2026-12-10)."""
+    text = "**ปก**\n\n<!-- front -->\n\n# สารบัญ\n\n<!-- toc -->\n\n# คำนำ\n\nก\n\n<!-- chapters -->\n\n# บทนำ\n\nข\n"
+    result, out = build(tmp_path, text)
+    with zipfile.ZipFile(out) as zf:
+        doc, styles = zf.read("word/document.xml").decode(), zf.read("word/styles.xml").decode()
+    field = doc[doc.index("TOC "):doc.index("w:fldCharType=\"end\"")]
+    entries = re.findall(r"<w:t[^>]*>([^<]*)</w:t>", field)
+    assert result["ok"] and "สารบัญ" not in entries and "คำนำ" in entries and "".join(entries).count("บทนำ") == 1, entries
+    assert doc.count('<w:pStyle w:val="TOCHeading"/>') == 1 and doc.index('w:val="TOCHeading"') < doc.index("TOC ")
+    assert ('<w:style w:type="paragraph" w:styleId="TOCHeading"><w:name w:val="TOC Heading"/><w:basedOn w:val="Heading1"/>'
+            '<w:next w:val="Normal"/><w:pPr><w:outlineLvl w:val="9"/></w:pPr></w:style>') in styles
+    assert doc.count("<w:sectPr") == 4, "the front page, the preface and the chapter keep their sections"
+    # a contents the flag places has no heading above it, and a heading above a list of tables
+    # is a Heading1 still: a thesis lists its สารบัญตาราง in its สารบัญ
+    result, out = build(tmp_path, "# สารบัญ\n\nก\n", toc=True)
+    assert result["ok"] and "TOCHeading" not in zipfile.ZipFile(out).read("word/styles.xml").decode()
+    lists = "<!-- front -->\n\n# สารบัญตาราง\n\n<!-- list-of-tables -->\n\n<!-- chapters -->\n\n# บทนำ\n\nTable: ก\n\n| ก |\n|---|\n| 1 |\n"
+    result, out = build(tmp_path, lists)
+    assert result["ok"] and "TOCHeading" not in zipfile.ZipFile(out).read("word/styles.xml").decode()
+
+
 def test_page_numbers_go_where_the_flag_places_them(tmp_path):
     cases = (
         (["--page-numbers"], "top-right", "header", "hdr", "right"),
@@ -616,8 +642,9 @@ def test_regions_make_a_section_of_every_chapter_and_page_before_and_after(tmp_p
                         "ตารางที่ 1-1 สาเหตุ", "รูปที่ 1-1 ขั้นตอน", "ตารางที่ 2-1 รูปแบบ", "ตารางที่ 1 ข้อมูล"]
     # ADR 0027: the lists carry their entries, so an application that never updates a field shows them
         # the entry carries the sub-heading's number too: the build writes it, so it knows it
-    assert text[4:10] == ["บทคัดย่อ", "สารบัญ", "บทที่ 1 บทนำ", "1.1 ที่มา", "บทที่ 2 ทฤษฎี", "ภาคผนวก ก"], text[:12]
-    assert doc.count('<w:pStyle w:val="TOC1"/>') == 8 and doc.count('<w:pStyle w:val="TOC2"/>') == 1
+    # the heading above <!-- toc --> is the contents' title, not an entry (V35-13)
+    assert text[4:9] == ["บทคัดย่อ", "บทที่ 1 บทนำ", "1.1 ที่มา", "บทที่ 2 ทฤษฎี", "ภาคผนวก ก"], text[:12]
+    assert doc.count('<w:pStyle w:val="TOC1"/>') == 7 and doc.count('<w:pStyle w:val="TOC2"/>') == 1
     assert '<w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr>' + wr.CS + '</w:rPr><w:t xml:space="preserve">บทคัดย่อ</w:t>' in doc
     # the number is the build's own text: a STYLEREF gave the chapter's title in LibreOffice
     # and a SEQ gave a Thai letter that never restarted (ADR 0036)

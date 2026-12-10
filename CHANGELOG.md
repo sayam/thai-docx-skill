@@ -81,6 +81,14 @@ before two applications were read; the exception and what is owed are in
   sentence, a path, and the signer's own line pass as before
   (`tests/test_credit_lines.py::test_a_credit_is_refused_by_its_shape_whatever_the_tool_is_called`,
   `tests/test_credit_lines.py::test_the_commits_job_and_the_description_check_run_the_checker`).
+- The heading written just above `<!-- toc -->` is the contents' own title, not their first
+  entry. It was a Heading1 like any other, so the entries the build writes, and Word's update of
+  them, both listed "สารบัญ" under สารบัญ. It is now drawn in Word's own `TOC Heading` style — a
+  level-1 heading's look at the outline level of body text, which the TOC field leaves out — and
+  the build's entries leave it out too. The heading above a list of tables or figures is listed
+  still, as a thesis lists its สารบัญตาราง. Every golden built from the thesis fixture moves, in
+  that one paragraph's style and the contents' entries, and is read again before the release
+  (`tests/test_build.py::test_the_heading_above_the_contents_is_their_title_not_an_entry`).
 
 ### Security
 
