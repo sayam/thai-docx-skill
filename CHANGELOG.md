@@ -14,6 +14,19 @@ before two applications were read; the exception and what is owed are in
 
 ### Fixed
 
+- Under `--table-widths auto` a column is never narrower than its longest word. `auto` gave each
+  column a quarter of an equal share and the rest by the length of its text, so a column of short
+  words beside a column of sentences broke its words inside — ลำ/ดับ, 2026-12-/10, a seven-column
+  table drawing an id one letter a line. A word's width is now measured by the class of each
+  character (the mean advance of TH Sarabun New's consonants, vowel letters, digits and Latin
+  letters; a mark above or below the letter counts nothing) — a Thai word of up to eight letters,
+  a date, an address or a code of up to sixteen characters; a longer Thai run is a phrase the
+  application breaks by dictionary — and the column holds it; where the columns cannot all hold their words they share what there is
+  and the build names the column that falls shortest. Under `equal` the widths stay what the
+  flag promises, and the build names a column narrower than its word. Three goldens move in the
+  grid and cell widths of their tables — `thesis-options`, `thesis-layout` and `thesis-auto` —
+  and are read again before the release
+  (`tests/test_build.py::test_an_auto_column_is_never_narrower_than_its_longest_word`).
 - The credit checks read more shapes of the same line: a credit verb with `using` or `via` as
   well as `with` or `by`, a Thai verb (`สร้างด้วย …`), a `:shortcode:` emoji before it, the name
   on the next line, a line ended by a bare CR, a session link written as `[text](link)` or after

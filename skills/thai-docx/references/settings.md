@@ -49,7 +49,7 @@ How tables are laid out.
 | setting | default | flag |
 |---|---|---|
 | table header row | repeats on every page | `--no-repeat-table-header` (and is then no header row to a screen reader either: the file has one mark for both) |
-| table column widths | equal | `--table-widths auto` (wider for longer text) |
+| table column widths | equal | `--table-widths auto` (wider for longer text, and never narrower than a column's longest word: a Thai word of up to eight letters, a date, an address or a code of up to sixteen characters) |
 | table text size | as the body | `--table-size 14` (1–400) |
 
 Without a table, `--no-repeat-table-header` and `--table-widths` change nothing, and the build says so.
