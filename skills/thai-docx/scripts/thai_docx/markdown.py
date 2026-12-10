@@ -44,6 +44,14 @@ ENTITIES: dict[str, str] = json.loads(
 
 FLAGS = ("b", "i", "strike", "code", "u", "sup", "sub")
 ALLOWED_TAGS = ("br", "sup", "sub", "u", "kbd")
+# what a refused tag is written as in Markdown, named in the refusal: a writer turning an HTML
+# page into Markdown asked what to use instead
+MARKDOWN_FOR_TAG = {"p": "a paragraph", "div": "a paragraph", "span": "the words themselves", "b": "**bold**", "strong": "**bold**",
+                    "i": "*italic*", "em": "*italic*", "s": "~~strike~~", "del": "~~strike~~", "code": "`code`",
+                    "pre": "a fenced code block", "h1": "# a heading", "h2": "## a heading", "h3": "### a heading",
+                    "h4": "#### a heading", "h5": "##### a heading", "h6": "###### a heading", "ul": "- a list", "ol": "1. a list",
+                    "li": "a list item", "table": "a | table |", "img": "![alt](file.png)", "a": "[text](url)",
+                    "blockquote": "> a quotation", "hr": "---"}
 # What a link may lead to: a web page or an address. A link with no scheme
 # (`#top`, `other.docx`) is written as it always was.
 ALLOWED_SCHEMES = ("http", "https", "mailto")
@@ -757,7 +765,17 @@ def _finalize_html_block(p, b):
     if b.html_type == 7 and alone is not None and alone.group(1).lower() in ALLOWED_TAGS:
         raise Unsupported(b.line, "<" + alone.group(1) + "> alone on its line is an HTML block, which is not supported;"
                           " write it inside a paragraph's text, on the line with the words around it")
+    if alone is not None:
+        raise unsupported_tag(b.line, alone.group(1))
     raise Unsupported(b.line, "HTML blocks are not supported; only <br>, <sup>, <sub>, <u>, <kbd> inside text, and comments")
+
+
+def unsupported_tag(line: int, name: str) -> "Unsupported":
+    """The refusal of an HTML tag names the tag, the Markdown that stands for it where there is
+    one, and what the build does read."""
+    hint = MARKDOWN_FOR_TAG.get(name.lower())
+    return Unsupported(line, "HTML <" + name + "> is not supported; write it as Markdown" + (" (" + hint + ")" if hint else "")
+                       + "; only <br>, <sup>, <sub>, <u>, <kbd> inside text, and comments are read")
 
 
 _FINALIZE = {
@@ -1621,7 +1639,7 @@ class InlineParser:
                 node.literal = "close" if m.group(2) is not None else "open"
                 block.append_child(node)
                 return True
-            raise Unsupported(line, f"HTML <{name}> is not supported; only <br>, <sup>, <sub>, <u>, <kbd> and comments are")
+            raise unsupported_tag(line, name)
         raise Unsupported(line, "HTML declarations, processing instructions and CDATA are not supported")
 
     def parse_entity(self, block: Node) -> bool:
