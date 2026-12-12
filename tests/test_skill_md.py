@@ -599,6 +599,21 @@ def test_an_agent_that_cannot_find_the_command_stops_and_makes_no_file():
     assert "If the command cannot be found, say so and stop; make no file another way." in run
 
 
+def test_the_line_that_points_to_the_tables_reference_is_the_one_measured():
+    """V35-12 (two users' reports of long documents with many tables): SKILL.md points to
+    references/tables.md in one line under the settings. Haiku built as before with the line there,
+    and opened the reference in no run of one turn
+    (docs/evidence/2026-12-12-model-equivalence-on-the-tables-reference.md). Another wording is
+    another measurement first, and this line changes with the record that measured it."""
+    line = "Tables with Thai: [references/tables.md](references/tables.md)."
+    text = " ".join(SKILL_MD.split())
+    assert text.count(line) == 1
+    assert line in text.split("## Settings", 1)[1].split(" ## ", 1)[0]
+    assert (SKILL / "references" / "tables.md").is_file()
+    record = (ROOT / "docs" / "evidence" / "2026-12-12-model-equivalence-on-the-tables-reference.md").read_text(encoding="utf-8")
+    assert line in " ".join(record.split())
+
+
 def test_the_font_repair_wrote_is_said_only_where_repair_gives_it():
     """C-02 (the documentation audit of 0.3.4): SKILL.md said `repair` "says which complex-script
     font it wrote", which reads as always, where the `font` warning comes only when it wrote one;

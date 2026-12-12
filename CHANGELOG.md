@@ -89,6 +89,20 @@ before two applications were read; the exception and what is owed are in
   still, as a thesis lists its สารบัญตาราง. Every golden built from the thesis fixture moves, in
   that one paragraph's style and the contents' entries, and is read again before the release
   (`tests/test_build.py::test_the_heading_above_the_contents_is_their_title_not_an_entry`).
+- `references/tables.md` says what the build writes for a table and what read well in documents
+  with many of them — two or three columns, a date on two lines of its own, a record as label
+  and value — and `SKILL.md` points to it in one line. With the line there Haiku built as
+  before, three runs of three, and opened the reference in none of twelve; on a seven-column
+  table it passed the build's new warning on in three answers of three, changed no file it was
+  given and added no flag, and once built from a copy under another name
+  ([record](https://github.com/sayam/thai-docx-skill/blob/main/docs/evidence/2026-12-12-model-equivalence-on-the-tables-reference.md);
+  `tests/test_skill_md.py::test_the_line_that_points_to_the_tables_reference_is_the_one_measured`).
+- The refusal of an HTML tag names the tag and the Markdown that stands for it: "HTML <div> is
+  not supported; write it as Markdown (a paragraph); …", where it said "HTML blocks are not
+  supported". Haiku left the user's file as it was and said what to write in three runs of
+  three; on the old words one run of three rewrote the file and built it — a sample, three runs
+  to a cell (the same record;
+  `tests/test_build_writes_what_it_was_given.py::test_where_this_reading_and_githubs_differ_the_build_stops_at_the_line`).
 
 ### Security
 
