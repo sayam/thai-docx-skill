@@ -47,6 +47,18 @@ def by_line(messages: list[str]) -> list[str]:
     return sorted(messages, key=lambda m: int(m.split(":")[0].split()[1]))
 
 
+# What a warning names: a name in quotes or in brackets, a comment, a character by its code, a number
+NAMED = re.compile(r" '[^']*'|\[.*\]|<!--.*?-->|U\+[0-9A-F]+|[0-9]+")
+
+
+def kind(warning: dict) -> str:
+    """What a warning says, without what it names. All that is said of the Markdown is one code, so
+    counted by the code alone twenty formulas would hide the heading level skipped after them. A
+    name stands in quotes, and check.quoted leaves no quote in it, or in brackets, read to the
+    last one: no file can make each of its warnings a kind of its own."""
+    return warning["code"] + ":" + NAMED.sub("", warning["message"])
+
+
 # --- entry ---------------------------------------------------------------------
 
 
@@ -100,13 +112,16 @@ def build_text(text: str, opts: dict, read_image) -> tuple[dict, bytes | None]:
          or any("number" in item or "caption" in item or item["block"]["t"] == "directive" for item in items)),
         ("other text", False in writer.scripts),
     ) if there}
+    warnings, warnings_omitted = check_mod.listed(
+        [{"code": "markdown", "message": m} for m in by_line(writer.style_warnings + writer.layout_warnings + doc.warnings)]
+        + [{"code": "settings", "message": m} for m in settings_warnings(opts, present)] + report.warnings, kind)
+    findings_listed, findings_omitted = check_mod.listed(findings)
     result.update(
         counts={**writer.counts, "runs": report.counts.get("runs", 0)},
-        warnings=[{"code": "markdown", "message": m} for m in by_line(writer.style_warnings + writer.layout_warnings + doc.warnings)]
-        + [{"code": "settings", "message": m} for m in settings_warnings(opts, present)] + report.warnings,
-        findings=findings,
-        sha256=hashlib.sha256(data).hexdigest(),
-        bytes=len(data),
+        warnings=warnings,
+        **({"warnings_omitted": warnings_omitted} if warnings_omitted else {}),
+        findings=findings_listed,
+        **({"findings_omitted": findings_omitted} if findings_omitted else {}),
     )
     # `size` is not a defect in the builder: it says the images the user asked for do not fit
     # in a .docx. SKILL.md reads exit 1 as "a defect in this skill; do not retry", so this
@@ -117,7 +132,11 @@ def build_text(text: str, opts: dict, read_image) -> tuple[dict, bytes | None]:
         result["error"] = ("the document does not fit in a .docx — " + too_big["message"].replace("; refused", "")
                            + "; images are what makes a document this large, so use smaller ones")
         return result, None
-    return result, (None if findings else data)
+    if findings:
+        return result, None
+    # the hash and the size of the file, so only of one that is to be written
+    result.update(sha256=hashlib.sha256(data).hexdigest(), bytes=len(data))
+    return result, data
 
 
 MAX_LINKS = 40
@@ -205,12 +224,13 @@ def image_reader(md_dir: str, allow_dirs: list[str], at_root: bool = False, out_
     seen: set[str] = set()
     total = [0]
 
-    def read(src: str) -> tuple[str, bytes]:
+    def read(given: str) -> tuple[str, bytes]:
+        src = check_mod.quoted_path(given)  # as every message here shows it
         network = "image '" + src + "': a network path is never read (ADR 0040 §4)"
-        if NETWORK.match(src):
+        if NETWORK.match(given):
             raise BuildError(network)  # judged as written: looking it up is what reaches the host
         try:
-            path = real_path(src if os.path.isabs(src) else md_dir + os.sep + src, refuse_network=True)
+            path = real_path(given if os.path.isabs(given) else md_dir + os.sep + given, refuse_network=True)
         except NetworkPath:
             raise BuildError(network) from None
         if path is None:

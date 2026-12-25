@@ -2099,3 +2099,74 @@
   found_by: outside-review
   test:
     - tests/test_what_a_command_takes.py::test_profile_list_marks_as_used_the_profile_a_build_uses
+
+- id: V35-67
+  what: "one finding of `check` joined every value a settings part gives its compatibility mode, however many: a .docx of 17 KB made an answer of 1.3 MB, all of it the file's own words, past a limit of twenty that counts findings"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_what_a_command_takes.py::test_a_mode_declared_many_times_is_shown_three_times_and_counted
+    - tests/test_js_parity.py::test_check_decides_each_named_rule_the_same
+
+- id: V35-68
+  what: "a refusal or a warning of `build` gave what it named of the Markdown whole — a tag, a footnote's or a link definition's label, a link's scheme, a heading style's declaration, a picture's path, a picture pasted as `data:` with every byte of itself — where a name from a .docx is shown through quoted() at 64 characters"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_name_the_markdown_wrote_is_shown_as_a_name_and_no_longer
+    - tests/test_build_writes_what_it_was_given.py::test_a_picture_is_named_in_thai_as_written_and_a_long_path_by_its_end
+    - tests/test_js_parity.py::test_a_name_the_markdown_wrote_is_shown_the_same
+
+- id: V35-69
+  what: "the warnings on a table's widths gave the longest word of a column, and a word is what stands between two spaces: a cell of 300,000 characters, or a sentence joined by no-break spaces, came whole to the agent from a build with no flag"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_column_short_of_its_word_is_named_by_number_and_the_word_by_its_length
+    - tests/test_build.py::test_an_auto_column_is_never_narrower_than_its_longest_word
+
+- id: V35-70
+  what: "the warning on a link wrapped round a picture gave the picture's path and the address as long as the Markdown wrote them: an address of 200,000 characters was an answer of 201 KB"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_a_link_wrapped_round_a_picture_is_named_where_it_is_not_written
+    - tests/test_js_parity.py::test_a_link_wrapped_round_a_picture_is_named_the_same
+
+- id: V35-71
+  what: "`build` listed every warning, where `check` and `repair` list twenty of a code and count the rest: 30,000 link definitions nobody used were an answer of 4.2 MB"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_twenty_warnings_of_a_kind_are_listed_and_the_rest_counted
+    - tests/test_js_parity.py::test_command_line_is_the_same
+
+- id: V35-72
+  what: "a build refused for its size, or stopped by its own check, reported the sha256 and the size of a file it had not written; V3-F-02 closed this for a write that fails and for that alone"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_js_parity.py::test_an_answer_with_no_file_written_gives_no_hash_or_size_of_one
+    - tests/test_oracle_set.py::test_a_document_a_defect_stopped_is_reported_and_is_no_trace
+
+- id: V35-73
+  what: "a refused HTML tag moved in from the margin by spaces or a tab was not named, and an allowed one there, `  <br>`, was refused with a message that named it as allowed: C-06 closed this at the margin alone"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_an_allowed_tag_alone_on_its_line_is_refused_with_the_reason
+    - tests/test_build_writes_what_it_was_given.py::test_where_this_reading_and_githubs_differ_the_build_stops_at_the_line
+
+- id: V35-74
+  what: "started with its standard output closed, the Python ended in a trace and exit 1 before any command ran, and wrote no file, where the JavaScript writes it and exits 0"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_what_a_command_takes.py::test_a_command_started_with_its_output_closed_still_does_its_work
+
+- id: V35-75
+  what: "a build its own check stopped printed every finding, where `check` lists twenty of a code and counts the rest: a defect in the writer is one for each run, and 20,000 paragraphs were an answer of 2.3 MB"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_js_parity.py::test_the_findings_of_a_build_its_own_check_stopped_are_listed_to_twenty

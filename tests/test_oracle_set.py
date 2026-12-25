@@ -13,6 +13,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import oracle_set  # noqa: E402
 
+from thai_docx import writer  # noqa: E402  found where oracle_set put the skill's scripts on the path
+
 
 def test_every_variant_for_every_application_is_its_golden(tmp_path):
     results = oracle_set.write(tmp_path)
@@ -52,6 +54,18 @@ def test_a_question_is_answered_with_the_usage_and_nothing_is_made(tmp_path, mon
         assert oracle_set.main(argv) == 2
         assert "python3 tools/oracle_set.py OUT_DIR" in capsys.readouterr().out
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_document_a_defect_stopped_is_reported_and_is_no_trace(tmp_path, monkeypatch, capsys):
+    """The checklist gives the sha256 of each document, and the answer for one that was not written
+    has none: a refused document ended the tool in a KeyError, where it prints which of them
+    failed and why, and goes on to the others."""
+    monkeypatch.setattr(writer, "CS", "")  # every run of Thai loses its mark, and the build's own check refuses the file
+    monkeypatch.setattr(oracle_set, "VARIANTS", {"sample-basic": oracle_set.VARIANTS["sample-basic"]})
+    assert oracle_set.main([str(tmp_path)]) == 1
+    printed = capsys.readouterr().out.splitlines()
+    assert len(printed) == 5 and all(line.startswith("FAIL sample-basic-") and "'code': '2'" in line for line in printed), printed
+    assert "`not written`" in (tmp_path / "CHECKLIST.md").read_text(encoding="utf-8")
 
 
 def test_the_checklist_asks_whether_two_headings_match():

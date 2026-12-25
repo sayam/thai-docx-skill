@@ -12,6 +12,7 @@ import re
 import struct
 
 from . import markdown as md
+from .check import quoted_path
 from .ooxml import PUNCTUATION, THAI_MARKS, is_complex, is_thai, joins
 from .layout import (CAPTION_STYLE, SECTION_MARK, caption_text, chapter_title, has_thai, heading_styles, image_only, layout,
                      list_entries, list_field, number_text)
@@ -453,13 +454,13 @@ class Writer:
         # a drive letter (`C:\`, `C:/`) is a path, not a URL scheme: it goes to the rules a path
         # goes to, which say whether it is inside the folders a build may read (ADR 0040)
         if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", src) and not re.match(r"^[A-Za-z]:[\\/]", src):
-            raise BuildError("image '" + src + "': remote images are not supported; only local PNG or JPEG files")
+            raise BuildError("image '" + md.quoted_address(src) + "': remote images are not supported; only local PNG or JPEG files")
         path, data = self.read_image(src)
         if path not in self.image_media:
             try:
                 kind, wpx, hpx = _image_size(data)
             except BuildError as exc:  # which picture, when a document holds several
-                raise BuildError("image '" + src + "'" + exc.what[len("image"):]) from None
+                raise BuildError("image '" + quoted_path(src) + "'" + exc.what[len("image"):]) from None
             n = len(self.media) + 1
             self.media.append(("word/media/image" + str(n) + "." + kind, data))
             self.image_media[path] = ("media/image" + str(n) + "." + kind, wpx, hpx)
@@ -815,8 +816,9 @@ class Writer:
             short = [ci for ci in range(n) if hold[ci] > share]
             if short:
                 ci = max(short, key=lambda ci: hold[ci] - share)
+                # how long the word is, never the word: it is the document's text (ADR 0040 §8)
                 self.layout_warnings.append("line " + str(b["line"]) + ": column " + str(ci + 1) + " of the table is narrower than its"
-                                            " longest word (" + word[ci] + "), which an application breaks inside the word;"
+                                            " longest word, " + str(len(word[ci])) + " characters long, which an application breaks inside the word;"
                                             " --table-widths auto gives the column its width")
             return [share] * n
         floor = width // (4 * n)
@@ -828,7 +830,8 @@ class Writer:
             base = [floor + (h - floor) * room // asked for h in base]
             ci = max(range(n), key=lambda ci: hold[ci] - base[ci])
             self.layout_warnings.append("line " + str(b["line"]) + ": the table's " + str(n) + " columns cannot all hold their longest"
-                                        " word at this width; column " + str(ci + 1) + " (" + word[ci] + ") falls shortest of it, and an"
+                                        " word at this width; column " + str(ci + 1) + ", whose longest word is " + str(len(word[ci]))
+                                        + " characters long, falls shortest of it, and an"
                                         " application breaks inside the word; a smaller --table-size, --landscape or fewer columns would hold it")
         spare, total = width - sum(base), sum(need)
         widths = [base[ci] + spare * need[ci] // total for ci in range(n)]

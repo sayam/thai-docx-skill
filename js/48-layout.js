@@ -23,24 +23,24 @@ const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 function declarations(value, line, key) {
   const pieces = [];
   let current = "";
-  let quoted = false;
+  let inQuotes = false;
   for (const ch of value) {
-    if (ch === '"') quoted = !quoted;
-    if (ch === ";" && !quoted) {
+    if (ch === '"') inQuotes = !inQuotes;
+    if (ch === ";" && !inQuotes) {
       pieces.push(current);
       current = "";
     } else {
       current += ch;
     }
   }
-  if (quoted) throw new Unsupported(line, key + ": a double quote is not closed");
+  if (inQuotes) throw new Unsupported(line, key + ": a double quote is not closed");
   pieces.push(current);
   const out = [];
   for (let piece of pieces) {
     piece = stripChars(piece, " \t");
     if (!piece) continue;
     const colon = piece.indexOf(":");
-    if (colon < 0) throw new Unsupported(line, key + ": '" + piece + "' is not a property: value pair");
+    if (colon < 0) throw new Unsupported(line, key + ": '" + quoted(piece) + "' is not a property: value pair");
     out.push([stripChars(piece.slice(0, colon), " \t"), stripChars(piece.slice(colon + 1), " \t")]);
   }
   return out;
@@ -68,7 +68,7 @@ function headingStyles(doc) {
     const line = doc.frontMatterLines.get(key);
     const m = HEADING_KEY.exec(key);
     if (m === null) {
-      if (NEAR_HEADING_KEY.test(key)) warnings.push("line " + line + ": front matter key '" + key + "' is not used; heading styles are heading-1 to heading-6");
+      if (NEAR_HEADING_KEY.test(key)) warnings.push("line " + line + ": front matter key '" + quoted(key) + "' is not used; heading styles are heading-1 to heading-6");
       continue;
     }
     const props = {};
@@ -129,7 +129,7 @@ function headingStyles(doc) {
         if (val !== "always" && val !== "auto") throw new Unsupported(line, where + " takes always or auto");
         props.break = val === "always";
       } else {
-        throw new Unsupported(line, key + ": unknown property '" + name + "'; the heading properties are " + HEADING_PROPERTIES.join(", "));
+        throw new Unsupported(line, key + ": unknown property '" + quoted(name) + "'; the heading properties are " + HEADING_PROPERTIES.join(", "));
       }
     }
     styles.set(Number(m[1]), props);
@@ -330,7 +330,7 @@ function layout(doc, opts) {
     for (const n of b.inlines || []) {
       // FONT_SPACES is every space the input takes: a text of nothing else tells a reader nothing
       if (n.t === "image" && !stripChars(n.alt, FONT_SPACES)) {
-        warnings.push("line " + b.line + ": the image '" + n.src
+        warnings.push("line " + b.line + ": the image '" + quotedPath(n.src)
           + "' has no text between the brackets of ![]; a reader who cannot see it is told nothing");
       }
     }

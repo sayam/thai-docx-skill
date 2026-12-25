@@ -1176,6 +1176,7 @@ function unseenIn(text) {
 // How much of one code the JSON lists, and what a name taken from the file may show — check.py
 // says why (the review of 0.3.0, D-10, D-11).
 const LISTED = 20;
+const VALUES_SHOWN = 3; // of one setting declared again and again, the rest counted
 const QUOTED_MAX = 64;
 const FONT_MAX = 31; // a font's name: 31 characters in Windows and Word (check.py says why)
 // every space the input takes (the others are refused by forbiddenChar): a font's name neither
@@ -1199,10 +1200,20 @@ function quoted(value) {
 }
 
 function quotedTo(value, most) {
-  let shown = "";
-  for (const c of value) shown += PLAIN.has(c) || (c >= "\u0e00" && c <= "\u0e7f") ? c : "?";
-  const chars = [...shown];
-  return chars.length <= most ? shown : chars.slice(0, most - 1).join("") + "…";
+  const shown = [];
+  for (const c of value) {
+    if (shown.length === most) return shown.slice(0, most - 1).join("") + "…"; // read no further (check.py says why)
+    shown.push(PLAIN.has(c) || (c >= "\u0e00" && c <= "\u0e7f") ? c : "?");
+  }
+  return shown.join("");
+}
+
+// The path of a file, cut at its head: the file's own name stands last (check.py's quoted_path).
+function quotedPath(path) {
+  // one unit more than QUOTED_MAX characters can take, a character being one or two: enough to tell
+  // whether there are more, and to show the last of them
+  const chars = [...path.slice(-2 * QUOTED_MAX - 1)];
+  return chars.length <= QUOTED_MAX ? quoted(path) : "…" + quoted(chars.slice(1 - QUOTED_MAX).join(""));
 }
 
 // The spaces other than U+0020 among an array of characters, by code (check.py says why)
@@ -1212,18 +1223,19 @@ function spacesNamed(spaces) {
   return codes.length ? " (" + codes.join(", ") + ")" : "";
 }
 
-// At most LISTED items of each code, in order, and how many of each code were left out.
-function listed(items) {
+// At most LISTED items of each kind — of each code, where `kind` says nothing finer — in order,
+// and how many of each code were left out.
+function listed(items, kind = (item) => item.code) {
   const seen = new Map();
-  const kept = [], omitted = [];
+  const kept = [];
+  const omitted = new Map();
   for (const item of items) {
-    const n = (seen.get(item.code) || 0) + 1;
-    seen.set(item.code, n);
-    if (n <= LISTED) kept.push(item);
-    else if (n === LISTED + 1) omitted.push({ code: item.code, count: 1 });
-    else omitted.find((o) => o.code === item.code).count += 1;
+    const of = kind(item);
+    seen.set(of, (seen.get(of) || 0) + 1);
+    if (seen.get(of) <= LISTED) kept.push(item);
+    else omitted.set(item.code, (omitted.get(item.code) || 0) + 1);
   }
-  return [kept, omitted];
+  return [kept, [...omitted].map(([code, count]) => ({ code, count }))];
 }
 
 class Report {
@@ -1537,8 +1549,9 @@ function checkSettings(part, root, report) {
     if (cs.get(w("name")) === "compatibilityMode" && cs.get(w("uri")) === COMPAT_URI) modes.push(cs.get(w("val")));
   }
   if (!(modes.length === 1 && modes[0] === "15")) {
-    const shown = modes.map((m) => (m === null ? "no w:val" : quoted(m))).join(", ");
-    report.find("1", part, "compatibilityMode declared as " + (shown || "nothing") + "; must be exactly one 15");
+    const shown = modes.slice(0, VALUES_SHOWN).map((m) => (m === null ? "no w:val" : quoted(m))).join(", ");
+    const more = modes.length > VALUES_SHOWN ? " and " + (modes.length - VALUES_SHOWN) + " more" : "";
+    report.find("1", part, "compatibilityMode declared as " + (shown || "nothing") + more + "; must be exactly one 15");
   }
 }
 
@@ -1825,7 +1838,7 @@ const MARKDOWN_FOR_TAG = {
 // and what the build does read (markdown.py's unsupported_tag).
 function unsupportedTag(line, name) {
   const hint = Object.prototype.hasOwnProperty.call(MARKDOWN_FOR_TAG, name.toLowerCase()) ? MARKDOWN_FOR_TAG[name.toLowerCase()] : null;
-  return new Unsupported(line, "HTML <" + name + "> is not supported; write it as Markdown" + (hint ? " (" + hint + ")" : "") +
+  return new Unsupported(line, "HTML <" + quoted(name) + "> is not supported; write it as Markdown" + (hint ? " (" + hint + ")" : "") +
     "; only <br>, <sup>, <sub>, <u>, <kbd> inside text, and comments are read");
 }
 const CODE_INDENT = 4;
@@ -1915,6 +1928,14 @@ const ALLOWED_SCHEMES = ["http", "https", "mailto"];
 function refusedScheme(dest) {
   const m = /^[A-Za-z][A-Za-z0-9+.-]*(?=:)/.exec(dest);
   return m !== null && !ALLOWED_SCHEMES.includes(m[0].toLowerCase()) ? m[0] : null;
+}
+
+// Where a link or a remote picture leads, as a message shows it: a scheme a link may have keeps its
+// `:` (markdown.py's quoted_address says why).
+function quotedAddress(dest) {
+  const m = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(dest);
+  const own = m === null || refusedScheme(dest) !== null ? 0 : m[0].length;
+  return dest.slice(0, own) + quotedTo(dest.slice(own), QUOTED_MAX - own);
 }
 
 // A character this skill refuses in its input: controls, the invisible characters of ADR 0023
@@ -2488,8 +2509,9 @@ function finalizeHtmlBlock(p, b) {
     return;
   }
   // a tag this skill takes, alone on its line, is still an HTML block by CommonMark: say so,
-  // rather than refuse a tag the message goes on to name as supported
-  const alone = /^<\/?([A-Za-z][A-Za-z0-9-]*)/.exec(b.stringContent);
+  // rather than refuse a tag the message goes on to name as supported (spaces or tabs may stand
+  // before it)
+  const alone = /^[ \t]*<\/?([A-Za-z][A-Za-z0-9-]*)/.exec(b.stringContent);
   if (b.htmlType === 7 && alone !== null && ALLOWED_TAGS.includes(alone[1].toLowerCase())) {
     throw new Unsupported(b.line, "<" + alone[1] + "> alone on its line is an HTML block, which is not supported;" +
       " write it inside a paragraph's text, on the line with the words around it");
@@ -2812,7 +2834,7 @@ function startFootnoteDef(p) {
   fn.label = m[1];
   // matched in any case, as cmark-gfm matches it (markdown.py says why)
   const key = normalizeLabel(fn.label);
-  if (p.footnoteDefs.has(key)) throw new Unsupported(p.lineNumber, "footnote [^" + fn.label + "] is defined twice");
+  if (p.footnoteDefs.has(key)) throw new Unsupported(p.lineNumber, "footnote [^" + quoted(fn.label) + "] is defined twice");
   p.footnoteDefs.set(key, fn);
   return 1;
 }
@@ -3240,7 +3262,7 @@ class InlineParser {
     }
     if (matched) {
       if (!isImage && refusedScheme(dest) !== null) {
-        throw new Unsupported(this.lineAt(this.pos), "a link leads only to http, https or mailto; this one leads to " + refusedScheme(dest) + ":");
+        throw new Unsupported(this.lineAt(this.pos), "a link leads only to http, https or mailto; this one leads to " + quoted(refusedScheme(dest)) + ":");
       }
       const node = new Node(isImage ? "image" : "link");
       node.destination = dest;
@@ -3307,7 +3329,7 @@ class InlineParser {
     if (m !== null) {
       const dest = m.slice(1, -1);
       if (refusedScheme(dest) !== null) {
-        throw new Unsupported(this.lineAt(this.pos), "a link leads only to http, https or mailto; this one leads to " + refusedScheme(dest) + ":");
+        throw new Unsupported(this.lineAt(this.pos), "a link leads only to http, https or mailto; this one leads to " + quoted(refusedScheme(dest)) + ":");
       }
       const node = new Node("link");
       node.destination = dest;
@@ -3713,7 +3735,7 @@ function parseMarkdown(text) {
   doc.blocks = toBlocks(bp, root, doc);
   for (const fn of bp.footnoteDefs.values()) {
     if (!doc.footnotes.has(fn.label)) {
-      throw new Unsupported(fn.line, "footnote [^" + fn.label + "] is defined but never referenced; nothing may be dropped silently (ADR 0023)");
+      throw new Unsupported(fn.line, "footnote [^" + quoted(fn.label) + "] is defined but never referenced; nothing may be dropped silently (ADR 0023)");
     }
   }
   // a link definition nobody refers to is dropped by CommonMark itself. This project promises
@@ -3721,7 +3743,7 @@ function parseMarkdown(text) {
   // refusal, because unlike a footnote it takes no room in the document either way.
   for (const [label, [line, written]] of bp.refLines) {
     if (!bp.refsUsed.has(label)) {
-      bp.warnings.push("line " + line + ": the link definition [" + written
+      bp.warnings.push("line " + line + ": the link definition [" + quoted(written)
         + "] is never used; it is not written into the document");
     }
   }
@@ -3824,8 +3846,8 @@ function toInlines(bp, block, doc) {
       } else if (t === "image") {
         // a picture is written with no link, and the build says so (markdown.py's _inlines)
         if (link) {
-          bp.warnings.push("line " + block.line + ": the link on the image '" + n.destination +
-            "' is not written, only the picture; it led to " + link);
+          bp.warnings.push("line " + block.line + ": the link on the image '" + quotedPath(n.destination) +
+            "' is not written, only the picture; it led to '" + quotedAddress(link) + "'");
         }
         out.push(["image", n.destination, plainOf(n), n.title || "", n.line]);
       } else if (t === "footnote_ref") {
@@ -3979,7 +4001,8 @@ function toBlocks(bp, node, doc) {
         if (meant && d && d[1] === meant) {
           bp.warnings.push("line " + child.line + ": <!-- " + meant + " --> works only at the top level, not inside a list, quotation or footnote; read as a comment");
         } else if (meant) {
-          bp.warnings.push("line " + child.line + ": " + body + " is read as a comment; the comment that works is <!-- " + meant + " -->");
+          const written = body.replace(/[ \t]+/g, " "); // a few letters, with any number of spaces round them
+          bp.warnings.push("line " + child.line + ": " + written + " is read as a comment; the comment that works is <!-- " + meant + " -->");
         }
       }
     } else if (t === "code_block") {
@@ -4474,24 +4497,24 @@ const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 function declarations(value, line, key) {
   const pieces = [];
   let current = "";
-  let quoted = false;
+  let inQuotes = false;
   for (const ch of value) {
-    if (ch === '"') quoted = !quoted;
-    if (ch === ";" && !quoted) {
+    if (ch === '"') inQuotes = !inQuotes;
+    if (ch === ";" && !inQuotes) {
       pieces.push(current);
       current = "";
     } else {
       current += ch;
     }
   }
-  if (quoted) throw new Unsupported(line, key + ": a double quote is not closed");
+  if (inQuotes) throw new Unsupported(line, key + ": a double quote is not closed");
   pieces.push(current);
   const out = [];
   for (let piece of pieces) {
     piece = stripChars(piece, " \t");
     if (!piece) continue;
     const colon = piece.indexOf(":");
-    if (colon < 0) throw new Unsupported(line, key + ": '" + piece + "' is not a property: value pair");
+    if (colon < 0) throw new Unsupported(line, key + ": '" + quoted(piece) + "' is not a property: value pair");
     out.push([stripChars(piece.slice(0, colon), " \t"), stripChars(piece.slice(colon + 1), " \t")]);
   }
   return out;
@@ -4519,7 +4542,7 @@ function headingStyles(doc) {
     const line = doc.frontMatterLines.get(key);
     const m = HEADING_KEY.exec(key);
     if (m === null) {
-      if (NEAR_HEADING_KEY.test(key)) warnings.push("line " + line + ": front matter key '" + key + "' is not used; heading styles are heading-1 to heading-6");
+      if (NEAR_HEADING_KEY.test(key)) warnings.push("line " + line + ": front matter key '" + quoted(key) + "' is not used; heading styles are heading-1 to heading-6");
       continue;
     }
     const props = {};
@@ -4580,7 +4603,7 @@ function headingStyles(doc) {
         if (val !== "always" && val !== "auto") throw new Unsupported(line, where + " takes always or auto");
         props.break = val === "always";
       } else {
-        throw new Unsupported(line, key + ": unknown property '" + name + "'; the heading properties are " + HEADING_PROPERTIES.join(", "));
+        throw new Unsupported(line, key + ": unknown property '" + quoted(name) + "'; the heading properties are " + HEADING_PROPERTIES.join(", "));
       }
     }
     styles.set(Number(m[1]), props);
@@ -4781,7 +4804,7 @@ function layout(doc, opts) {
     for (const n of b.inlines || []) {
       // FONT_SPACES is every space the input takes: a text of nothing else tells a reader nothing
       if (n.t === "image" && !stripChars(n.alt, FONT_SPACES)) {
-        warnings.push("line " + b.line + ": the image '" + n.src
+        warnings.push("line " + b.line + ": the image '" + quotedPath(n.src)
           + "' has no text between the brackets of ![]; a reader who cannot see it is told nothing");
       }
     }
@@ -5316,7 +5339,7 @@ class Writer {
     const src = node.src;
     // a drive letter is a path, not a URL scheme (writer.py says why)
     if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(src) && !/^[A-Za-z]:[\\/]/.test(src)) {
-      throw new BuildError("image '" + src + "': remote images are not supported; only local PNG or JPEG files");
+      throw new BuildError("image '" + quotedAddress(src) + "': remote images are not supported; only local PNG or JPEG files");
     }
     const [path, data] = this.readImage(src);
     if (!this.imageMedia.has(path)) {
@@ -5325,7 +5348,7 @@ class Writer {
         size = imageSize(data);
       } catch (e) {
         if (!(e instanceof BuildError)) throw e;
-        throw new BuildError("image '" + src + "'" + e.what.slice("image".length)); // which picture
+        throw new BuildError("image '" + quotedPath(src) + "'" + e.what.slice("image".length)); // which picture
       }
       const [kind, wpx, hpx] = size;
       const n = this.media.length + 1;
@@ -5682,7 +5705,7 @@ class Writer {
       if (short.length) {
         const ci = short.reduce((best, k) => (hold[k] - share > hold[best] - share ? k : best), short[0]);
         this.layoutWarnings.push("line " + b.line + ": column " + (ci + 1) + " of the table is narrower than its" +
-          " longest word (" + word[ci] + "), which an application breaks inside the word;" +
+          " longest word, " + codePointLength(word[ci]) + " characters long, which an application breaks inside the word;" +
           " --table-widths auto gives the column its width");
       }
       return new Array(n).fill(share);
@@ -5700,7 +5723,8 @@ class Writer {
       let ci = 0;
       for (let k = 1; k < n; k++) if (hold[k] - base[k] > hold[ci] - base[ci]) ci = k;
       this.layoutWarnings.push("line " + b.line + ": the table's " + n + " columns cannot all hold their longest" +
-        " word at this width; column " + (ci + 1) + " (" + word[ci] + ") falls shortest of it, and an" +
+        " word at this width; column " + (ci + 1) + ", whose longest word is " + codePointLength(word[ci]) +
+        " characters long, falls shortest of it, and an" +
         " application breaks inside the word; a smaller --table-size, --landscape or fewer columns would hold it");
     }
     const spare = width - sumBase;
@@ -6372,6 +6396,12 @@ function byLine(messages) {
   return messages.map((m, k) => [parseInt(m.split(":")[0].split(" ")[1], 10), k, m]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
 }
 
+// What a warning says, without what it names (build.py's kind says why)
+const NAMED = / '[^']*'|\[.*\]|<!--.*?-->|U\+[0-9A-F]+|[0-9]+/g;
+function kindOfWarning(warning) {
+  return warning.code + ":" + warning.message.replace(NAMED, "");
+}
+
 // The build from Markdown text to package bytes: [outcome, bytes-or-null].
 // `readImage(src)` returns [resolvedPath, Uint8Array] or throws BuildError.
 function buildText(text, opts, readImage) {
@@ -6430,13 +6460,16 @@ function buildText(text, opts, readImage) {
       || items.some((item) => item.number !== undefined || item.caption !== undefined || item.block.t === "directive")],
     ["other text", writer.scripts.has(false)],
   ].filter(([, there]) => there).map(([name]) => name));
+  const [warnings, warningsOmitted] = listed(
+    byLine([...writer.styleWarnings, ...writer.layoutWarnings, ...doc.warnings]).map((m) => ({ code: "markdown", message: m }))
+      .concat(settingsWarnings(opts, present).map((m) => ({ code: "settings", message: m }))).concat(report.warnings), kindOfWarning);
+  const [findingsListed, findingsOmitted] = listed(findings);
   const outcome = {
     counts: { ...writer.counts, runs: report.counts.runs || 0 },
-    warnings: byLine([...writer.styleWarnings, ...writer.layoutWarnings, ...doc.warnings]).map((m) => ({ code: "markdown", message: m }))
-      .concat(settingsWarnings(opts, present).map((m) => ({ code: "settings", message: m }))).concat(report.warnings),
-    findings,
-    sha256: sha256Hex(data),
-    bytes: data.length,
+    warnings,
+    ...(warningsOmitted.length ? { warnings_omitted: warningsOmitted } : {}),
+    findings: findingsListed,
+    ...(findingsOmitted.length ? { findings_omitted: findingsOmitted } : {}),
   };
   // `size` is not a defect in the builder: it says the images the user asked for do not fit
   // in a .docx. SKILL.md reads exit 1 as "a defect in this skill; do not retry", so this
@@ -6448,7 +6481,11 @@ function buildText(text, opts, readImage) {
       + "; images are what makes a document this large, so use smaller ones";
     return [outcome, null];
   }
-  return [outcome, findings.length ? null : data];
+  if (findings.length) return [outcome, null];
+  // the hash and the size of the file, so only of one that is to be written
+  outcome.sha256 = sha256Hex(data);
+  outcome.bytes = data.length;
+  return [outcome, data];
 }
 
 
@@ -8359,12 +8396,13 @@ function nodeBuild(mdPath, outPath, opts, allowDirs, profile) {
   const roots = atRoot ? allowed : [mdDir, ...allowed];
   const seen = new Set();
   let total = 0;
-  const readImage = (src) => {
+  const readImage = (given) => {
+    const src = quotedPath(given); // as every message here shows it
     const network = "image '" + src + "': a network path is never read (ADR 0040 §4)";
-    if (NETWORK.test(src)) throw new BuildError(network);
+    if (NETWORK.test(given)) throw new BuildError(network);
     let p;
     try {
-      p = realPath(fs, path, path.isAbsolute(src) ? src : mdDir + path.sep + src, true);
+      p = realPath(fs, path, path.isAbsolute(given) ? given : mdDir + path.sep + given, true);
     } catch (e) {
       if (e.code === "ENETWORK") throw new BuildError(network);
       throw e;
@@ -8691,12 +8729,13 @@ function buildDocument(markdown, args, images) {
     return { result: { ok: false, error: e.what }, bytes: null };
   }
   const table = images || {};
-  const readImage = (src) => {
-    if (src.split(/[\\/]/).includes("..") || src.startsWith("/") || src.startsWith("\\")) {
+  const readImage = (given) => {
+    const src = quotedPath(given); // as both messages here show it
+    if (given.split(/[\\/]/).includes("..") || given.startsWith("/") || given.startsWith("\\")) {
       throw new BuildError("image '" + src + "' lies outside the Markdown file's directory; pass --allow-dir for its directory (ADR 0040 §4)");
     }
-    if (!Object.prototype.hasOwnProperty.call(table, src)) throw new BuildError("image '" + src + "': No such file or directory");
-    return [src, table[src]];
+    if (!Object.prototype.hasOwnProperty.call(table, given)) throw new BuildError("image '" + src + "': No such file or directory");
+    return [given, table[given]];
   };
   const result = { ok: false, settings: settingsJson(opts) };
   const [outcome, data] = buildText(markdown, opts, readImage);

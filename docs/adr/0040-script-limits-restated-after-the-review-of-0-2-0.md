@@ -140,6 +140,21 @@ unchanged.
    > sort and Node showed as `?`. Each is shown as above, a file name read as UTF-8 reads it
    > (U+FFFD), and every list of names both implementations sort — a folder's files, a package's
    > parts — is in the order of their code points.
+
+   > **Later (2026-12-25, before 0.3.6):** the listing counts findings, and one finding could hold
+   > any number of the file's values: a settings part that declares its compatibility mode 20,000
+   > times put each of them into the one message, 1.3 MB from a file of 17 KB. A message shows three
+   > values of a setting, the rest counted. And `build` did not hold a name to this item at all: a
+   > tag, a label, a link's scheme, a heading style's declaration and a picture's path came from the
+   > Markdown into its refusals and warnings whole, and a picture pasted as `data:` came with every
+   > byte of itself. Each is shown as a name from a .docx is: of a long path the end, where the
+   > file's own name stands; of an address the start, its `https:` as it is written. What is shown
+   > as `?` is found by the line the message gives. Nor did `build` count: 30,000 link definitions
+   > nobody used were an answer of 4.2 MB. It lists twenty warnings of a kind and counts the rest in
+   > `warnings_omitted`, as `check` does. All it says of the Markdown is one code, so a kind is what
+   > a warning says, whatever line, name or number it says it of: counted by the code, twenty
+   > formulas would hide every other warning. The findings of a build its own check stops, one for
+   > every run the defect touched, are listed and counted as `check` lists and counts them.
 9. Before parsing a .docx it did not write, the checker refuses XML carrying a DOCTYPE and caps the
    decompressed size. `repair` never writes a file its checker finds a fault in that the input did
    not have; a part whose finding lies inside a comment or CDATA is left as it came, and the finding

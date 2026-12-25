@@ -122,6 +122,7 @@ function unseenIn(text) {
 // How much of one code the JSON lists, and what a name taken from the file may show — check.py
 // says why (the review of 0.3.0, D-10, D-11).
 const LISTED = 20;
+const VALUES_SHOWN = 3; // of one setting declared again and again, the rest counted
 const QUOTED_MAX = 64;
 const FONT_MAX = 31; // a font's name: 31 characters in Windows and Word (check.py says why)
 // every space the input takes (the others are refused by forbiddenChar): a font's name neither
@@ -145,10 +146,20 @@ function quoted(value) {
 }
 
 function quotedTo(value, most) {
-  let shown = "";
-  for (const c of value) shown += PLAIN.has(c) || (c >= "\u0e00" && c <= "\u0e7f") ? c : "?";
-  const chars = [...shown];
-  return chars.length <= most ? shown : chars.slice(0, most - 1).join("") + "…";
+  const shown = [];
+  for (const c of value) {
+    if (shown.length === most) return shown.slice(0, most - 1).join("") + "…"; // read no further (check.py says why)
+    shown.push(PLAIN.has(c) || (c >= "\u0e00" && c <= "\u0e7f") ? c : "?");
+  }
+  return shown.join("");
+}
+
+// The path of a file, cut at its head: the file's own name stands last (check.py's quoted_path).
+function quotedPath(path) {
+  // one unit more than QUOTED_MAX characters can take, a character being one or two: enough to tell
+  // whether there are more, and to show the last of them
+  const chars = [...path.slice(-2 * QUOTED_MAX - 1)];
+  return chars.length <= QUOTED_MAX ? quoted(path) : "…" + quoted(chars.slice(1 - QUOTED_MAX).join(""));
 }
 
 // The spaces other than U+0020 among an array of characters, by code (check.py says why)
@@ -158,18 +169,19 @@ function spacesNamed(spaces) {
   return codes.length ? " (" + codes.join(", ") + ")" : "";
 }
 
-// At most LISTED items of each code, in order, and how many of each code were left out.
-function listed(items) {
+// At most LISTED items of each kind — of each code, where `kind` says nothing finer — in order,
+// and how many of each code were left out.
+function listed(items, kind = (item) => item.code) {
   const seen = new Map();
-  const kept = [], omitted = [];
+  const kept = [];
+  const omitted = new Map();
   for (const item of items) {
-    const n = (seen.get(item.code) || 0) + 1;
-    seen.set(item.code, n);
-    if (n <= LISTED) kept.push(item);
-    else if (n === LISTED + 1) omitted.push({ code: item.code, count: 1 });
-    else omitted.find((o) => o.code === item.code).count += 1;
+    const of = kind(item);
+    seen.set(of, (seen.get(of) || 0) + 1);
+    if (seen.get(of) <= LISTED) kept.push(item);
+    else omitted.set(item.code, (omitted.get(item.code) || 0) + 1);
   }
-  return [kept, omitted];
+  return [kept, [...omitted].map(([code, count]) => ({ code, count }))];
 }
 
 class Report {
@@ -483,8 +495,9 @@ function checkSettings(part, root, report) {
     if (cs.get(w("name")) === "compatibilityMode" && cs.get(w("uri")) === COMPAT_URI) modes.push(cs.get(w("val")));
   }
   if (!(modes.length === 1 && modes[0] === "15")) {
-    const shown = modes.map((m) => (m === null ? "no w:val" : quoted(m))).join(", ");
-    report.find("1", part, "compatibilityMode declared as " + (shown || "nothing") + "; must be exactly one 15");
+    const shown = modes.slice(0, VALUES_SHOWN).map((m) => (m === null ? "no w:val" : quoted(m))).join(", ");
+    const more = modes.length > VALUES_SHOWN ? " and " + (modes.length - VALUES_SHOWN) + " more" : "";
+    report.find("1", part, "compatibilityMode declared as " + (shown || "nothing") + more + "; must be exactly one 15");
   }
 }
 

@@ -831,6 +831,22 @@ def test_the_entry_answers_before_any_command_runs(monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out)["error"].startswith("a defect in thai-docx stopped this command")
 
 
+@pytest.mark.skipif(not POSIX, reason="a process started with a descriptor closed, as POSIX starts one")
+def test_a_command_started_with_its_output_closed_still_does_its_work(tmp_path):
+    """`build in.md out.docx >&-`: Python has no sys.stdout then, and stopped on it before the
+    command began — no file, a trace, and exit 1, which SKILL.md reads as a defect in this skill,
+    for a refusal as for a build. There is nowhere to print the line, but the file is written and
+    the exit code is the command's, as Node has it."""
+    for text, code in (("ก\n", 0), ("<span>\n", 2)):
+        (tmp_path / "in.md").write_text(text, encoding="utf-8")
+        for cli in (PY, JS):
+            (tmp_path / "out.docx").unlink(missing_ok=True)
+            done = subprocess.run(cli + ["build", "in.md", "out.docx"], cwd=tmp_path, stderr=subprocess.PIPE, timeout=30,
+                                  preexec_fn=lambda: os.close(1))
+            assert (done.returncode, done.stderr) == (code, b""), (cli[0], text, done.stderr[-600:])
+            assert (tmp_path / "out.docx").exists() is (code == 0), (cli[0], text)
+
+
 def test_a_profile_that_hides_another_of_its_name_says_so(tmp_path):
     """The guides' first save was `profile save thesis`, which hid the thesis profile the skill
     ships with nothing said: from then on `--profile thesis` and `grill from thesis` took two
@@ -1556,6 +1572,28 @@ def test_what_the_file_says_is_shown_as_a_name_not_as_a_sentence(tmp_path):
     (tmp_path / "p.json").write_text(json.dumps({"schema": 1, "settings": {'size"; rm': 15}}), encoding="utf-8")
     code, result = both(["profile", "show", "p.json"], tmp_path)
     assert code == 2 and 'unknown setting "size?? rm"' in result["error"], result
+
+
+def test_a_mode_declared_many_times_is_shown_three_times_and_counted(tmp_path):
+    """A settings part may declare its compatibility mode any number of times, and the finding
+    joined every value into the one message: a .docx of 17 KB made an answer of 1.3 MB, all of it
+    the file's own words. Three values are shown and the rest counted — in check, and in repair,
+    which hands the finding back under `remaining` where it leaves the part as it came."""
+    said = [("Planted sentence %d, words the author of the file chose freely" % i).ljust(64, "x") for i in range(1000)]
+    mode = [COMPAT_15.replace('w:val="15"', 'w:val="' + value + '"') for value in said]
+    shown = "compatibilityMode declared as " + ", ".join(said[:3])
+    for n, message in ((3, shown), (4, shown + " and 1 more"), (1000, shown + " and 997 more")):
+        parts = replaced(good(), "word/settings.xml", COMPAT_15, "".join(mode[:n]))
+        (tmp_path / "in.docx").write_bytes(pack(parts))
+        code, result = both(["check", "in.docx"], tmp_path)
+        assert code == 1 and [f["message"] for f in result["findings"]] == [message + "; must be exactly one 15"], result
+    # a comment in the settings part leaves it as it came; the run without its mark is what repair repairs
+    parts = replaced(parts, "word/settings.xml", "".join(mode), "<!-- c -->" + "".join(mode))
+    parts = replaced(parts, "word/document.xml", "<w:rPr><w:cs/>", "<w:rPr>")
+    (tmp_path / "in.docx").write_bytes(pack(parts))
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path, setup=lambda: (tmp_path / "out.docx").unlink(missing_ok=True))
+    assert code == 1 and result["repaired"], result
+    assert [f["message"] for f in result["remaining"]] == [shown + " and 997 more; must be exactly one 15"], result
 
 
 def test_check_says_a_font_name_begins_or_ends_with_a_space_once_a_place(tmp_path):

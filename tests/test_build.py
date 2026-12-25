@@ -410,7 +410,7 @@ def test_an_auto_column_is_never_narrower_than_its_longest_word(tmp_path):
     grid = [int(x) for x in re.findall(r'<w:gridCol w:w="(\d+)"/>', zipfile.ZipFile(out).read("word/document.xml").decode())]
     assert grid == [width // 7] * 7, "equal widths are the flag's promise"
     assert [w["message"] for w in result["warnings"]] == [
-        "line 1: column 2 of the table is narrower than its longest word (2026-12-10), which an application breaks"
+        "line 1: column 2 of the table is narrower than its longest word, 10 characters long, which an application breaks"
         " inside the word; --table-widths auto gives the column its width"], result["warnings"]
     # every column asking more than the text width holds: the asks above the floor are cut in
     # proportion, every column keeps its floor, and the build names the column shortest of its word
@@ -421,8 +421,8 @@ def test_an_auto_column_is_never_narrower_than_its_longest_word(tmp_path):
     assert result["ok"] and sum(grid) == width and min(grid) >= width // 28 and max(grid) - min(grid) < 7, grid
     assert [w["message"] for w in result["warnings"]] == [
         # the header's ผู้รับผิดชอบ, eight letters, asks more than the first eight of สำนักงานอธิการบดี
-        "line 1: the table's 7 columns cannot all hold their longest word at this width; column 1 (ผู้รับผิดชอบ)"
-        " falls shortest of it, and an application breaks inside the word; a smaller --table-size, --landscape or"
+        "line 1: the table's 7 columns cannot all hold their longest word at this width; column 1, whose longest word is"
+        " 12 characters long, falls shortest of it, and an application breaks inside the word; a smaller --table-size, --landscape or"
         " fewer columns would hold it"], result["warnings"]
     # a Thai run of more than eight letters is a phrase an application breaks by dictionary: it
     # asks for eight; a run of other characters — a date, an address — asks for up to sixteen

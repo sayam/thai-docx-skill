@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 
+from .check import quoted, quoted_path
 from . import markdown as md
 from .settings import FONT_SPACES, NUMBER, font_cut, font_cut_said, half_up
 
@@ -33,16 +34,16 @@ HEADING_PROPERTIES = (
 
 def _declarations(value: str, line: int, key: str) -> list[tuple[str, str]]:
     """`name: value; name: value` — `;` inside double quotes belongs to the value."""
-    pieces, current, quoted = [], "", False
+    pieces, current, in_quotes = [], "", False
     for ch in value:
         if ch == '"':
-            quoted = not quoted
-        if ch == ";" and not quoted:
+            in_quotes = not in_quotes
+        if ch == ";" and not in_quotes:
             pieces.append(current)
             current = ""
         else:
             current += ch
-    if quoted:
+    if in_quotes:
         raise md.Unsupported(line, key + ": a double quote is not closed")
     pieces.append(current)
     out = []
@@ -51,7 +52,7 @@ def _declarations(value: str, line: int, key: str) -> list[tuple[str, str]]:
         if not piece:
             continue
         if ":" not in piece:
-            raise md.Unsupported(line, key + ": '" + piece + "' is not a property: value pair")
+            raise md.Unsupported(line, key + ": '" + quoted(piece) + "' is not a property: value pair")
         name, _, val = piece.partition(":")
         out.append((name.strip(" \t"), val.strip(" \t")))
     return out
@@ -80,7 +81,8 @@ def heading_styles(doc: md.Document) -> tuple[dict[int, dict], list[str]]:
         m = HEADING_KEY.fullmatch(key)
         if m is None:
             if NEAR_HEADING_KEY.fullmatch(key):
-                warnings.append("line " + str(line) + ": front matter key '" + key + "' is not used; heading styles are heading-1 to heading-6")
+                warnings.append("line " + str(line) + ": front matter key '" + quoted(key)
+                                + "' is not used; heading styles are heading-1 to heading-6")
             continue
         props: dict = {}
         for name, val in _declarations(value, line, key):
@@ -151,7 +153,8 @@ def heading_styles(doc: md.Document) -> tuple[dict[int, dict], list[str]]:
                     raise md.Unsupported(line, where + " takes always or auto")
                 props["break"] = val == "always"
             else:
-                raise md.Unsupported(line, key + ": unknown property '" + name + "'; the heading properties are " + ", ".join(HEADING_PROPERTIES))
+                raise md.Unsupported(line, key + ": unknown property '" + quoted(name) + "'; the heading properties are "
+                                     + ", ".join(HEADING_PROPERTIES))
         styles[int(m.group(1))] = props
     return styles, warnings
 
@@ -349,7 +352,7 @@ def layout(doc: md.Document, opts: dict) -> tuple[list[dict], list[str], list[st
         for n in b.get("inlines", []):
             # FONT_SPACES is every space the input takes: a text of nothing else tells a reader nothing
             if n["t"] == "image" and not n["alt"].strip(FONT_SPACES):
-                warnings.append("line " + str(b["line"]) + ": the image '" + n["src"]
+                warnings.append("line " + str(b["line"]) + ": the image '" + quoted_path(n["src"])
                                 + "' has no text between the brackets of ![]; a reader who cannot see it is told nothing")
         if b["t"] == "heading":
             if b["level"] > last_level + 1 and last_level:

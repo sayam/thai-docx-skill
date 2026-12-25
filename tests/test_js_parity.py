@@ -372,6 +372,24 @@ def test_a_picture_with_only_spaces_for_its_text_is_named_the_same():
     assert [r["result"]["warnings"] for r in js] == [[said]] * len(spaces) + [[]] * 3
 
 
+def test_a_name_the_markdown_wrote_is_shown_the_same():
+    """The generated corpus names nothing longer than a word, so each name a refusal or a warning
+    gives is put to both here, short, long and of characters no message shows. This is the door a
+    sandbox comes in by, which refuses a picture in words of its own."""
+    from test_build_writes_what_it_was_given import LONG_NAME, NAMES_THE_MARKDOWN_WROTE
+
+    pictures = ["รูปที่ ๓.png", "图表 #2.png", "ภาคผนวก/" * 9 + "แผนผัง ๒๕๖๙.png", "../" + LONG_NAME, "a\\" * 40 + "..\\p.png", "\U0001F600" * 64,
+                "\U0001F600" * 65, "https://example.org/" + LONG_NAME, "data:image/png;base64," + "iVBORw0KGgo" * 90, "mailto:" + "ก" * 70]
+    texts = [text.format(name) for text, _ in NAMES_THE_MARKDOWN_WROTE for name in ("x-note", LONG_NAME)]
+    texts += [text.format(name) for text in ("ก\n\n[^{}]: a\n", "ก\n\n[{}]: /u\n") for name in ("\U0001F600" * 64, "\U0001F600" * 65, "é`rm`" * 20)]
+    texts += ["ก\n\n![" + alt + "](<" + src + ">)\n" for src in pictures for alt in ("ข", "")]
+    named = [{"text": text, "args": []} for text in texts]
+    js = parity.run_js(parity.js_build_request(named))
+    _same([parity.py_build(case) for case in named], js, named)
+    messages = [m for r in js for m in [r["result"].get("error", ""), *(w["message"] for w in r["result"].get("warnings", []))]]
+    assert max(map(len, messages)) < 300 and sum(1 for m in messages if "…" in m) > 15, messages
+
+
 def test_a_number_written_with_leading_zeros_is_read_the_same():
     """The generated corpus writes no number with a leading zero, so a numbered line under a line
     of text is put to both here: a list where the number is 1, however it is written, and the
@@ -510,6 +528,8 @@ def _scenarios(tmp: pathlib.Path) -> list[list[str]]:
     (doc / "loop.md").write_text("![x](loop.png)\n", encoding="utf-8")
     (doc / "loop.png").symlink_to(doc / "loop.png")
     (doc / "html.md").write_text("ก <span>x</span>\n", encoding="utf-8")
+    # more warnings of one kind than are listed: the line printed holds the count, where both put it
+    (doc / "many.md").write_text("".join("$x_{%d}$\n\n" % k for k in range(25)) + "ก[^1]\n\n[^1]: ![](pixel.png)\n", encoding="utf-8")
     (doc / "deep.md").write_text(">" * 1000 + " ก\n", encoding="utf-8")  # once a Python traceback
     (doc / "latin1.md").write_bytes("caf\xe9".encode("latin-1"))
     (doc / "dir.md").mkdir()
@@ -580,6 +600,7 @@ def _scenarios(tmp: pathlib.Path) -> list[list[str]]:
         ["build", "doc/perm.md", out],
         ["build", "doc/html.md", out],
         ["build", "doc/deep.md", out],
+        ["build", "doc/many.md", out],
         ["build", "doc/latin1.md", out],
         ["build", "doc/dir.md", out],
         ["build", "doc/missing.md", out],
@@ -805,6 +826,48 @@ def test_a_writer_defect_is_refused_the_same_way(tmp_path):
     js = _run(["node", str(broken)], args, tmp_path)
     assert py[0] == 1 and '"code": "2"' in py[1] and py[3] == {}, py[:2]
     assert py == js, f"\n python: {py[:3]}\n     js: {js[:3]}"
+
+
+def test_an_answer_with_no_file_written_gives_no_hash_or_size_of_one(tmp_path):
+    """`sha256` and `bytes` are the written file's, and they were in the answer before the build knew
+    whether it would write one: a package its own check refused (exit 1) and one too large for a
+    .docx (exit 2) came with the hash and the size of a file that is nowhere. No input reaches the
+    first road, and only a vast one the second, so each is planted in both implementations."""
+    (tmp_path / "in.md").write_text("ก\n", encoding="utf-8")
+    source, broken = BUNDLE.read_text(encoding="utf-8"), tmp_path / "broken.cjs"
+    for module, name, value, was, code in (("writer", "CS", '""', '"<w:cs/>"', 1), ("check", "MAX_TOTAL", "1000", "64 * 1024 * 1024", 2)):
+        line = "const " + name + " = "
+        assert source.count(line + was + ";") == 1, name
+        broken.write_text(source.replace(line + was + ";", line + value + ";"), encoding="utf-8")
+        planted = (f"import sys; sys.path.insert(0, sys.argv[1]); from thai_docx import {module}, __main__; "
+                   f"{module}.{name} = {value}; sys.exit(__main__.main(sys.argv[2:]))")
+        args = ["build", "in.md", "out.docx"]
+        py = _run([sys.executable, "-c", planted, str(ROOT / "skills/thai-docx/scripts")], args, tmp_path)
+        js = _run(["node", str(broken)], args, tmp_path)
+        assert py == js and (py[0], py[3]) == (code, {}), f"\n python: {py[:3]}\n     js: {js[:3]}"
+        answer = json.loads(py[1])
+        assert answer["ok"] is False and answer["counts"]["paragraphs"] == 1, answer
+        assert "sha256" not in answer and "bytes" not in answer, answer
+
+
+def test_the_findings_of_a_build_its_own_check_stopped_are_listed_to_twenty(tmp_path):
+    """ADR 0040 §8: twenty findings of a code are listed and the rest counted. `check` does so; the
+    build printed each of them, and a defect in the writer is one for every run it writes: 20,000
+    paragraphs, an answer of 2 MB. The line is compared as it is printed."""
+    line = 'const CS = "<w:cs/>";'
+    source, broken = BUNDLE.read_text(encoding="utf-8"), tmp_path / "broken.cjs"
+    assert source.count(line) == 1
+    broken.write_text(source.replace(line, 'const CS = "";'), encoding="utf-8")
+    planted = ("import sys; sys.path.insert(0, sys.argv[1]); from thai_docx import writer, __main__; "
+               'writer.CS = ""; sys.exit(__main__.main(sys.argv[2:]))')
+    args = ["build", "in.md", "out.docx"]
+    for n, omitted in ((20, None), (25, [{"code": "2", "count": 5}])):
+        (tmp_path / "in.md").write_text("ก\n\n" * n, encoding="utf-8")
+        py = _run([sys.executable, "-c", planted, str(ROOT / "skills/thai-docx/scripts")], args, tmp_path)
+        js = _run(["node", str(broken)], args, tmp_path)
+        assert py == js and (py[0], py[3]) == (1, {}), f"\n python: {py[:3]}\n     js: {js[:3]}"
+        answer = json.loads(py[1])
+        assert [f["code"] for f in answer["findings"]] == ["2"] * 20 and answer.get("findings_omitted") == omitted, answer
 
 
 def test_command_line_is_the_same(tmp_path):

@@ -36,6 +36,7 @@ import pathlib
 import re
 import unicodedata
 
+from .check import QUOTED_MAX, quoted, quoted_path
 from .ooxml import THAI_MARKS, THAI_TONES, is_thai, joins, unseen
 
 ENTITIES: dict[str, str] = json.loads(
@@ -62,6 +63,17 @@ def refused_scheme(dest: str) -> str | None:
     """The scheme of a link that leads anywhere else, or None."""
     m = re_scheme.match(dest)
     return m.group(0) if m is not None and m.group(0).lower() not in ALLOWED_SCHEMES else None
+
+
+def quoted_address(dest: str) -> str:
+    """Where a link or a remote picture leads, as a message shows a name from the file
+    (check.quoted). A scheme a link may have is a word of the build's own, so its `:` is shown:
+    `https?//example.com` reads as no address."""
+    m = re_scheme.match(dest)
+    own = 0 if m is None or refused_scheme(dest) is not None else m.end() + 1
+    return dest[:own] + quoted(dest[own:], QUOTED_MAX - own)
+
+
 CODE_INDENT = 4
 
 
@@ -766,8 +778,9 @@ def _finalize_html_block(p, b):
         # only a comment is not empty — and renders nothing
         return
     # a tag this skill takes, alone on its line, is still an HTML block by CommonMark: say so,
-    # rather than refuse a tag the message goes on to name as supported
-    alone = re.match(r"</?([A-Za-z][A-Za-z0-9-]*)", b.string_content)
+    # rather than refuse a tag the message goes on to name as supported. The text of the block
+    # begins with the spaces or tabs that stand before the tag, where it does not start its line
+    alone = re.match(r"[ \t]*</?([A-Za-z][A-Za-z0-9-]*)", b.string_content)
     if b.html_type == 7 and alone is not None and alone.group(1).lower() in ALLOWED_TAGS:
         raise Unsupported(b.line, "<" + alone.group(1) + "> alone on its line is an HTML block, which is not supported;"
                           " write it inside a paragraph's text, on the line with the words around it")
@@ -780,7 +793,7 @@ def unsupported_tag(line: int, name: str) -> "Unsupported":
     """The refusal of an HTML tag names the tag, the Markdown that stands for it where there is
     one, and what the build does read."""
     hint = MARKDOWN_FOR_TAG.get(name.lower())
-    return Unsupported(line, "HTML <" + name + "> is not supported; write it as Markdown" + (" (" + hint + ")" if hint else "")
+    return Unsupported(line, "HTML <" + quoted(name) + "> is not supported; write it as Markdown" + (" (" + hint + ")" if hint else "")
                        + "; only <br>, <sup>, <sub>, <u>, <kbd> inside text, and comments are read")
 
 
@@ -1108,7 +1121,7 @@ def _start_footnote_def(p, container):
     # is kept for the messages and the tree
     key = normalize_label(fn.label)
     if key in p.footnote_defs:
-        raise Unsupported(p.line_number, f"footnote [^{fn.label}] is defined twice")
+        raise Unsupported(p.line_number, f"footnote [^{quoted(fn.label)}] is defined twice")
     p.footnote_defs[key] = fn
     return 1
 
@@ -1555,7 +1568,7 @@ class InlineParser:
         if matched:
             if not is_image and refused_scheme(dest) is not None:
                 raise Unsupported(self.line_at(self.pos), "a link leads only to http, https or mailto; this one"
-                                  " leads to " + refused_scheme(dest) + ":")
+                                  " leads to " + quoted(refused_scheme(dest)) + ":")
             node = Node("image" if is_image else "link")
             node.destination = dest
             node.title = title or ""
@@ -1620,7 +1633,7 @@ class InlineParser:
             dest = m[1:-1]
             if refused_scheme(dest) is not None:
                 raise Unsupported(self.line_at(self.pos), "a link leads only to http, https or mailto; this one"
-                                  " leads to " + refused_scheme(dest) + ":")
+                                  " leads to " + quoted(refused_scheme(dest)) + ":")
             node = Node("link")
             node.destination = dest
             node.title = ""
@@ -2009,13 +2022,14 @@ def parse(text: str) -> Document:
     unreferenced = [fn for fn in bp.footnote_defs.values() if fn.label not in doc.footnotes]
     if unreferenced:
         fn = unreferenced[0]
-        raise Unsupported(fn.line, f"footnote [^{fn.label}] is defined but never referenced; nothing may be dropped silently (ADR 0023)")
+        raise Unsupported(fn.line, f"footnote [^{quoted(fn.label)}] is defined but never referenced;"
+                          " nothing may be dropped silently (ADR 0023)")
     # a link definition nobody refers to is dropped by CommonMark itself. This project promises
     # that nothing goes silently (references/markdown.md), so it is named — a warning, not a
     # refusal, because unlike a footnote it takes no room in the document either way.
     for label, (line, written) in bp.ref_lines.items():
         if label not in bp.refs_used:
-            bp.warnings.append("line " + str(line) + ": the link definition [" + written
+            bp.warnings.append("line " + str(line) + ": the link definition [" + quoted(written)
                                + "] is never used; it is not written into the document")
     for no in long_sara_am:
         bp.warnings.append("line " + str(no) + ": " + NIKHAHIT + " followed by " + SARA_AA + " looks like "
@@ -2121,8 +2135,8 @@ def _inlines(bp: BlockParser, block: Node, doc: Document) -> list[dict]:
                 if link:
                     # a picture is written with no link: where a link wrapped round one leads is
                     # said here, since nothing may go from the document in silence
-                    bp.warnings.append("line " + str(block.line) + ": the link on the image '" + n.destination
-                                       + "' is not written, only the picture; it led to " + link)
+                    bp.warnings.append("line " + str(block.line) + ": the link on the image '" + quoted_path(n.destination)
+                                       + "' is not written, only the picture; it led to '" + quoted_address(link) + "'")
                 out.append(("image", n.destination, _plain(n), n.title or "", n.line))
             elif t == "footnote_ref":
                 if n.label not in doc.footnotes:
@@ -2283,7 +2297,8 @@ def _blocks(bp: BlockParser, node: Node, doc: Document) -> list[dict]:
                     bp.warnings.append(f"line {child.line}: <!-- {meant} --> works only at the top level, "
                                        "not inside a list, quotation or footnote; read as a comment")
                 elif meant:
-                    bp.warnings.append(f"line {child.line}: {body} is read as a comment; the comment that works is <!-- {meant} -->")
+                    written = re.sub("[ \\t]+", " ", body)  # a few letters, with any number of spaces round them
+                    bp.warnings.append(f"line {child.line}: {written} is read as a comment; the comment that works is <!-- {meant} -->")
         elif t == "code_block":
             literal = child.literal or ""
             lines = literal.split("\n")

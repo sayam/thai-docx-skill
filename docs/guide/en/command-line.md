@@ -69,6 +69,9 @@ replace `python3` with `py`.
    the document has nothing for (it "changed nothing", or "reached no" table, number, heading or
    run).
 
+   Where many lines get the same warning, the first 20 are listed and `"warnings_omitted"` counts
+   the rest.
+
    **Careful:** `build` replaces `report.docx` if it already exists, without asking. Use a new
    name to keep the old file. It never replaces a file it reads — the Markdown, a picture in it,
    a profile: when the output is one of those, it stops and says which.

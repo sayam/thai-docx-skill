@@ -2522,3 +2522,311 @@
     - tests/test_what_a_command_takes.py::test_profile_list_marks_as_used_the_profile_a_build_uses
   holds:
     - V35-52
+
+- id: check-shows-every-mode-a-file-declares
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    for m in modes[:VALUES_SHOWN])
+  replace: |-
+    for m in modes)
+  test:
+    - tests/test_what_a_command_takes.py::test_a_mode_declared_many_times_is_shown_three_times_and_counted
+  holds:
+    - V35-67
+
+- id: javascript-check-shows-every-mode-a-file-declares
+  file: js/30-check.js
+  find: |-
+    modes.slice(0, VALUES_SHOWN).map(
+  replace: |-
+    modes.map(
+  test:
+    - tests/test_what_a_command_takes.py::test_a_mode_declared_many_times_is_shown_three_times_and_counted
+  holds:
+    - V35-67
+
+- id: build-names-a-refused-tag-whole
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    "HTML <" + quoted(name) + "> is not supported;
+  replace: |-
+    "HTML <" + name + "> is not supported;
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_name_the_markdown_wrote_is_shown_as_a_name_and_no_longer
+  holds:
+    - V35-68
+
+- id: javascript-build-names-a-refused-tag-whole
+  file: js/40-markdown.js
+  find: |-
+    "HTML <" + quoted(name) + "> is not supported;
+  replace: |-
+    "HTML <" + name + "> is not supported;
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_name_the_markdown_wrote_is_shown_as_a_name_and_no_longer
+  holds:
+    - V35-68
+
+- id: build-names-a-heading-property-whole
+  file: skills/thai-docx/scripts/thai_docx/layout.py
+  find: |-
+    ": unknown property '" + quoted(name) + "';
+  replace: |-
+    ": unknown property '" + name + "';
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_name_the_markdown_wrote_is_shown_as_a_name_and_no_longer
+  holds:
+    - V35-68
+
+- id: javascript-build-names-an-unused-link-definition-whole
+  file: js/40-markdown.js
+  find: |-
+    ": the link definition [" + quoted(written)
+  replace: |-
+    ": the link definition [" + written
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_name_the_markdown_wrote_is_shown_as_a_name_and_no_longer
+  holds:
+    - V35-68
+
+- id: a-long-path-loses-the-name-of-its-file
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    else "…" + quoted(path[1 - QUOTED_MAX:])
+  replace: |-
+    else quoted(path)
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_picture_is_named_in_thai_as_written_and_a_long_path_by_its_end
+  holds:
+    - V35-68
+
+- id: javascript-a-long-path-loses-the-name-of-its-file
+  file: js/30-check.js
+  find: |-
+    : "…" + quoted(chars.slice(1 - QUOTED_MAX).join(""));
+  replace: |-
+    : quoted(path);
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_picture_is_named_in_thai_as_written_and_a_long_path_by_its_end
+  holds:
+    - V35-68
+
+- id: a-web-address-is-shown-with-no-colon
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    own = 0 if m is None or refused_scheme(dest) is not None else m.end() + 1
+  replace: |-
+    own = 0
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_picture_is_named_in_thai_as_written_and_a_long_path_by_its_end
+  holds:
+    - V35-68
+
+- id: javascript-a-sandbox-names-a-missing-picture-whole
+  file: js/90-entry.js
+  find: |-
+    const src = quotedPath(given); // as both messages here show it
+  replace: |-
+    const src = given;
+  test:
+    - tests/test_js_parity.py::test_a_name_the_markdown_wrote_is_shown_the_same
+  holds:
+    - V35-68
+
+- id: a-table-warning-gives-the-word-of-the-cell
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    " longest word, " + str(len(word[ci])) + " characters long, which
+  replace: |-
+    " longest word, " + word[ci] + ", which
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_column_short_of_its_word_is_named_by_number_and_the_word_by_its_length
+  holds:
+    - V35-69
+
+- id: javascript-a-table-warning-counts-a-word-in-utf16-units
+  file: js/50-writer.js
+  find: |-
+    " longest word, " + codePointLength(word[ci]) + " characters long, which
+  replace: |-
+    " longest word, " + word[ci].length + " characters long, which
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_column_short_of_its_word_is_named_by_number_and_the_word_by_its_length
+  holds:
+    - V35-69
+
+- id: javascript-the-shortest-column-is-named-by-its-word
+  file: js/50-writer.js
+  find: |-
+    ", whose longest word is " + codePointLength(word[ci]) +
+  replace: |-
+    ", whose longest word is " + word[ci] +
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_column_short_of_its_word_is_named_by_number_and_the_word_by_its_length
+  holds:
+    - V35-69
+
+- id: a-link-on-a-picture-is-named-whole
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    it led to '" + quoted_address(link) + "'")
+  replace: |-
+    it led to '" + link + "'")
+  test:
+    - tests/test_markdown.py::test_a_link_wrapped_round_a_picture_is_named_where_it_is_not_written
+  holds:
+    - V35-70
+
+- id: javascript-the-picture-in-a-link-is-named-whole
+  file: js/40-markdown.js
+  find: |-
+    the link on the image '" + quotedPath(n.destination) +
+  replace: |-
+    the link on the image '" + n.destination +
+  test:
+    - tests/test_js_parity.py::test_a_link_wrapped_round_a_picture_is_named_the_same
+  holds:
+    - V35-70
+
+- id: build-counts-its-warnings-by-code-alone
+  file: skills/thai-docx/scripts/thai_docx/build.py
+  find: |-
+    settings_warnings(opts, present)] + report.warnings, kind)
+  replace: |-
+    settings_warnings(opts, present)] + report.warnings)
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_twenty_warnings_of_a_kind_are_listed_and_the_rest_counted
+  holds:
+    - V35-71
+
+- id: javascript-build-counts-its-warnings-by-code-alone
+  file: js/53-build.js
+  find: |-
+    .concat(report.warnings), kindOfWarning);
+  replace: |-
+    .concat(report.warnings));
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_twenty_warnings_of_a_kind_are_listed_and_the_rest_counted
+  holds:
+    - V35-71
+
+- id: a-name-makes-a-warning-a-kind-of-its-own
+  file: skills/thai-docx/scripts/thai_docx/build.py
+  find: |-
+    NAMED = re.compile(r" '[^']*'|\[.*\]|
+  replace: |-
+    NAMED = re.compile(r"\[.*?\]|
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_twenty_warnings_of_a_kind_are_listed_and_the_rest_counted
+  holds:
+    - V35-71
+
+- id: build-leaves-warnings-out-and-does-not-say-so
+  file: js/53-build.js
+  find: |-
+    ...(warningsOmitted.length ? { warnings_omitted: warningsOmitted } : {}),
+  replace: |-
+    ...(warningsOmitted.length > 1 ? { warnings_omitted: warningsOmitted } : {}),
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_twenty_warnings_of_a_kind_are_listed_and_the_rest_counted
+  holds:
+    - V35-71
+
+- id: a-defect-is-answered-with-the-hash-of-no-file
+  file: skills/thai-docx/scripts/thai_docx/build.py
+  find: |-
+    if findings:
+            return result, None
+        # the hash and the size of the file, so only of one that is to be written
+        result.update(sha256=hashlib.sha256(data).hexdigest(), bytes=len(data))
+        return result, data
+  replace: |-
+    result.update(sha256=hashlib.sha256(data).hexdigest(), bytes=len(data))
+        return result, (None if findings else data)
+  test:
+    - tests/test_js_parity.py::test_an_answer_with_no_file_written_gives_no_hash_or_size_of_one
+  holds:
+    - V35-72
+
+- id: javascript-a-defect-is-answered-with-the-hash-of-no-file
+  file: js/53-build.js
+  find: |-
+    if (findings.length) return [outcome, null];
+      // the hash and the size of the file, so only of one that is to be written
+      outcome.sha256 = sha256Hex(data);
+      outcome.bytes = data.length;
+      return [outcome, data];
+  replace: |-
+    outcome.sha256 = sha256Hex(data);
+      outcome.bytes = data.length;
+      return [outcome, findings.length ? null : data];
+  test:
+    - tests/test_js_parity.py::test_an_answer_with_no_file_written_gives_no_hash_or_size_of_one
+  holds:
+    - V35-72
+
+- id: the-oracle-set-stops-at-a-document-not-written
+  file: tools/oracle_set.py
+  find: |-
+    r.get("sha256", "not written")
+  replace: |-
+    r["sha256"]
+  test:
+    - tests/test_oracle_set.py::test_a_document_a_defect_stopped_is_reported_and_is_no_trace
+  holds:
+    - V35-72
+
+- id: a-tag-behind-a-tab-is-not-named
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    alone = re.match(r"[ \t]*</?([A-Za-z][A-Za-z0-9-]*)", b.string_content)
+  replace: |-
+    alone = re.match(r" {0,3}</?([A-Za-z][A-Za-z0-9-]*)", b.string_content)
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_an_allowed_tag_alone_on_its_line_is_refused_with_the_reason
+  holds:
+    - V35-73
+
+- id: javascript-a-tag-off-the-margin-is-not-named
+  file: js/40-markdown.js
+  find: |-
+    const alone = /^[ \t]*<\/?([A-Za-z][A-Za-z0-9-]*)/.exec(b.stringContent);
+  replace: |-
+    const alone = /^<\/?([A-Za-z][A-Za-z0-9-]*)/.exec(b.stringContent);
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_where_this_reading_and_githubs_differ_the_build_stops_at_the_line
+  holds:
+    - V35-73
+
+- id: a-closed-output-stops-the-command
+  file: skills/thai-docx/scripts/thai_docx/__main__.py
+  find: |-
+    if sys.stdout is not None:
+  replace: |-
+    if True:
+  test:
+    - tests/test_what_a_command_takes.py::test_a_command_started_with_its_output_closed_still_does_its_work
+  holds:
+    - V35-74
+
+- id: build-prints-every-finding-of-a-defect
+  file: skills/thai-docx/scripts/thai_docx/build.py
+  find: |-
+    findings=findings_listed,
+  replace: |-
+    findings=findings,
+  test:
+    - tests/test_js_parity.py::test_the_findings_of_a_build_its_own_check_stopped_are_listed_to_twenty
+  holds:
+    - V35-75
+
+- id: javascript-build-prints-every-finding-of-a-defect
+  file: js/53-build.js
+  find: |-
+    findings: findingsListed,
+  replace: |-
+    findings,
+  test:
+    - tests/test_js_parity.py::test_the_findings_of_a_build_its_own_check_stopped_are_listed_to_twenty
+  holds:
+    - V35-75

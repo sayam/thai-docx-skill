@@ -443,6 +443,57 @@ before two applications were read; the exception and what is owed are in
   home, which the build took, was not; and where a place holds more than the 100 profiles listed, a nearer one
   left out of the list was not counted at all. The list now asks what a build asks
   (`tests/test_what_a_command_takes.py::test_profile_list_marks_as_used_the_profile_a_build_uses`).
+- `check` shows three values of a compatibility mode that a file declares again and again, and
+  counts the rest: "declared as A, B, C and 997 more; must be exactly one 15". One finding
+  joined them all, so a .docx of 17 KB that declared the mode 20,000 times made an answer of
+  1.3 MB, all of it the file's own words, past a limit that counts findings; `repair`, which
+  hands a finding back where it leaves a part as it came, did the same
+  (`tests/test_what_a_command_takes.py::test_a_mode_declared_many_times_is_shown_three_times_and_counted`,
+  `tests/test_js_parity.py::test_check_decides_each_named_rule_the_same`).
+- What a refusal or a warning of `build` names of the Markdown is shown as `check` shows a name
+  from a .docx: Latin and Thai letters, digits, spaces and a few marks, 64 characters at most. A
+  tag, a footnote's or a link definition's label, a link's scheme, a heading style's
+  declaration and a picture's path came whole, so a Markdown file could fill the answer with
+  its own words, and a picture pasted as `data:image/png;base64,…` put every byte of itself into
+  the error. A Thai file name reads as it is written; of a longer path the end is shown,
+  where the file's own name stands, and the line says where to look
+  (`tests/test_build_writes_what_it_was_given.py::test_a_name_the_markdown_wrote_is_shown_as_a_name_and_no_longer`,
+  `tests/test_build_writes_what_it_was_given.py::test_a_picture_is_named_in_thai_as_written_and_a_long_path_by_its_end`,
+  `tests/test_js_parity.py::test_a_name_the_markdown_wrote_is_shown_the_same`).
+- The two warnings on a table's widths name the column by its number and say how long its longest
+  word is; they gave the word. A word there is what stands between two spaces, so a cell of
+  300,000 characters, or a sentence joined by no-break spaces, came whole into the answer of a
+  build that had asked for nothing. The warnings are new in this version
+  (`tests/test_build_writes_what_it_was_given.py::test_a_column_short_of_its_word_is_named_by_number_and_the_word_by_its_length`,
+  `tests/test_build.py::test_an_auto_column_is_never_narrower_than_its_longest_word`).
+- The warning on a link wrapped round a picture shows the picture's path and the address as a
+  message shows any name from the file, 64 characters at most, both between quotes; it gave both
+  as long as the Markdown made them
+  (`tests/test_markdown.py::test_a_link_wrapped_round_a_picture_is_named_where_it_is_not_written`,
+  `tests/test_js_parity.py::test_a_link_wrapped_round_a_picture_is_named_the_same`).
+- `build` lists at most 20 warnings of a kind and counts the rest in `warnings_omitted`, the key
+  `check` and `repair` have: `[{"code": "markdown", "count": 980}]`, there only when something was
+  left out. It listed every one, so 30,000 link definitions nobody used made an answer of 4.2 MB.
+  A kind is what a warning says, whatever line, name or number it says it of, so a document
+  full of formulas still shows the one heading level it skips
+  (`tests/test_build_writes_what_it_was_given.py::test_twenty_warnings_of_a_kind_are_listed_and_the_rest_counted`).
+- A build that writes no file gives no `sha256` and no `bytes`. A document too large for a .docx,
+  and one a defect in the skill stopped, were answered with the hash and the size of a file that was
+  never written (`tests/test_js_parity.py::test_an_answer_with_no_file_written_gives_no_hash_or_size_of_one`,
+  `tests/test_oracle_set.py::test_a_document_a_defect_stopped_is_reported_and_is_no_trace`).
+- A refused HTML tag is named wherever on its line it stands. One moved in from the margin by
+  spaces or a tab, as a page's own HTML is, still got "HTML blocks are not supported", and a
+  `<br>` two spaces in was refused by a message that named `<br>` as one the build reads
+  (`tests/test_build_writes_what_it_was_given.py::test_an_allowed_tag_alone_on_its_line_is_refused_with_the_reason`,
+  `tests/test_build_writes_what_it_was_given.py::test_where_this_reading_and_githubs_differ_the_build_stops_at_the_line`).
+- A command started with its standard output closed does its work and ends with its own exit code.
+  The Python ended in a trace and exit 1 before the command began, and wrote no file; the
+  JavaScript did not
+  (`tests/test_what_a_command_takes.py::test_a_command_started_with_its_output_closed_still_does_its_work`).
+- A build stopped by its own check lists at most 20 findings of a code and counts the rest in
+  `findings_omitted`, as `check` does. It printed every one, and a defect in the writer is a
+  finding for each run of the document
+  (`tests/test_js_parity.py::test_the_findings_of_a_build_its_own_check_stopped_are_listed_to_twenty`).
 
 ### Security
 

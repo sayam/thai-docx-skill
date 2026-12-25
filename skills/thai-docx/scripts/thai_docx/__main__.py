@@ -64,6 +64,8 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    # the JSON line is UTF-8 whatever the terminal or pipe was set to, as Node writes it
-    sys.stdout.reconfigure(encoding="utf-8")
+    # the JSON line is UTF-8 whatever the terminal or pipe was set to, as Node writes it; started
+    # with its output closed, Python has no sys.stdout, and print() then says nothing
+    if sys.stdout is not None:
+        sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main(sys.argv[1:]))

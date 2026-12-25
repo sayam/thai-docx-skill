@@ -94,6 +94,9 @@ DECLARED_ENCODING = re.compile("\ufeff?<\\?xml[^>]*?[ \\t\\r\\n]encoding[ \\t\\r
 # How much of one code the JSON lists: the rest are counted (the review of 0.3.0, D-11). A file
 # of 37 KB held 300,000 findings, and printed a line of 35 MB for an agent to read.
 LISTED = 20
+# How many values of one setting a message shows, the rest counted: a settings part may declare a
+# setting any number of times, and LISTED counts findings, not what one of them holds
+VALUES_SHOWN = 3
 # What a name taken from the file may show: a font's or a part's name, and nothing that reads
 # as an instruction to whoever reads the JSON (the review of 0.3.0, D-10). Anything else is `?`.
 QUOTED_MAX = 64
@@ -109,9 +112,16 @@ _PLAIN = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01234567
 
 def quoted(value: str, most: int = QUOTED_MAX) -> str:
     """A name from the file as the JSON shows it: letters and digits (ASCII or Thai), spaces and
-    `-_./()[]+&,` — each other character `?` — and at most `most` characters."""
-    shown = "".join(c if c in _PLAIN or "\u0e00" <= c <= "\u0e7f" else "?" for c in value)
+    `-_./()[]+&,` — each other character `?` — and at most `most` characters. No more of it is read
+    than tells that it is longer: a picture pasted into the Markdown is an address of megabytes."""
+    shown = "".join(c if c in _PLAIN or "\u0e00" <= c <= "\u0e7f" else "?" for c in value[:most + 1])
     return shown if len(shown) <= most else shown[:most - 1] + "…"
+
+
+def quoted_path(path: str) -> str:
+    """The path of a file as quoted() shows a name, but cut at its head: in a long path the name
+    of the file itself, which is what a reader looks for, stands last."""
+    return quoted(path) if len(path) <= QUOTED_MAX else "…" + quoted(path[1 - QUOTED_MAX:])
 
 
 def spaces_named(spaces: str) -> str:
@@ -121,19 +131,20 @@ def spaces_named(spaces: str) -> str:
     return " (" + ", ".join(codes) + ")" if codes else ""
 
 
-def listed(items: list[dict]) -> tuple[list[dict], list[dict]]:
-    """At most LISTED items of each code, in order, and how many of each code were left out."""
+def listed(items: list[dict], kind=lambda item: item["code"]) -> tuple[list[dict], list[dict]]:
+    """At most LISTED items of each kind — of each code, where `kind` says nothing finer — in
+    order, and how many of each code were left out."""
     seen: dict[str, int] = {}
-    kept, omitted = [], []
+    kept: list[dict] = []
+    omitted: dict[str, int] = {}
     for item in items:
-        n = seen[item["code"]] = seen.get(item["code"], 0) + 1
-        if n <= LISTED:
+        of = kind(item)
+        seen[of] = seen.get(of, 0) + 1
+        if seen[of] <= LISTED:
             kept.append(item)
-        elif n == LISTED + 1:
-            omitted.append({"code": item["code"], "count": 1})
         else:
-            next(o for o in omitted if o["code"] == item["code"])["count"] += 1
-    return kept, omitted
+            omitted[item["code"]] = omitted.get(item["code"], 0) + 1
+    return kept, [{"code": code, "count": n} for code, n in omitted.items()]
 
 
 class Report:
@@ -421,8 +432,9 @@ def _check_settings(part: str, root: ET.Element, report: Report) -> None:
     ]
     if modes != ["15"]:
         # a value from the file, quoted as a name is; one with no w:val says so, not "None"
-        shown = ", ".join("no w:val" if m is None else quoted(m) for m in modes)
-        report.find("1", part, "compatibilityMode declared as " + (shown or "nothing") + "; must be exactly one 15")
+        shown = ", ".join("no w:val" if m is None else quoted(m) for m in modes[:VALUES_SHOWN])
+        more = " and " + str(len(modes) - VALUES_SHOWN) + " more" if len(modes) > VALUES_SHOWN else ""
+        report.find("1", part, "compatibilityMode declared as " + (shown or "nothing") + more + "; must be exactly one 15")
 
 
 def _check_text_part(name: str, root: ET.Element, report: Report, roles: dict) -> None:
