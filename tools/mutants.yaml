@@ -1012,3 +1012,25 @@
     - tests/test_workflows_are_hardened.py::test_every_workflow_runs_with_least_privilege_and_a_bound
   holds:
     - V35-08
+
+- id: profile-value-is-read-only-in-the-line-of-flags
+  file: skills/thai-docx/scripts/thai_docx/profiles.py
+  find: |-
+    st.read_value(*words)
+  replace: |-
+    pass
+  test:
+    - tests/test_what_a_command_takes.py::test_a_profile_never_names_a_folder_a_picture_may_come_from
+  holds:
+    - V35-47
+
+- id: javascript-profile-value-is-read-only-in-the-line-of-flags
+  file: js/55-profiles.js
+  find: |-
+    if (words.length === 2) readValue(...words);
+  replace: |-
+    if (words.length === 3) readValue(...words);
+  test:
+    - tests/test_js_parity.py::test_text_in_a_profile_is_the_value_of_its_own_setting_or_refused_and_never_a_flag
+  holds:
+    - V35-47

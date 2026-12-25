@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // The JavaScript implementation, driven the way tests/test_js_parity.py drives the
 // Python one, so the two can be compared. Reads one JSON request on stdin:
+//   {"op": "cli",   "runs": [[argument, ...], ...]}
 //   {"op": "ast",   "texts": [...]}
 //   {"op": "build", "cases": [{"text", "args", "images": {src: base64}}]}
 //   {"op": "check", "packages": [base64, ...]}
@@ -81,6 +82,21 @@ if (req.op === "ast") {
       return T.checkDocument(new Uint8Array(Buffer.from(b64, "base64")));
     } catch (e) {
       return { crash: String(e && e.stack) };
+    }
+  });
+} else if (req.op === "cli") {
+  // the command line itself, each run in this one process: its exit code and what it printed
+  const write = process.stdout.write;
+  out = req.runs.map((argv) => {
+    let printed = "";
+    process.stdout.write = (text) => {
+      printed += text;
+      return true;
+    };
+    try {
+      return [T.cliMain(argv), printed];
+    } finally {
+      process.stdout.write = write;
     }
   });
 }

@@ -6979,8 +6979,8 @@ function repairParts(allParts, findings, font, thaiLanguage, csAll) {
 // ---- 55-profiles.js --------------------------------------------------------
 // thai-docx — profiles: the JavaScript port of scripts/thai_docx/profiles.py. A profile
 // holds settings and nothing else; its values are checked by turning them into the
-// build's own flags (ADR 0024), and reads and writes stay inside the profile
-// directories (ADR 0040).
+// build's own flags, each alone first (ADR 0024), and reads and writes stay inside the
+// profile directories (ADR 0040).
 
 const PROFILE_SCHEMA = 1;
 const PROFILE_DIR = ".thai-docx";
@@ -7262,6 +7262,12 @@ function profileValidate(data, where) {
     if (fault !== null) throw new ProfileError(where + ': "' + key + '" takes ' + fault);
   }
   try {
+    for (const key of Object.keys(PROFILE_FLAGS)) {
+      // each value alone, as the value of its own flag, before the flags stand in one line: in it
+      // text that is no position would be read as an argument of its own (profiles.py says why)
+      const words = Object.prototype.hasOwnProperty.call(settings, key) ? profileAsFlags({ [key]: settings[key] }) : [];
+      if (words.length === 2) readValue(...words); // a switch is one word, and a value left out is none
+    }
     parseArgs(profileAsFlags(settings).concat(["in.md", "out.docx"]));
   } catch (e) {
     if (!(e instanceof BuildError)) throw e;

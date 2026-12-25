@@ -22,6 +22,7 @@ from thai_docx import build as b
 from thai_docx import check as check_mod
 from thai_docx import markdown as md
 
+import contextlib
 import io
 import pathlib
 
@@ -31,10 +32,23 @@ FIXTURES = ROOT / "tests" / "fixtures"
 GOLDEN = ROOT / "tests" / "golden"
 
 
-def run_js(request: dict):
-    done = subprocess.run(["node", str(PARITY_JS)], input=json.dumps(request), capture_output=True, text=True)
+def run_js(request: dict, cwd=None, env=None):
+    done = subprocess.run(["node", str(PARITY_JS)], input=json.dumps(request), capture_output=True, text=True, cwd=cwd, env=env)
     assert done.returncode == 0 and done.stderr == "", done.stderr[-3000:]
     return json.loads(done.stdout)
+
+
+def py_cli(runs: list[list[str]]) -> list[list]:
+    """The Python command line, each run in this process: its exit code and what it printed —
+    what `{"op": "cli"}` asks of the JavaScript one."""
+    from thai_docx import __main__ as entry
+
+    out = []
+    for argv in runs:
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            code = entry.main(list(argv))
+        out.append([code, printed.getvalue()])
+    return out
 
 
 def plain(value):
