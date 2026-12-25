@@ -72,6 +72,45 @@ before two applications were read; the exception and what is owed are in
   `gates.yml` had left every check green, so the rule was words
   (`tests/test_workflows_are_hardened.py::test_every_workflow_runs_with_least_privilege_and_a_bound`).
 
+## [0.3.5] - 2026-12-26
+
+A security release: update from any earlier version. No golden moves: a build writes the bytes
+0.3.0 wrote, so what was read on them holds
+([record](https://github.com/sayam/thai-docx-skill/blob/main/docs/evidence/2026-12-26-what-v0.3.5-was-read-in.md)).
+A profile could make a build read a picture from outside the Markdown's folder, and a command could
+remove the file it was given. After the update every command that reads a profile refuses one that
+holds such a value, and `profile list` marks it, one imported earlier too.
+
+### Fixed
+
+- A file a command was given is never cleared away for its output. Every write goes to
+  `OUT.partial` first and removes what stands there, and no command asked whether that was its
+  own input: `repair report.docx.partial report.docx` — a download cut short, and the name it
+  would have had — and `build notes.docx.partial notes.docx` removed the file they were given and
+  answered `ok`, and where the write then failed, on a full disk, neither file was left. `build` and
+  `repair` now refuse such an output before they read or remove anything (exit 2) and say to give
+  it another name, whether the input stands there by name, through a link, under a second name or
+  through another folder, and so do `profile export`, `import` and `save --from` for the profile
+  file they read. The profile file given to `build --profile` is an input too: an output that is
+  that file is refused, where the document replaced it. What a command stopped halfway left at
+  `OUT.partial` is removed as before
+  (`tests/test_what_a_command_takes.py::test_a_file_a_command_reads_is_never_cleared_away_for_its_output`,
+  `tests/test_what_a_command_takes.py::test_a_profile_file_is_never_cleared_away_for_the_one_made_from_it`,
+  `tests/test_what_a_command_takes.py::test_a_partial_file_that_is_none_of_the_commands_own_is_still_cleared`).
+
+### Security
+
+- A profile could name a folder that pictures may be read from, which a profile may never do (ADR 0028):
+  one setting's value could be read as a flag of its own, `--allow-dir` among them. A build with such a
+  profile, imported from someone or found in a project's own `.thai-docx` folder, put a PNG or JPEG from
+  outside the Markdown's folder into the document where the Markdown named one, with exit 0 and no word
+  of it in the answer. Every version from 0.1.0 to 0.3.4 does this, in both implementations. Each value of a
+  profile is now read as the value of its own setting before any flag is made of it, and a profile that holds
+  anything else is refused with exit 2, in that setting's own words, by every command that reads one: one
+  imported earlier too
+  (`tests/test_what_a_command_takes.py::test_a_profile_never_names_a_folder_a_picture_may_come_from`,
+  `tests/test_js_parity.py::test_text_in_a_profile_is_the_value_of_its_own_setting_or_refused_and_never_a_flag`).
+
 ### Changed
 
 - The records of the three reviews of 2026-09-18 refer to each reviewer by number, not by
