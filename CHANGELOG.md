@@ -526,6 +526,72 @@ before two applications were read; the exception and what is owed are in
   number: the build wrote a header no page uses and said nothing. It now says that the flag reached
   no page, and why, as `--heading-numbers`, `--table-size`, `--thai-digits` and `--thai-language`
   do. No document changes (`tests/test_build_writes_what_it_was_given.py::test_page_numbers_no_page_shows_are_named`).
+- `check` counts a caption, a heading or a list item in a text box once. Word keeps a text box
+  inside the paragraph that draws it, and keeps it twice, as a drawing and as VML for an application
+  that does not know that kind; each paragraph was read with all that stood inside it, so one caption
+  in a text box was three in `numbering`, and a heading that drew a box before its number was not
+  counted as numbered. A paragraph is now read by its own text, and the first of the two copies is
+  read. The same reading took the square of the time: 3 KB of paragraphs nested in each other, or
+  11 KB of numbers that name one definition, held `check` for 40 seconds in both implementations;
+  each is read in proportion to its size
+  (`tests/test_check.py::test_a_number_in_a_text_box_is_counted_once_and_is_not_its_paragraphs_own`,
+  `tests/test_check_holds_its_limits.py::test_which_way_the_numbers_are_made_is_read_in_proportion_to_the_file`).
+- `check` reads the records of a tracked change in a style once. Records nested in each other were
+  read again at each level, so a file of 4 KB took 80 seconds in Python and 24 in JavaScript, and was
+  then answered `ok` (`tests/test_check_holds_its_limits.py::test_records_of_a_change_inside_each_other_are_read_in_proportion_to_the_file`).
+- `check` looks up a part's relationships in one table of the package's names. It made the table
+  again for each part that holds text, so 2,000 headers, a file of 380 KB, took 48 seconds in Python
+  (`tests/test_check_reads_the_whole_package.py::test_the_relationships_of_many_headers_are_read_in_proportion_to_the_package`).
+- `check` compares a run by its own properties. A run standing inside the properties of another was
+  read again for each run around it, so 3 KB of them took 22 seconds in Python and 3 in JavaScript
+  (`tests/test_check_holds_its_limits.py::test_runs_inside_the_properties_of_runs_are_read_in_proportion_to_the_file`).
+- `build` stops where a document passes what a .docx can hold, and not once all of it is made. A
+  table row shorter than its header is filled up to it, so 40 KB of Markdown could ask for 18 million
+  cells, and one address of 100,000 characters on a thousand links took 3.4 GB before it was refused.
+  More than 220,752 cells in the tables of the body, or of the footnotes, are refused at the row that
+  passes them, before a cell is read, and text, tables and links past 32 MiB in one part of the file
+  as they are written. Neither refuses a document that was built before. The refusal of a document
+  too large no longer tells one with no picture to use smaller images (`tests/test_build_writes_what_it_was_given.py::test_a_table_no_document_can_hold_is_refused_at_the_row_that_crosses`,
+  `tests/test_js_parity.py::test_a_document_past_what_a_docx_holds_is_refused_the_same`).
+- Bare addresses are read in proportion to the text. A domain that is refused was read to its end
+  again from every `www.` in it, the brackets at the end of an address counted again at each, and in
+  Python the character references of a paragraph searched from every `://`: 40 KB took a minute and
+  more. What is made a link is what it was
+  (`tests/test_markdown.py::test_bare_addresses_are_read_in_proportion_to_the_text`,
+  `tests/test_markdown.py::test_a_bare_address_is_the_one_github_makes`).
+- A run of spaces in a heading or before the end of a line, and a line of backticks that is no
+  fence, are read once. Each was tried again from every character of the run, so 40 KB of one took
+  half a minute in Python (`tests/test_markdown.py::test_runs_of_spaces_and_backticks_are_read_in_proportion_to_the_text`).
+- Under `--thai-language` the characters before the first letter of a text are given its script in
+  one reading. Each looked for that letter by itself, so a line of code indented by 8,000 spaces took
+  three seconds in Python
+  (`tests/test_build.py::test_what_stands_before_the_first_thai_letter_is_given_its_script_once`).
+- A long list of link definitions, a long block of code, and brackets and backticks that mean nothing
+  are read in proportion to the text. The rest of a paragraph was copied for each definition it opens
+  with, a block of code for each line in Python, and the text read back or on again from every `]`,
+  link and backtick: half a megabyte of definitions took a minute, and 9 KB of `` \`` `` six seconds
+  (`tests/test_markdown.py::test_link_definitions_are_read_in_proportion_to_the_text`,
+  `tests/test_markdown.py::test_brackets_and_backticks_that_mean_nothing_are_read_in_proportion_to_the_text`).
+- `check` in the JavaScript reads a large part in little memory. It looked for a `<!DOCTYPE` in a
+  string made a character at a time, 40 MiB for each MiB of XML, so a file of 68 KB under every cap
+  took Node 2 GB and half a minute, and in a smaller heap ended it with no JSON; it now searches the
+  bytes, as the Python does (`tests/test_check_holds_its_limits.py::test_the_javascript_reads_a_large_part_in_little_memory`).
+- `check` reads long texts quickly in Python. It asked every character of a run four times what it
+  is, nine seconds for each MiB, so 27 KB of zip that held 24 MiB of one letter took minutes; it now
+  asks the text whole, by the same tables
+  (`tests/test_check_holds_its_limits.py::test_the_text_of_a_run_is_read_whole_not_a_character_at_a_time`,
+  `tests/test_check.py::test_a_text_is_asked_whole_what_each_of_its_characters_would_answer`).
+- A link is read by the emphasis marks inside it alone. Where there are none, every mark left open
+  before the link was read to find that out, so 60 KB of `*a ` and links took three seconds in Python
+  and four times as much sixteen times as long
+  (`tests/test_markdown.py::test_a_link_reads_only_the_marks_inside_it`).
+- The entries of a list of contents, tables or figures are gathered once for a document. They were
+  gathered again at each `<!-- toc -->`, so 56 KB of them, with no heading to list, took twelve
+  seconds in Python and four times as much sixteen times as long
+  (`tests/test_build_writes_what_it_was_given.py::test_a_list_asked_for_again_and_again_is_gathered_once`).
+- A footnote's number is looked up. Each reference searched the footnotes before it for its own, so
+  350 KB of footnotes took four seconds to read in the JavaScript, and by the square of their number
+  (`tests/test_markdown.py::test_a_footnote_is_numbered_by_looking_it_up`).
 
 ### Security
 

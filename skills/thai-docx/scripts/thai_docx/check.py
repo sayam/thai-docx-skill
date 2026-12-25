@@ -48,6 +48,8 @@ from xml.etree import ElementTree as ET
 
 from . import package
 from .ooxml import (
+    HOLDS_COMPLEX,
+    HOLDS_THAI,
     LVL_ORDER,
     PPR_ORDER,
     RPR_ORDER,
@@ -59,8 +61,6 @@ from .ooxml import (
     THAI_FONTS,
     TRPR_ORDER,
     is_on,
-    is_complex,
-    is_thai,
     local,
     rank,
     unseen_in,
@@ -82,6 +82,7 @@ RELATIONSHIPS = ("http://schemas.openxmlformats.org/officeDocument/2006/relation
                  "http://purl.oclc.org/ooxml/officeDocument/relationships/")
 TEXT_KINDS = ("header", "footer", "footnotes", "endnotes", "comments")
 STRICT_W = "http://purl.oclc.org/ooxml/wordprocessingml/main"
+MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 RPR_RANK, PPR_RANK, SETTINGS_RANK = rank(RPR_ORDER), rank(PPR_ORDER), rank(SETTINGS_ORDER)
 LVL_RANK, STYLE_RANK = rank(LVL_ORDER), rank(STYLE_ORDER)
 # the property lists a table and a section hold, wherever they stand — a body, a paragraph, a style
@@ -307,11 +308,10 @@ def _related(names: dict[str, str], tree_of, source: str) -> list[tuple[str, str
 R_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 
 
-def _dangling(name: str, root: ET.Element, names: list[str], tree_of) -> str | None:
+def _dangling(name: str, root: ET.Element, lowered: dict[str, str], tree_of) -> str | None:
     """The first relationship id a part refers to that its own relationships do not hold: an id
     belongs to the part that holds it (OPC), and this skill once wrote a footnote's link with the
-    document's (the review of 0.3.0, B-02)."""
-    lowered = {_ascii_lower(n): n for n in names}
+    document's (the review of 0.3.0, B-02). `lowered` maps each part name, lowered, to the name itself."""
     folder, _, file = name.rpartition("/")
     rels = tree_of(lowered.get(_ascii_lower((folder + "/" if folder else "") + "_rels/" + file + ".rels"), ""))
     held = set() if rels is None else {r.get("Id") for r in rels}
@@ -362,7 +362,8 @@ def part_roles_of(parts: dict[str, bytes]) -> dict:
 def _canonical(el: ET.Element | None) -> tuple:
     """A run's formatting as a comparable value; rsid attributes are noise. Flat — each element
     opens, its children follow, and it closes — and built with a stack of its own, because the
-    input sets the depth and neither implementation reads by recursion where it does (ADR 0017)."""
+    input sets the depth and neither implementation reads by recursion where it does (ADR 0017).
+    A run that stands inside is a run of its own, and is compared as one."""
     if el is None:
         return ()
     out: list = []
@@ -375,7 +376,7 @@ def _canonical(el: ET.Element | None) -> tuple:
         attrs = tuple(sorted((local(k), v) for k, v in node.attrib.items() if not local(k).startswith("rsid")))
         out.append((local(node.tag), attrs))
         pending.append(None)
-        pending.extend(reversed(list(node)))
+        pending.extend(child for child in reversed(list(node)) if child.tag != w("r"))
     return tuple(out)
 
 
@@ -453,8 +454,8 @@ def _check_text_part(name: str, root: ET.Element, report: Report, roles: dict) -
             # deleted text is text: a reviewer reads it, and rejecting the deletion brings it back
             texts = [t for t in run if t.tag in (w("t"), w("delText"))]
             has_text = bool(texts)
-            thai = any(is_thai(ch) for t in texts for ch in (t.text or ""))  # the font warning's: Thai glyphs
-            complex_text = any(is_complex(ch) for t in texts for ch in (t.text or ""))
+            thai = any(HOLDS_THAI.search(t.text or "") for t in texts)  # the font warning's: Thai glyphs
+            complex_text = any(HOLDS_COMPLEX.search(t.text or "") for t in texts)
             if rpr is not None:
                 _check_order(rpr, RPR_RANK, name, report, "a run's w:rPr")
                 _check_rpr_twins(rpr, name, report, "a run", thai)
@@ -503,8 +504,11 @@ def _check_text_part(name: str, root: ET.Element, report: Report, roles: dict) -
 
 def _check_styles(name: str, root: ET.Element, report: Report) -> None:
     # what a tracked change says the formatting was: history, not formatting any text has
-    history = {id(el) for change in root.iter() if change.tag in (w("rPrChange"), w("pPrChange"))
-               for el in change.iter() if el is not change}
+    history: set[int] = set()
+    for change in root.iter():
+        # one inside another comes after it, and was read with it
+        if change.tag in (w("rPrChange"), w("pPrChange")) and id(change) not in history:
+            history.update(id(el) for el in change.iter() if el is not change)
     for style in root.iter(w("style")):
         _check_order(style, STYLE_RANK, name, report, "w:style")
     for rpr in root.iter(w("rPr")):
@@ -546,7 +550,7 @@ def _proofless_code(root: ET.Element) -> set[ET.Element]:
         # its own text, the children: a run nested in it, or in a text box it draws, is a run
         # of its own, and reading every run's whole subtree took minutes (the reviews of 0.3.1)
         text = "".join(t.text or "" for t in run if t.tag in (w("t"), w("delText")))
-        if not any(is_complex(ch) for ch in text):
+        if not HOLDS_COMPLEX.search(text):
             out.update(rpr.findall(w("noProof")))
     return out
 
@@ -602,9 +606,10 @@ def check(path) -> Report:
         report.find("1", settings, "no settings part; compatibilityMode is not declared")
     else:
         _check_settings(settings, trees[settings], report)
+    lowered = {_ascii_lower(n): n for n in names}
     for name in roles["text"]:
         if name in trees:
-            missing = _dangling(name, trees[name], names, trees.get)
+            missing = _dangling(name, trees[name], lowered, trees.get)
             if missing is not None:
                 report.find("package", name, "refers to relationship " + quoted(missing) + ", which its own relationships do not hold")
                 return report
@@ -635,6 +640,32 @@ WRITTEN_ITEM = re.compile(r"[0-9๐-๙]+[.)](?![0-9๐-๙])")  # "1." "2)" —
 SEQ_FIELD = re.compile("(?<![A-Za-z0-9_])SEQ(?![A-Za-z0-9_])")
 
 
+def _paragraphs(document: ET.Element):
+    """Every paragraph as the elements that are its own, itself the first. What stands inside a
+    paragraph it holds — in a text box it draws — is that one's: read whole at each paragraph it
+    stands in, a caption in a text box would count for the paragraph around it too, and paragraphs
+    nested in each other would take the square of their number. Where one thing is written in two
+    ways for two kinds of application, as Word writes every text box (mc:AlternateContent), the
+    first is read: an application shows one."""
+    paragraph, either = w("p"), MC + "AlternateContent"
+    pending: list = [document]
+    owners: list = [None]  # beside each element pending, the paragraph it belongs to
+    while pending:
+        el, own = pending.pop(), owners.pop()
+        if el is None:  # everything the paragraph holds has been read
+            yield own
+            continue
+        if el.tag == paragraph:
+            own = [el]
+            pending.append(None)
+            owners.append(own)
+        elif own is not None:
+            own.append(el)
+        inside = el[:1] if el.tag == either else list(el)
+        pending.extend(reversed(inside))
+        owners.extend([own] * len(inside))
+
+
 def numbering_kind(document: ET.Element, styles: ET.Element | None, numbering: ET.Element | None) -> dict:
     """Which way the document's numbers are made, heading by heading, caption by caption and item
     by item (ADR 0037, what ships first): **automatic**, the application counting — a heading in
@@ -654,28 +685,28 @@ def numbering_kind(document: ET.Element, styles: ET.Element | None, numbering: E
         num = style.find(f"{w('pPr')}/{w('numPr')}/{w('numId')}")
         if num is not None and num.get(w("val")) not in (None, "0"):
             counted_styles.add(sid)
-    formats: dict[tuple[str, str], str] = {}
+    formats: dict[str | None, dict] = {}  # by number, the levels of the definition it names: one table, however many name it
     if numbering is not None:
-        abstract = {a.get(w("abstractNumId")): a for a in numbering.iter(w("abstractNum"))}
+        abstract = {a.get(w("abstractNumId")): {lvl.get(w("ilvl")): lvl.find(w("numFmt")) for lvl in a.findall(w("lvl"))}
+                    for a in numbering.iter(w("abstractNum"))}
         for lvl in numbering.iter(w("lvl")):
             tied = lvl.find(w("pStyle"))
             if tied is not None:
                 counted_styles.add(tied.get(w("val")))
         for num in numbering.iter(w("num")):
             ref = num.find(w("abstractNumId"))
-            for lvl in [] if ref is None or ref.get(w("val")) not in abstract else abstract[ref.get(w("val"))].iter(w("lvl")):
-                fmt = lvl.find(w("numFmt"))
-                formats[(num.get(w("numId")), lvl.get(w("ilvl")))] = "" if fmt is None else fmt.get(w("val")) or ""
+            if ref is not None and ref.get(w("val")) in abstract:
+                formats[num.get(w("numId"))] = abstract[ref.get(w("val"))]
     found = {"automatic": {"headings": 0, "captions": 0, "lists": 0}, "written": {"headings": 0, "captions": 0, "lists": 0}}
-    for p in document.iter(w("p")):
-        ppr = p.find(w("pPr"))
+    for own in _paragraphs(document):
+        ppr = own[0].find(w("pPr"))
         style_el = None if ppr is None else ppr.find(w("pStyle"))
         style = "" if style_el is None else style_el.get(w("val")) or ""
         num_id = None if ppr is None else ppr.find(f"{w('numPr')}/{w('numId')}")
         ilvl = None if ppr is None else ppr.find(f"{w('numPr')}/{w('ilvl')}")
         own_num = None if num_id is None else num_id.get(w("val"))
-        text = "".join(t.text or "" for t in p.iter(w("t")))
-        fields = " ".join([t.text or "" for t in p.iter(w("instrText"))] + [f.get(w("instr")) or "" for f in p.iter(w("fldSimple"))])
+        text = "".join(t.text or "" for t in own if t.tag == w("t"))
+        fields = " ".join([t.text or "" for t in own if t.tag == w("instrText")] + [f.get(w("instr")) or "" for f in own if f.tag == w("fldSimple")])
         if style in listing_styles:
             continue
         if style in heading_styles:
@@ -689,8 +720,8 @@ def numbering_kind(document: ET.Element, styles: ET.Element | None, numbering: E
             if WRITTEN_CAPTION.match(text):
                 found["written"]["captions"] += 1
         elif own_num not in (None, "0"):
-            level = "0" if ilvl is None else ilvl.get(w("val")) or "0"
-            if formats.get((own_num, level), "") not in ("bullet", "none"):
+            fmt = formats.get(own_num, {}).get("0" if ilvl is None else ilvl.get(w("val")) or "0")
+            if fmt is None or fmt.get(w("val")) not in ("bullet", "none"):
                 found["automatic"]["lists"] += 1
         elif WRITTEN_ITEM.match(text):
             found["written"]["lists"] += 1

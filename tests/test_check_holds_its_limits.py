@@ -15,13 +15,15 @@ refusal that reads bytes as ASCII, and expanded the entities it declared.
 
 from __future__ import annotations
 
+import io
 import os
 import re
 
 import pytest
 
 import parity
-from docx_fixture import good, pack, replaced
+from docx_fixture import W, XML, good, pack, replaced
+from growth import in_proportion, seconds
 from test_what_a_command_takes import JS, _node, both  # noqa: F401  the fixture runs here too
 from thai_docx import build, check, package, profiles, repair
 from thai_docx import markdown as md
@@ -119,6 +121,50 @@ def test_a_hundred_thousand_nested_elements_are_read_in_seconds(tmp_path):
     assert code == 0, result
 
 
+def test_which_way_the_numbers_are_made_is_read_in_proportion_to_the_file():
+    """Every paragraph was read three times with all that stood inside it, and every number copied
+    out the levels of the definition it names, so 3 KB of paragraphs in paragraphs, or 11 KB of
+    numbers of one definition, took `check` 40 seconds in each implementation (outside review, 2026-12-25)."""
+    def paragraphs(n: int) -> bytes:
+        return pack(replaced(good(), "word/document.xml", "<w:body>", "<w:body>" + "<w:p>" * n + "</w:p>" * n))
+
+    def numbers(n: int) -> bytes:
+        levels = "".join(f'<w:lvl w:ilvl="{i}"/>' for i in range(n))
+        named = "".join(f'<w:num w:numId="{i}"><w:abstractNumId w:val="0"/></w:num>' for i in range(n))
+        definition = '<w:abstractNum w:abstractNumId="0">' + levels + "</w:abstractNum>"
+        return pack({**good(), "word/numbering.xml": f"{XML}<w:numbering {W}>{definition}{named}</w:numbering>"})
+
+    in_proportion("check", paragraphs, 1500, "paragraphs in paragraphs")
+    in_proportion("check", numbers, 500, "numbers of one definition", javascript=750)
+
+
+def test_records_of_a_change_inside_each_other_are_read_in_proportion_to_the_file():
+    """What a tracked change says a style once was is history, and `check` gathered it by reading
+    everything inside every record of a change, so records nested in each other were read again at
+    each level: a file of 4 KB took 80 seconds in Python and 24 in JavaScript (outside review,
+    2026-12-25). It is read once, and every property inside a record is still history."""
+    def nested(tag: str, n: int) -> bytes:
+        change = f'<w:{tag}Change w:id="1" w:author="a"><w:{tag}>' * n + "<w:b/><w:sz/>" * (tag == "rPr") + f"</w:{tag}></w:{tag}Change>" * n
+        return pack(replaced(good(), "word/styles.xml", "</w:styles>", f"<w:style><w:{tag}>{change}</w:{tag}></w:style></w:styles>"))
+
+    for tag in ("rPr", "pPr"):
+        in_proportion("check", lambda n, tag=tag: nested(tag, n), 750, tag + "Change")
+    # a Latin property with no twin beside it is a finding in what the style is, never in what it was
+    for depth in (1, 2, 40):
+        assert check.check(io.BytesIO(nested("rPr", depth))).findings == [], depth
+
+
+def test_runs_inside_the_properties_of_runs_are_read_in_proportion_to_the_file():
+    """Two runs are compared by their properties, read with everything that stands inside them, so
+    runs that each stand in the properties of the one before were read again at every level: a file
+    of 3 KB took 22 seconds in Python and 3 in JavaScript, and twice the runs four times as long
+    (outside review, 2026-12-25). A run is compared as itself, wherever it stands."""
+    def nested(n: int) -> bytes:
+        return pack(replaced(good(), "word/document.xml", "<w:body>", "<w:body><w:p>" + "<w:r><w:rPr>" * n + "</w:rPr></w:r>" * n + "</w:p>"))
+
+    in_proportion("check", nested, 400, "runs in the properties of runs", javascript=1000)
+
+
 def test_millions_of_elements_are_refused_not_a_crash(tmp_path):
     """D-04 (the review of 0.3.0): the caps counted bytes only, so 100 KB of `<w:x/>` — 67 MB
     inflated, under every cap — held 13 million elements: Node ran out of memory and printed no
@@ -128,6 +174,43 @@ def test_millions_of_elements_are_refused_not_a_crash(tmp_path):
     code, result = both(["check", "wide.docx"], tmp_path)
     assert code == 2 and [f["code"] for f in result["findings"]] == ["size"], result
     assert "elements" in result["findings"][0]["message"], result
+
+
+def test_the_javascript_reads_a_large_part_in_little_memory(tmp_path):
+    """A DOCTYPE was sought in a string of the part made a character at a time, forty bytes for each
+    of its own: a file of 68 KB, under every cap, took Node 2 GB, and where it was given one it ended
+    with no JSON at all (outside review, 2026-12-25). 16 MiB of XML is read within a heap of 256."""
+    import json
+    import subprocess
+
+    parts = replaced(good(), "word/settings.xml", "<w:compat>", " " * (16 * MiB) + "<w:compat>")
+    (tmp_path / "large.docx").write_bytes(pack(parts))
+    done = subprocess.run(["node", "--max-old-space-size=256", BUNDLE, "check", "large.docx"], cwd=tmp_path, capture_output=True, timeout=300)
+    assert done.returncode == 0 and json.loads(done.stdout)["ok"], (done.returncode, done.stdout[:300], done.stderr[-300:])
+
+
+@pytest.mark.parametrize("spelled,refused", [
+    ("<!DOCTYPE w:document>", True), ("<!doctype w:document>", True), ("<!DocTypE w:document []>", True), ("<!-- <!DOCTYPE x> -->", True),
+    ("<!-- <!DOCTYP -->", False), ("<!-- <!DOCTYPO <!D <! -->", False), ("<!-- <\\DOCTYPE <!\u0104OCTYPE -->", False),
+])
+def test_a_doctype_is_refused_however_it_is_spelled(tmp_path, spelled, refused):
+    parts = replaced(good(), "word/document.xml", "<w:document ", spelled + "<w:document ")
+    (tmp_path / "in.docx").write_bytes(pack(parts))
+    code, result = both(["check", "in.docx"], tmp_path)
+    assert ([f["code"] for f in result["findings"]] == ["doctype"]) is refused and code == (2 if refused else 0), result
+
+
+def test_the_text_of_a_run_is_read_whole_not_a_character_at_a_time():
+    """In proportion to the text, and nine seconds for each MiB of it in Python: every character was
+    asked four times what it is, by every range of the complex scripts, so 27 KB of zip, 24 MiB of
+    one letter, held `check` for minutes (outside review, 2026-12-25). The JavaScript asks each too,
+    and takes a second. A text is now read in less time than as many bytes of elements, which took a
+    fifth of the time it did."""
+    size = 256 * 1024
+    text = pack(replaced(good(), "word/document.xml", "ข้อความทดสอบ ", "a" * size))
+    elements = pack(replaced(good(), "word/document.xml", "<w:body>", "<w:body>" + "<w:x/>" * (size // 6)))
+    _, (read, passed) = next(seconds("check", [(text, 3), (elements, 1)]))
+    assert read < passed, (read, passed)
 
 
 def test_a_run_nested_past_what_repair_edits_is_refused_alike(tmp_path):

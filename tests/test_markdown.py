@@ -10,6 +10,7 @@ import time
 
 import pytest
 
+from growth import in_proportion, python_in_proportion
 from thai_docx import markdown as md
 
 
@@ -286,6 +287,136 @@ def test_html_openers_that_nothing_closes_are_read_in_a_moment():
         # the smaller input three times, and its best time: one slow turn is not the reading
         small, large = min(read(opener, n) for _ in range(3)), read(opener, 4 * n)
         assert large < 8 * small + 0.25, (opener, n, small, large)
+
+
+# a text with a bare address in it, and what is made a link, as cmark-gfm makes it
+BARE_ADDRESSES = [
+    ("_www.a_www.example", [("_www.a_", None), ("www.example", "http://www.example")]),  # refused, and one further on in it is not
+    ("*www.a_www.b_www.c", [("*www.a_www.b_", None), ("www.c", "http://www.c")]),
+    ("_www.a.b_c.d_www.e", [("_www.a.b_c.d_", None), ("www.e", "http://www.e")]),
+    ("_www.a.b_c.d_www.e.f", [("_", None), ("www.a.b_c.d_www.e.f", "http://www.a.b_c.d_www.e.f")]),
+    ("_www.a_www.b_c", [("_www.a_www.b_c", None)]),
+    ("_www.a_b.c www.d.e", [("_www.a_b.c ", None), ("www.d.e", "http://www.d.e")]),
+    ("http://a.b/(x)&rpar;", [("http://a.b/(x)", "http://a.b/(x)"), (")", None)]),  # the bracket left out is the reference's
+    ("http://a.b/((x)&lpar;", [("http://a.b/((x)", "http://a.b/((x)"), ("(", None)]),
+    ("http://a.b/(x).)).", [("http://a.b/(x)", "http://a.b/(x)"), (".)).", None)]),
+    ("www.a.b/x)y)", [("www.a.b/x)y", "http://www.a.b/x)y"), (")", None)]),
+]
+
+
+@pytest.mark.parametrize("text,read", BARE_ADDRESSES)
+def test_a_bare_address_is_the_one_github_makes(text, read):
+    """Where a domain is refused the reading goes on inside it, and a bracket at the end of an address
+    is weighed against the ones that open before it: neither is read again at every step any more, and
+    what is made a link is what it was (outside review, 2026-12-25)."""
+    assert [(n["s"], n["link"]) for n in md.parse(text + "\n").blocks[0]["inlines"]] == read
+
+
+def test_bare_addresses_are_read_in_proportion_to_the_text():
+    """`_www._www.…` was read to its end again from every `www.`, `)))…` after an address counted
+    again at every `)`, and the character references of a paragraph searched from every `://`: 40 KB
+    took a minute and more (outside review, 2026-12-25)."""
+    in_proportion("parse", lambda n: "_www." * n + "\n", 500, "a domain refused", javascript=1500)
+    in_proportion("parse", lambda n: "http://a.b/" + ")" * n + "\n", 12_000, "brackets after an address", javascript=4000)
+    # `a&http://b ` as the parser leaves it: where each reference ends, to where it starts
+    python_in_proportion(lambda given: md._split_urls(*given), lambda n: ("a&http://b " * n, {11 * i + 2: 11 * i + 1 for i in range(n)}),
+                         2500, "references and addresses")
+
+
+def test_runs_of_spaces_and_backticks_are_read_in_proportion_to_the_text():
+    """Three patterns were tried again from every space, or with one backtick fewer each time: a
+    heading whose text holds a run of spaces, a line that ends in some after one, and a line of
+    backticks with another further on. 40 KB of any took half a minute (outside review, 2026-12-25)."""
+    in_proportion("parse", lambda n: "# a" + " " * n + "b\n", 4000, "a heading", javascript=10_000)
+    in_proportion("parse", lambda n: "a" + " " * n + "b \nc\n", 4000, "the end of a line", javascript=8000)
+    in_proportion("parse", lambda n: "`" * n + " `\n", 4000, "backticks", javascript=16_000)
+
+
+@pytest.mark.parametrize("text,read", [
+    ("# a  ##\t# \t\n", "a  ##"), ("# a \t### \n", "a"), ("# a #b\n", "a #b"), ("# a# \n", "a#"), ("#  # \n", ""), ("# a  # #\n", "a  #"),
+    ("# a \\#\n", "a #"), ("## \u00a0#\n", "\u00a0#"),
+])
+def test_the_hashes_that_close_a_heading_are_the_ones_after_a_space(text, read):
+    assert md.plain_text(md.parse(text).blocks) == [read] and md.parse(text).blocks[0]["t"] == "heading"
+
+
+def test_a_fence_is_all_its_backticks_with_none_after_them():
+    for text, kind in (("```\nก\n```", "code"), ("```` ก\nข\n````", "code"), ("``` ก`\n", "paragraph"), ("````` `\n", "paragraph"),
+                       ("~~~ `ก`\nข\n~~~", "code"), ("``\nก\n``", "paragraph")):
+        assert md.parse(text).blocks[0]["t"] == kind, text
+
+
+def test_text_beside_text_is_joined_once(monkeypatch):
+    """What the parser leaves as text beside text — each `]` and `!` that means nothing is one — is
+    joined before addresses are sought in it. Joined one by one, the whole was copied for each."""
+    monkeypatch.setattr(md, "_split_autolinks", lambda s, entities: [(s, None)])
+
+    def beside(n: int) -> md.Node:
+        block = md.Node("paragraph", 1)
+        for _ in range(n):
+            block.append_child(md._text("ข้อความ" * 8))
+        return block
+
+    python_in_proportion(md._link_extended, beside, 4000, "text beside text")
+
+
+def test_link_definitions_are_read_in_proportion_to_the_text():
+    """Each definition a paragraph opens with was cut off what follows it, and the rest copied for
+    each: half a megabyte of them, a long bibliography, took a minute in Python and ten seconds in
+    JavaScript (outside review, 2026-12-25)."""
+    def definitions(n: int) -> str:
+        return "".join(f"[a{i}]: b\n" for i in range(n))
+
+    for below, what in (("", "a paragraph"), ("\n===", "a heading")):
+        python_in_proportion(lambda text: md.BlockParser().parse(text), lambda n, below=below: definitions(n) + "x" * 1000 * n + below + "\n",
+                             1000, "definitions before " + what)
+        in_proportion("parse", lambda n, below=below: definitions(n) + "x" + below + "\n", 300, "definitions before " + what, javascript=18_000)
+
+
+def test_brackets_and_backticks_that_mean_nothing_are_read_in_proportion_to_the_text():
+    """A `]` read all the text back to its bracket to ask whether it is a footnote's label, a link
+    shut every bracket left open before it, again for each link, and a backtick read on to the end
+    of the paragraph for one that closes it: 9 KB took six seconds (outside review, 2026-12-25)."""
+    in_proportion("parse", lambda n: "[^" * n + "]" * n + "\n", 1250, "labels inside each other", javascript=6000)
+    in_proportion("parse", lambda n: "[" * 8 * n + "[a](b)" * n + "\n", 700, "links after open brackets", javascript=2000)
+    in_proportion("parse", lambda n: "x " + "\\``" * n + "\n", 500, "backticks that close nothing", javascript=1500)
+
+
+def test_a_block_and_its_text_grow_by_what_is_added():
+    """A block of code took the whole of itself again for each line, and a paragraph for each piece
+    of text put beside the one before: Python copies a string it adds to, unless one name holds it."""
+    python_in_proportion(lambda text: md.BlockParser().parse(text), lambda n: "```\n" + ("x" * 500 + "\n") * n + "```\n", 2000, "lines of code")
+    text = {"t": "text", "s": "ข้อความ" * 8, "link": None, "autolink": False, **dict.fromkeys(md.FLAGS, False)}
+    python_in_proportion(md._merge, lambda n: [dict(text) for _ in range(n)], 4000, "text formatted alike")
+
+
+def test_a_link_reads_only_the_marks_inside_it():
+    """Emphasis is closed inside a link as it is made, from the marks opened since its bracket. Where
+    there were none, all the marks left open before it were read to find that out, for each link:
+    60 KB of `*a ` and links took three seconds, and by the square."""
+    def marks_open(n: int) -> tuple[md.InlineParser, int]:
+        parser, block = md.InlineParser(md.BlockParser(), 1), md.Node("paragraph", 1)
+        parser.subject = "*a " * n
+        while parser.parse_inline(block):
+            pass
+        return parser, n
+
+    python_in_proportion(lambda given: [given[0].process_emphasis(given[0].delimiters) for _ in range(given[1])], marks_open, 1500, "links")
+    in_proportion("parse", lambda n: "*a " * 8 * n + "[a](b) " * n + "\n", 200, "links after marks left open", javascript=1400)
+
+
+def test_a_footnote_is_numbered_by_looking_it_up():
+    """Each reference searched the footnotes before it for its own number: 350 KB of them took four
+    seconds to read in the JavaScript, and by the square."""
+    def references(n: int) -> md.Node:
+        block = md.Node("paragraph", 1)
+        for i in range(n):
+            node = md.Node("footnote_ref")
+            node.label = f"a{i}"
+            block.append_child(node)
+        return block
+
+    python_in_proportion(lambda block: md._inlines(md.BlockParser(), block, md.Document()), references, 3000, "references to footnotes")
 
 
 @pytest.mark.parametrize("text,line", [("a\n\nb <span>c</span>", 3), ("<div>\nx\n</div>", 1), ("<script>", 1)])

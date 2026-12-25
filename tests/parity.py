@@ -15,7 +15,7 @@ import subprocess
 import zlib
 
 import oracle
-from docx_fixture import good, run
+from docx_fixture import good, run, text_box
 from docx_fixture import pack as fixture_pack
 
 from thai_docx import build as b
@@ -171,6 +171,28 @@ def build_cases(start: int, n: int) -> list[dict]:
         cases.append({"text": "---\n" + front + "\n---" + heading,
                       "args": rng.choice([[], ["--heading-numbers"], ["--thai-digits", "--heading-numbers"]])})
     return cases
+
+
+def past_a_part() -> list[tuple[str, dict]]:
+    """(what passes the most one part of a .docx holds, the case): each a short text that asks for
+    more, by one of the ways a document grows past what was typed."""
+    links, title = "[r] " * 40, "ก" * 300_000
+    escaped = "\n\n[r]: /u '" + "&" * 200_000 + "'\n"  # a fifth of what is written, so the titles alone do not pass
+    return [
+        ("the text of the body", {"text": links + escaped, "args": []}),
+        ("the text of the footnotes", {"text": "ก[^a]\n\n[^a]: " + links + escaped, "args": []}),
+        ("one title, on every link that uses its definition", {"text": links + "\n\n[r]: /u '" + title + "'\n", "args": []}),
+        ("one title, on every picture that uses its definition", {"text": "![ก][r] " * 40 + "\n\n[r]: p.png '" + title + "'\n", "args": []}),
+        ("one address, for every link that uses its definition", {"text": links + "\n\n[r]: /" + "u" * 850_000 + "\n", "args": []}),
+        ("the numbers of the appendices", {"text": "<!-- appendices -->\n\n" + "# ก\n" * 29_500, "args": ["--appendix-label", "ก" * 40]}),
+    ]
+
+
+def past_the_whole(more: str = "") -> dict:
+    """A document each of whose parts fits, and which does not fit: one title and one address, on
+    links of the body and of a footnote."""
+    links = "[r] " * 36
+    return {"text": more + links + "[^a]\n\n[^a]: " + links + "\n\n[r]: /" + "u" * 36_000 + " '" + "ก" * 300_000 + "'\n", "args": []}
 
 
 def py_build(case: dict) -> dict:
@@ -605,6 +627,21 @@ def _seq_caption(instr: str) -> str:
     return run("Table ") + '<w:fldSimple w:instr="' + instr + '">' + run("1") + "</w:fldSimple>" + run(" ผล")
 
 
+def _with_numbering(levels: str, items: list[tuple[str, str]]) -> bytes:
+    """The fixture whose numbers 1 and 2 both name the one definition that holds these levels, and
+    whose list items are of these numbers and levels."""
+    parts = good()
+    head, tail = '<w:abstractNum w:abstractNumId="0">', "</w:abstractNum>"
+    xml = parts["word/numbering.xml"]
+    parts["word/numbering.xml"] = (xml[:xml.index(head) + len(head)] + levels + tail
+                                   + "".join(f'<w:num w:numId="{n}"><w:abstractNumId w:val="0"/></w:num>' for n in (1, 2)) + "</w:numbering>")
+    item = '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' + run("รายการ") + "</w:p>"
+    assert parts["word/document.xml"].count(item) == 1
+    parts["word/document.xml"] = parts["word/document.xml"].replace(item, "".join(
+        item.replace('<w:ilvl w:val="0"/><w:numId w:val="1"/>', f'<w:ilvl w:val="{level}"/><w:numId w:val="{number}"/>') for number, level in items))
+    return fixture_pack(parts)
+
+
 def numbering_packages() -> list[tuple[str, bytes, dict]]:
     """(what the package shows, the package, the `numbering` it is read as)."""
     def read(kind: str, automatic: tuple = (0, 0, 0), written: tuple = (0, 0, 0)) -> dict:
@@ -629,6 +666,16 @@ def numbering_packages() -> list[tuple[str, bytes, dict]]:
         ("control: an ASCII letter, a digit or _ beside SEQ makes another name",
          _numbered(["หัวข้อทดสอบ"], [_seq_caption(i) for i in (" SEQUENCE Table ", " MYSEQ Table ", " SEQ_1 Table ", " SEQ1 Table ", " _SEQ Table ")]),
          read("written", written=(0, 5, 0))),
+        ("a caption the application counts in a text box, which Word saves twice inside the paragraph that draws it",
+         _numbered(["หัวข้อทดสอบ"], [text_box("<w:p>" + _seq_caption(" SEQ Table \\* ARABIC ") + "</w:p>")]), read("automatic", automatic=(0, 1, 0))),
+        ("a heading and a caption that each draw a text box before their number, and two list items in the boxes",
+         fixture_pack({**good(), "word/document.xml": good()["word/document.xml"].replace(
+             run("หัวข้อทดสอบ"), text_box("<w:p>" + run("1. ข้อแรก") + "</w:p><w:p>" + run("2. ข้อสอง") + "</w:p>") + run("บทที่ 1 บทนำ")).replace(
+             "<w:sectPr>", "<w:p>" + text_box("<w:p>" + run("หมายเหตุ") + "</w:p>") + run("รูปที่ 1 แผนผัง") + "</w:p><w:sectPr>")}),
+         read("written", written=(1, 1, 2))),
+        ("list items whose two numbers name one definition, and one whose number names none",
+         _with_numbering('<w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl><w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/></w:lvl>',
+                         [("1", "0"), ("2", "0"), ("2", "1"), ("7", "0")]), read("automatic", automatic=(0, 0, 3))),
     ]
 
 

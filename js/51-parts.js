@@ -137,6 +137,7 @@ class Package extends Writer {
       this.counts.paragraphs += 1;
       const body = '<w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>' + mark + this.inlines(first) + "</w:p>" + this.blocks(rest);
       parts.push('<w:footnote w:id="' + fid + '">' + body + "</w:footnote>");
+      this.more("text", parts[parts.length - 1]);
     });
     this.partRels = this.rels;
     const body = parts.join("");

@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import zipfile
 
-from docx_fixture import REVISION, RUN_PROPS, good, pack, replaced
+from docx_fixture import REVISION, RUN_PROPS, W, good, pack, replaced
+from growth import in_proportion
 from test_what_a_command_takes import _node, both  # noqa: F401  the fixture runs here too
 
 STRICT_W = "http://purl.oclc.org/ooxml/wordprocessingml/main"
@@ -223,6 +224,17 @@ def test_findings_past_twenty_of_a_code_are_counted_not_listed(tmp_path):
     assert result["findings_omitted"] == [{"code": "2", "count": 80}], result
     code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
     assert code == 0 and result["repaired"]["2"] == 100, result
+
+
+def test_the_relationships_of_many_headers_are_read_in_proportion_to_the_package():
+    """Each part that holds text lowered the name of every part of the package again to find its own
+    relationships, so 2,000 headers, 380 KB, took `check` 48 seconds in Python and 8,000 of them 70 in
+    JavaScript (outside review, 2026-12-25). The test below holds thirty thousand parts, none of
+    which holds text."""
+    def headers(n: int) -> bytes:
+        return pack({**good(), **{f"word/header{i}.xml": f"<w:hdr {W}/>" for i in range(n)}})
+
+    in_proportion("check", headers, 500, "headers")
 
 
 def test_forty_thousand_fonts_and_thirty_thousand_parts_are_read_in_seconds(tmp_path):

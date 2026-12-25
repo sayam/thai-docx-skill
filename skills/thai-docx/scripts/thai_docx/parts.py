@@ -145,6 +145,7 @@ class Package(Writer):
             self.counts["paragraphs"] += 1
             body = '<w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>' + mark + self.inlines(first) + "</w:p>" + self.blocks(rest)
             parts.append('<w:footnote w:id="' + str(fid) + '">' + body + "</w:footnote>")
+            self.more("text", parts[-1])
         self.part_rels = self.rels
         body = "".join(parts)
         drawing = " " + DRAWING_NAMESPACES if "<w:drawing>" in body else ""  # only where a picture is

@@ -21,6 +21,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
+from growth import in_proportion
 from thai_docx import build as b
 from thai_docx import fidelity as fi
 from thai_docx import layout as lo
@@ -212,6 +213,36 @@ def _png_of(size: int) -> bytes:
     """A valid PNG with a very large chunk of its own before IEND."""
     whole = (FIXTURES / "pixel.png").read_bytes()
     return whole[:-12] + b"\x00" * size + whole[-12:]
+
+
+def test_the_cells_a_document_can_hold_are_counted_by_the_least_a_cell_takes():
+    """`MAX_CELLS` refuses a table before it is read, so it must refuse no table that would fit: it is
+    the most cells of the least size in 32 MiB. No flag writes a cell in less, and no column a build
+    draws has a width of fewer digits than one of a thousand columns."""
+    from thai_docx.check import MAX_PART
+
+    text = "|" + "a|" * 1008 + "\n|" + "-|" * 1008 + "\nx\n"
+    sizes = []
+    for args in ([], ["--table-widths", "auto"], ["--table-size", "10"], ["--align", "thai"], ["--force-cs-whole-doc"]):
+        opts = b.parse_args([*args, "in.md", "out.docx"])[0]
+        with zipfile.ZipFile(io.BytesIO(b.build_text(text, opts, None)[1])) as z:
+            sizes.append([len(cell) for cell in re.findall(rb"<w:tc>.*?</w:tc>", z.read("word/document.xml"))])
+    least = min(map(min, sizes))
+    assert [len(cells) for cells in sizes] == [2016] * 5
+    assert md.MAX_CELLS * least <= MAX_PART < (md.MAX_CELLS + 1) * least, least
+    javascript = (ROOT / "js" / "40-markdown.js").read_text(encoding="utf-8")
+    assert re.findall(r"\bconst MAX_CELLS = ([0-9]+);", javascript) == [str(md.MAX_CELLS)]
+
+
+def test_what_stands_before_the_first_thai_letter_is_given_its_script_once():
+    """Under `--thai-language` each character before the first letter takes the script of that letter,
+    and each looked for it again: 8,000 spaces at the head of a line of code took three seconds, and
+    four times as many sixteen times as long (outside review, 2026-12-25)."""
+    in_proportion("build --thai-language", lambda n: "```\n" + " " * n + "ก\n```\n", 2500, "spaces before Thai", javascript=16_000)
+    # and what each takes is what it took: the letter's that comes next, or the first letter's of the text
+    for text, thai in (("  ก x ข", [(True, "  ก "), (False, "x "), (True, "ข")]), ("(ກ) (ก)", [(True, "(ກ) ("), (True, "ก)")]),
+                       ("..", [(False, "..")]), ("«ก» ກ ก", [(True, "«ก» "), (True, "ກ "), (True, "ก")])):
+        assert wr.script_runs(text, thai=True) == thai, (text, wr.script_runs(text, thai=True))
 
 
 def test_an_image_too_large_to_carry_is_the_users_problem_not_a_defect(tmp_path):

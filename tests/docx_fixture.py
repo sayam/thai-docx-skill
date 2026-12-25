@@ -26,6 +26,17 @@ def run(text: str, props: str = RUN_PROPS) -> str:
     return f'<w:r><w:rPr>{props}</w:rPr><w:t xml:space="preserve">{text}</w:t></w:r>'
 
 
+def text_box(paragraphs: str) -> str:
+    """A run that draws a text box holding `paragraphs`, as Word saves one: twice, as a drawing and,
+    for an application that does not know that kind, as VML — one of the two is ever shown."""
+    held = "<w:txbxContent>" + paragraphs + "</w:txbxContent>"
+    return ('<w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+            '<mc:Choice Requires="wps"><w:drawing><wps:txbx xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
+            + held + "</wps:txbx></w:drawing></mc:Choice>"
+            '<mc:Fallback><w:pict><v:textbox xmlns:v="urn:schemas-microsoft-com:vml">' + held + "</v:textbox></w:pict></mc:Fallback>"
+            "</mc:AlternateContent></w:r>")
+
+
 def good() -> dict[str, str]:
     return {
         "[Content_Types].xml": XML

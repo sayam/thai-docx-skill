@@ -253,6 +253,26 @@ def test_build_gives_the_same_result_and_bytes():
     assert sum(1 for r in py if r["bytes"]) > 150, "too few cases got as far as writing a package"
 
 
+def test_a_document_past_what_a_docx_holds_is_refused_the_same():
+    """The size of a document was judged once all of it was written, so 100 KB that put one address on a
+    thousand links took 3.4 GB and was refused then, told to use smaller images though it held none
+    (outside review, 2026-12-25). What each part holds is counted
+    as it is written, and the first to pass 32 MiB stops there, before its size is known, so the
+    refusal does not say it. A document too large only as a whole is refused as before, and told of
+    its images where it has one."""
+    named = parity.past_a_part()
+    cases = [case for _, case in named] + [parity.past_the_whole(), parity.past_the_whole("![ก](p.png)\n\n")]
+    py = [parity.py_build(case) for case in cases]
+    _same(py, parity.run_js(parity.js_build_request(cases)), [case["text"][:80] for case in cases])
+    for (what, _), got in zip(named, py[:-2], strict=True):
+        assert got["bytes"] is None and got["result"]["error"] == (
+            "the document does not fit in a .docx — its text, tables and links come to more than 32 MiB of XML, the most one part may"
+            " hold; divide it into smaller documents"), (what, got["result"].get("error"))
+    assert [got["result"]["error"] for got in py[-2:]] == [
+        "the document does not fit in a .docx — package file is larger than 67108864 bytes; " + advice
+        for advice in ("divide it into smaller documents", "images are what makes a document this large, so use smaller ones")]
+
+
 def test_check_gives_the_same_report():
     corpus = parity.package_corpus(0, 1500)
     js = parity.run_js({"op": "check", "packages": [base64.b64encode(p).decode() for p in corpus]})
@@ -338,6 +358,20 @@ def test_a_list_without_the_contents_names_the_same_styles():
     js = parity.run_js(parity.js_build_request(cases))
     _same([parity.py_build(c) for c in cases], js, cases)
     assert [undefined_styles(base64.b64decode(built["bytes"])) for built in js] == [set()] * len(cases)
+
+
+def test_a_bare_address_is_read_the_same():
+    """The generated corpus rarely writes a domain that is refused with another in it, or a bracket
+    that is a character reference at the end of an address."""
+    from test_markdown import BARE_ADDRESSES
+
+    pieces = ["www.", "_", "a", ".", "-", "\\", "*", "(", ")", " ", "http://", "~", ":", "/", "&amp;", "&rpar;", "&#40;", "<", ";", "ก", "\n"]
+    rng = random.Random(0)
+    texts = [text for text, _ in BARE_ADDRESSES] + ["".join(rng.choice(pieces) for _ in range(rng.randint(1, 16))) for _ in range(1500)]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    py = [parity.py_ast(t) for t in texts]
+    _same(py, js, texts)
+    assert [[(n["s"], n["link"]) for n in read["blocks"][0]["inlines"]] for read in js[:len(BARE_ADDRESSES)]] == [read for _, read in BARE_ADDRESSES]
 
 
 def test_a_soft_break_after_a_dot_is_read_the_same():

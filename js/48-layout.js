@@ -149,6 +149,22 @@ function hasThai(text) {
 const THAI_LETTERS = [..."กขคงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรลวศษสหฬอฮ"]; // as appendices are lettered: no ฃ or ฅ
 const ROMAN = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
 
+const TOO_LONG = DOES_NOT_FIT + "its text, tables and links come to more than 32 MiB of XML, the most one part may hold;" +
+  " divide it into smaller documents";
+
+// What the parts of the document hold so far; the first to pass what one may hold stops the build
+// there (layout.py's Held says what is counted, and why).
+class Held {
+  constructor() {
+    this.bytes = new Map();
+  }
+
+  more(what, text) {
+    this.bytes.set(what, (this.bytes.get(what) || 0) + utf8(text).length);
+    if (this.bytes.get(what) > MAX_PART) throw new BuildError(TOO_LONG);
+  }
+}
+
 // n in a chapter or appendix number format, as the caption's field result shows it.
 function numberText(n, fmt, thai) {
   if (fmt === "thai-letters") return THAI_LETTERS[(n - 1) % THAI_LETTERS.length].repeat(Math.floor((n - 1) / THAI_LETTERS.length) + 1);
@@ -294,6 +310,7 @@ function layout(doc, opts) {
   }
   const sectioned = seen.length > 0;
   const items = [];
+  items.lists = new Map(); // each list of its headings, tables or figures, gathered once (listEntries)
   const regions = sectioned ? ["cover"] : [];
   const warnings = [];
   let region = "cover";
@@ -303,6 +320,7 @@ function layout(doc, opts) {
   let appendix = 0;
   let counters = { table: 0, figure: 0 };
   const sub = [0, 0, 0, 0, 0, 0]; // the counter of each heading level (ADR 0036)
+  const held = new Held(); // the numbers written as text (layout.py says why they are counted)
   let lastLevel = 0;  // the heading level before this one: a jump leaves a gap in the outline
   const blocks = doc.blocks;
   blocks.forEach((b, i) => {
@@ -336,6 +354,7 @@ function layout(doc, opts) {
     } else if (b.t === "heading") {
       countHeading(b.level, sub);
       const number = headingNumber(b.level, sub, sectioned ? region : "chapters", sectioned, chapter, appendix, opts);
+      if (number !== null && !opts.auto_numbering) held.more("numbers", number);
       if (number !== null) item.number = number;
     }
     for (const n of b.inlines || []) {
@@ -381,6 +400,7 @@ function layout(doc, opts) {
       let chap = "";
       if (region === "chapters" && chapter) chap = numberText(chapter, "decimal", opts.thai_digits);
       else if (region === "appendices" && appendix) chap = numberText(appendix, opts.appendix_numbers, opts.thai_digits);
+      held.more("numbers", chap);
       const seq = numberText(counters[kind], "decimal", opts.thai_digits);
       item.caption = { kind, label: opts[kind + "_label"], chapter: chap, seq, reset: sectioned, inlines: captionRest(b, kind) };
       if (kind === "table") item.keep_next = true;
@@ -434,7 +454,9 @@ function oneLine(text) {
 // does update, replaces it with its own — with the page numbers only a layout knows
 // (ADR 0027).
 function listEntries(items, name) {
+  if (items.lists.has(name)) return items.lists.get(name);
   const out = [];
+  items.lists.set(name, out);
   for (const item of items) {
     const b = item.block;
     if (name === "toc") {

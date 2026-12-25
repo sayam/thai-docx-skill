@@ -13,7 +13,8 @@ import re
 
 from .check import quoted, quoted_path
 from . import markdown as md
-from .settings import FONT_SPACES, NUMBER, font_cut, font_cut_said, half_up
+from .check import MAX_PART
+from .settings import FONT_SPACES, NUMBER, BuildError, font_cut, font_cut_said, half_up
 
 
 # --- heading styles from front matter (ADR 0020) ------------------------------------
@@ -207,6 +208,26 @@ THAI_CAPTION_PREFIX = {"table": ("ตาราง:", "ตารางที่:"
 PLAIN_KEYS = ("link", "code", "b", "i", "strike", "u", "sup", "sub")
 
 
+TOO_LONG = (md.DOES_NOT_FIT + "its text, tables and links come to more than 32 MiB of XML, the most one part may hold;"
+            " divide it into smaller documents")
+
+
+class Held:
+    """What the parts of the document hold so far, in the bytes they are written in: the text of a
+    part, the addresses it links to and the titles in it, each counted by itself. The first to pass
+    what one part may hold (check.MAX_PART) stops the build there: judged once all of it is made, one
+    address of 100,000 characters on a thousand links takes 3.4 GB to be refused. Nothing is counted
+    that the part will not hold, so nothing that fits is refused."""
+
+    def __init__(self) -> None:
+        self.bytes: dict[str, int] = {}
+
+    def more(self, what: str, text: str) -> None:
+        self.bytes[what] = self.bytes.get(what, 0) + len(text.encode("utf-8"))
+        if self.bytes[what] > MAX_PART:
+            raise BuildError(TOO_LONG)
+
+
 def number_text(n: int, fmt: str, thai_digits: bool) -> str:
     """n in a chapter or appendix number format, as the caption's field result shows it."""
     if fmt == "thai-letters":
@@ -312,7 +333,16 @@ def image_only(b: dict) -> bool:
         n["t"] == "image" or (n["t"] == "text" and not n["s"].strip(" \t")) for n in b["inlines"])
 
 
-def layout(doc: md.Document, opts: dict) -> tuple[list[dict], list[str], list[str]]:
+class Items(list):
+    """The items of a document as layout() arranges them, and each list of its headings, tables or
+    figures, gathered once: a document may ask for one as often as it likes (list_entries)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.lists: dict[str, list[tuple[int, str]]] = {}
+
+
+def layout(doc: md.Document, opts: dict) -> tuple[Items, list[str], list[str]]:
     """The top-level blocks as ADR 0021 arranges them → (items, the region of each section,
     warnings). No region comment: no sections, and captions numbered through the document."""
     seen: list[str] = []
@@ -328,12 +358,13 @@ def layout(doc: md.Document, opts: dict) -> tuple[list[dict], list[str], list[st
             seen.append(b["name"])
             ranks.append(rank)
     sectioned = bool(seen)
-    items: list[dict] = []
+    items = Items()
     regions = ["cover"] if sectioned else []
     warnings: list[str] = []
     region, pending, has_content, chapter, appendix = "cover", None, False, 0, 0
     counters = {"table": 0, "figure": 0}
     sub = [0] * 6  # the counter of each heading level, for the numbers the build writes (ADR 0036)
+    held = Held()  # the numbers written as text: the hundredth appendix takes three letters, and the ten-thousandth 239
     last_level = 0  # the heading level before this one: a jump leaves a gap in the outline
     blocks = doc.blocks
     for i, b in enumerate(blocks):
@@ -362,6 +393,8 @@ def layout(doc: md.Document, opts: dict) -> tuple[list[dict], list[str], list[st
             _count_heading(b["level"], sub)
             number = _heading_number(b["level"], sub, region if sectioned else "chapters",
                                      sectioned, chapter, appendix, opts)
+            if number is not None and not opts["auto_numbering"]:
+                held.more("numbers", number)
             if number is not None:
                 item["number"] = number
         for n in b.get("inlines", []):
@@ -403,6 +436,7 @@ def layout(doc: md.Document, opts: dict) -> tuple[list[dict], list[str], list[st
                 chap = number_text(chapter, "decimal", opts["thai_digits"])
             elif region == "appendices" and appendix:
                 chap = number_text(appendix, opts["appendix_numbers"], opts["thai_digits"])
+            held.more("numbers", chap)
             seq = number_text(counters[kind], "decimal", opts["thai_digits"])
             item["caption"] = {"kind": kind, "label": opts[kind + "_label"], "chapter": chap, "seq": seq,
                                "reset": sectioned, "inlines": _caption_rest(b, kind)}
@@ -454,12 +488,14 @@ def _heading_number(level: int, sub: list[int], region: str, sectioned: bool,
 
 
 
-def list_entries(items: list[dict], name: str) -> list[tuple[int, str]]:
+def list_entries(items: Items, name: str) -> list[tuple[int, str]]:
     """What a table of contents, tables or figures holds, as (heading level, text).
     Written into the field so an application that never updates fields still shows it;
     Word, which does update, replaces it with its own — with the page numbers only a
     layout knows (ADR 0027)."""
-    out: list[tuple[int, str]] = []
+    if name in items.lists:
+        return items.lists[name]
+    out = items.lists[name] = []
     for item in items:
         b = item["block"]
         if name == "toc":

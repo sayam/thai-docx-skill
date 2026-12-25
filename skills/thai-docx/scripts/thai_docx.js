@@ -1125,6 +1125,7 @@ const RELATIONSHIPS = ["http://schemas.openxmlformats.org/officeDocument/2006/re
   "http://purl.oclc.org/ooxml/officeDocument/relationships/"];
 const TEXT_KINDS = ["header", "footer", "footnotes", "endnotes", "comments"];
 const STRICT_W = "http://purl.oclc.org/ooxml/wordprocessingml/main";
+const MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}";
 
 function w(tag) {
   return "{" + W + "}" + tag;
@@ -1285,6 +1286,18 @@ function isMarkup(name) {
   return lower.endsWith(".xml") || lower.endsWith(".rels");
 }
 
+// Whether a part declares a DOCTYPE, its letters in any case, as check.py's DOCTYPE reads it: on the
+// bytes. A string of the part, made a character at a time, takes forty times its size.
+const DOCTYPE = utf8("<!DOCTYPE");
+function declaresDoctype(data) {
+  for (let i = data.indexOf(DOCTYPE[0]); i !== -1; i = data.indexOf(DOCTYPE[0], i + 1)) {
+    let k = 1;
+    while (k < DOCTYPE.length && (k === 1 ? data[i + k] : data[i + k] & 0xdf) === DOCTYPE[k]) k++; // 0xdf: a letter as a capital
+    if (k === DOCTYPE.length) return true;
+  }
+  return false;
+}
+
 // The package's XML parts and the names of all its entries, or null with a finding; every entry
 // is read, only the XML kept (check.py's _read_parts says why).
 function readParts(bytes, report) {
@@ -1332,9 +1345,7 @@ function readParts(bytes, report) {
       return null;
     }
     if (!isMarkup(e.name)) continue;
-    let latin = "";
-    for (let i = 0; i < data.length; i++) latin += String.fromCharCode(data[i]);
-    if (/<!DOCTYPE/i.test(latin)) {
+    if (declaresDoctype(data)) {
       report.find("doctype", e.name, "XML part declares a DOCTYPE; refused");
       return null;
     }
@@ -1421,8 +1432,7 @@ const R_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationshi
 
 // The first relationship id a part refers to that its own relationships do not hold (check.py's
 // _dangling says why: B-02).
-function dangling(name, root, names, treeOf) {
-  const lowered = new Map(names.map((n) => [asciiLower(n), n]));
+function dangling(name, root, lowered, treeOf) {
   const slash = name.lastIndexOf("/");
   const folder = slash < 0 ? "" : name.slice(0, slash + 1);
   const rels = treeOf(lowered.get(asciiLower(folder + "_rels/" + name.slice(slash + 1) + ".rels")) || "");
@@ -1473,6 +1483,7 @@ function partRolesOf(parts) {
 // A run's formatting as a comparable value; rsid attributes are noise. Flat — each element
 // opens, its children follow, and it closes — and built with a stack of its own, because the
 // input sets the depth and neither implementation reads by recursion where it does (ADR 0017).
+// A run that stands inside is a run of its own, and is compared as one.
 function canonical(el) {
   if (el === null) return "";
   const out = [];
@@ -1488,7 +1499,7 @@ function canonical(el) {
     attrs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
     out.push(JSON.stringify([local(node.tag), attrs]));
     pending.push(null);
-    for (let i = node.children.length - 1; i >= 0; i--) pending.push(node.children[i]);
+    for (let i = node.children.length - 1; i >= 0; i--) if (node.children[i].tag !== w("r")) pending.push(node.children[i]);
   }
   return out.join("\n");
 }
@@ -1640,7 +1651,7 @@ function checkStyles(name, root, report) {
   // what a tracked change says the formatting was: history, not formatting any text has
   const history = new Set();
   for (const change of root.iter()) {
-    if (change.tag !== w("rPrChange") && change.tag !== w("pPrChange")) continue;
+    if ((change.tag !== w("rPrChange") && change.tag !== w("pPrChange")) || history.has(change)) continue; // one inside another was read with it
     for (const el of change.iter()) if (el !== change) history.add(el);
   }
   for (const style of root.iter(w("style"))) checkOrder(style, STYLE_RANK, name, report, "w:style");
@@ -1729,9 +1740,10 @@ function checkBytes(bytes, label) {
   const settings = roles.settings || "word/settings.xml";
   if (!trees.has(settings)) report.find("1", settings, "no settings part; compatibilityMode is not declared");
   else checkSettings(settings, trees.get(settings), report);
+  const lowered = new Map(names.map((n) => [asciiLower(n), n]));
   for (const name of roles.text) {
     if (!trees.has(name)) continue;
-    const missing = dangling(name, trees.get(name), names, (n) => (trees.has(n) ? trees.get(n) : null));
+    const missing = dangling(name, trees.get(name), lowered, (n) => (trees.has(n) ? trees.get(n) : null));
     if (missing !== null) {
       report.find("package", name, "refers to relationship " + quoted(missing) + ", which its own relationships do not hold");
       return report;
@@ -1752,6 +1764,31 @@ const WRITTEN_CAPTION = new RegExp("^(?:ตารางที่|รูปที
 const WRITTEN_ITEM = /^[0-9๐-๙]+[.)](?![0-9๐-๙])/;
 const SEQ_FIELD = /(?<![A-Za-z0-9_])SEQ(?![A-Za-z0-9_])/;
 
+// Every paragraph as the elements that are its own, itself the first (check.py's _paragraphs
+// says which they are, and why).
+function* paragraphsOf(document) {
+  const paragraph = w("p"), either = MC + "AlternateContent";
+  const pending = [document], owners = [null];
+  while (pending.length) {
+    const el = pending.pop();
+    let own = owners.pop();
+    if (el === null) {
+      yield own;
+      continue;
+    }
+    if (el.tag === paragraph) {
+      own = [el];
+      pending.push(null);
+      owners.push(own);
+    } else if (own !== null) own.push(el);
+    const inside = el.tag === either ? el.children.slice(0, 1) : el.children;
+    for (let i = inside.length - 1; i >= 0; i--) {
+      pending.push(inside[i]);
+      owners.push(own);
+    }
+  }
+}
+
 // Which way the document's numbers are made (check.py's numbering_kind says how and why).
 function numberingKind(document, styles, numbering) {
   const headingStyles = new Set(), captionStyles = new Set(), countedStyles = new Set(), listingStyles = new Set();
@@ -1768,35 +1805,33 @@ function numberingKind(document, styles, numbering) {
     const num = numPr === null ? null : numPr.find(w("numId"));
     if (num !== null && ![null, "0"].includes(num.get(w("val")))) countedStyles.add(sid);
   }
-  const formats = new Map();
+  const formats = new Map(); // by number, the levels of the definition it names: one table, however many name it
   if (numbering !== null) {
-    const abstract = new Map();
-    for (const a of numbering.iter(w("abstractNum"))) abstract.set(a.get(w("abstractNumId")), a); // the last, as check.py's dict
+    const abstract = new Map(); // the last of an id, as check.py's dict
+    for (const a of numbering.iter(w("abstractNum"))) {
+      abstract.set(a.get(w("abstractNumId")), new Map(a.findall(w("lvl")).map((lvl) => [lvl.get(w("ilvl")), lvl.find(w("numFmt"))])));
+    }
     for (const lvl of numbering.iter(w("lvl"))) {
       const tied = lvl.find(w("pStyle"));
       if (tied !== null) countedStyles.add(tied.get(w("val")));
     }
     for (const num of numbering.iter(w("num"))) {
       const ref = num.find(w("abstractNumId"));
-      if (ref === null || !abstract.has(ref.get(w("val")))) continue;
-      for (const lvl of abstract.get(ref.get(w("val"))).iter(w("lvl"))) {
-        const fmt = lvl.find(w("numFmt"));
-        formats.set(num.get(w("numId")) + "\u0000" + lvl.get(w("ilvl")), fmt === null ? "" : fmt.get(w("val")) || "");
-      }
+      if (ref !== null && abstract.has(ref.get(w("val")))) formats.set(num.get(w("numId")), abstract.get(ref.get(w("val"))));
     }
   }
   const found = { automatic: { headings: 0, captions: 0, lists: 0 }, written: { headings: 0, captions: 0, lists: 0 } };
-  for (const p of document.iter(w("p"))) {
-    const ppr = p.find(w("pPr"));
+  for (const own of paragraphsOf(document)) {
+    const ppr = own[0].find(w("pPr"));
     const styleEl = ppr === null ? null : ppr.find(w("pStyle"));
     const style = styleEl === null ? "" : styleEl.get(w("val")) || "";
     const numPr = ppr === null ? null : ppr.find(w("numPr"));
     const numId = numPr === null ? null : numPr.find(w("numId"));
     const ilvl = numPr === null ? null : numPr.find(w("ilvl"));
     const ownNum = numId === null ? null : numId.get(w("val"));
-    let text = "";
-    for (const t of p.iter(w("t"))) text += t.text || "";
-    const fields = [...[...p.iter(w("instrText"))].map((t) => t.text || ""), ...[...p.iter(w("fldSimple"))].map((f) => f.get(w("instr")) || "")].join(" ");
+    const held = (tag) => own.filter((el) => el.tag === w(tag));
+    const text = held("t").map((t) => t.text || "").join("");
+    const fields = [...held("instrText").map((t) => t.text || ""), ...held("fldSimple").map((f) => f.get(w("instr")) || "")].join(" ");
     if (listingStyles.has(style)) continue;
     if (headingStyles.has(style)) {
       if (![null, "0"].includes(ownNum) || (ownNum === null && countedStyles.has(style))) found.automatic.headings += 1;
@@ -1805,8 +1840,9 @@ function numberingKind(document, styles, numbering) {
     else if (captionStyles.has(style) || WRITTEN_CAPTION.test(text)) {
       if (WRITTEN_CAPTION.test(text)) found.written.captions += 1;
     } else if (![null, "0"].includes(ownNum)) {
-      const level = ilvl === null ? "0" : ilvl.get(w("val")) || "0";
-      if (!["bullet", "none"].includes(formats.get(ownNum + "\u0000" + level) || "")) found.automatic.lists += 1;
+      const levels = formats.get(ownNum) || new Map();
+      const fmt = levels.get(ilvl === null ? "0" : ilvl.get(w("val")) || "0") || null;
+      if (fmt === null || !["bullet", "none"].includes(fmt.get(w("val")))) found.automatic.lists += 1;
     } else if (WRITTEN_ITEM.test(text)) found.written.lists += 1;
   }
   const automatic = Object.values(found.automatic).some((n) => n > 0), written = Object.values(found.written).some((n) => n > 0);
@@ -1984,7 +2020,6 @@ const reEmailAutolink = sticky(
 const reAutolink = sticky("<[A-Za-z][A-Za-z0-9.+-]{1,31}:[^<>\\x00-\\x20]*>");
 const reSpnl = sticky(" *(?:\\n *)?");
 const reWhitespaceCharOne = /^[ \t\n\v\f\r]$/;
-const reFinalSpace = / *$/;
 const reInitialSpace = sticky(" *");
 const reSpaceAtEndOfLine = sticky(" *(?:\\n|$)");
 const reTicks = /`+/g;
@@ -2014,7 +2049,7 @@ const reNonSpace = /[^ \t\f\v\r\n]/;
 const reBulletListMarker = /^[*+-]/;
 const reOrderedListMarker = /^([0-9]{1,9})([.)])/;
 const reAtxHeadingMarker = /^#{1,6}(?:[ \t]+|$)/;
-const reCodeFence = /^`{3,}(?![\s\S]*`)|^~{3,}/;
+const reCodeFence = /^`{3,}(?!`)(?![\s\S]*`)|^~{3,}/; // all the backticks: not tried again with one fewer each time
 const reClosingCodeFence = /^(?:`{3,}|~{3,})(?=[ \t]*$)/;
 const reMathFence = /^\$\$/;
 const reClosingMathFence = /^\$\$[ \t]*$/;
@@ -2129,6 +2164,11 @@ function peekCh(s, pos) {
   return pos < s.length ? s[pos] : "";
 }
 
+// What no document can hold: more table cells than a part of a .docx has room for, the ones a short
+// row is filled up with among them (markdown.py says how the number is come by).
+const MAX_CELLS = 220752;
+const DOES_NOT_FIT = "the document does not fit in a .docx — ";
+
 class BlockParser {
   constructor() {
     this.doc = new Node("document", 1);
@@ -2152,6 +2192,7 @@ class BlockParser {
     this.footnoteDefs = new Map();
     this.lastLineLength = 0;
     this.warnings = [];
+    this.cells = { document: 0, footnote_def: 0 }; // in the tables of the body and of the footnotes, a part each
   }
 
   findNextNonspace() {
@@ -2223,11 +2264,23 @@ class BlockParser {
         throw new Unsupported(this.lineNumber, "table row has " + cells.length + " cells; the header has " + width + " — nothing may be dropped");
       }
       while (cells.length < width) cells.push("");
-      this.tip.rows.push([this.lineNumber, cells]);
+      this.addRow(this.tip, this.lineNumber, cells);
       return;
     }
     if (this.tip.type === "paragraph") this.tip.lines.push([this.lineNumber, text, this.indented]);
     this.tip.stringContent += text + "\n";
+  }
+
+  // A row, or the refusal at it once the tables of its part hold more cells than the part can.
+  addRow(table, no, cells) {
+    let part = table;
+    while (this.cells[part.type] === undefined) part = part.parent;
+    this.cells[part.type] += cells.length;
+    if (this.cells[part.type] > MAX_CELLS) {
+      throw new Unsupported(no, DOES_NOT_FIT + "down to this row its tables hold more than " + MAX_CELLS + " cells, counting" +
+        " the empty ones that fill a short row up to its header; divide it into smaller documents");
+    }
+    table.rows.push([no, cells]);
   }
 
   addChild(tag) {
@@ -2463,21 +2516,19 @@ function finalizeDocument(p, doc) {
 }
 
 function takeReferences(p, b) {
-  let content = b.stringContent;
-  let hasDefs = false;
+  // along the one string, and cut once (markdown.py says why)
+  const content = b.stringContent;
+  let at = 0;
   let dropped = 0; // lines already taken: the next definition starts that many lines further down
-  while (peekCh(content, 0) === "[") {
-    const pos = new InlineParser(p, b.line + dropped).parseReference(content, p.refmap);
+  while (peekCh(content, at) === "[") {
+    const pos = new InlineParser(p, b.line + dropped).parseReference(content, p.refmap, at);
     if (!pos) break;
-    const consumed = content.slice(0, pos);
-    content = content.slice(pos);
-    hasDefs = true;
-    const drop = consumed.split("\n").length - 1;
-    dropped += drop;
-    b.lines = b.lines.slice(drop);
+    dropped += countChar(content, "\n", at, at + pos);
+    at += pos;
   }
-  b.stringContent = content;
-  return hasDefs && !reNonSpace.test(content);
+  b.lines = b.lines.slice(dropped);
+  b.stringContent = content.slice(at);
+  return at > 0 && !reNonSpace.test(b.stringContent);
 }
 
 function finalizeCodeBlock(p, b) {
@@ -2549,7 +2600,7 @@ function startAtxHeading(p) {
       h.level = stripChars(m[0], " \t").length;
       let content = p.line.slice(p.offset);
       content = content.replace(/^[ \t]*#+[ \t]*$/, "");
-      content = content.replace(/[ \t]+#+[ \t]*$/, "");
+      content = content.replace(/(?<![ \t])[ \t]+#+[ \t]*$/, ""); // from where the spaces begin (markdown.py)
       h.stringContent = content;
       p.advanceOffset(p.line.length - p.offset, false);
       return 2;
@@ -2680,9 +2731,10 @@ function startTable(p, container) {
   const para = container;
   const table = new Node("table", headerNo);
   table.aligns = aligns;
-  table.rows = [[headerNo, cells]];
+  table.rows = [];
   const linesBefore = para.lines.slice(0, -1);
   para.insertAfter(table);
+  p.addRow(table, headerNo, cells);
   if (!linesBefore.length && para.task !== null) {
     para.lines = [];
     para.stringContent = "";
@@ -2704,13 +2756,15 @@ function startSetextHeading(p, container) {
     const m = reSetextHeadingLine.exec(p.line.slice(p.nextNonspace));
     if (m) {
       p.closeUnmatchedBlocks();
-      let content = container.stringContent;
-      while (peekCh(content, 0) === "[") {
-        const pos = new InlineParser(p, container.line).parseReference(content, p.refmap);
+      let content = container.stringContent; // read as takeReferences reads it
+      let at = 0;
+      while (peekCh(content, at) === "[") {
+        const pos = new InlineParser(p, container.line).parseReference(content, p.refmap, at);
         if (!pos) break;
-        container.lines = container.lines.slice(content.slice(0, pos).split("\n").length - 1);
-        content = content.slice(pos);
+        at += pos;
       }
+      container.lines = container.lines.slice(countChar(content, "\n", 0, at));
+      content = content.slice(at);
       if (reNonSpace.test(content)) {
         const heading = new Node("heading", container.line);
         heading.level = m[0][0] === "=" ? 1 : 2;
@@ -2854,6 +2908,8 @@ class InlineParser {
     this.subject = "";
     this.mathCloser = null;
     this.lastHtmlCloser = new Map(); // what closes an HTML construct → where the last one stands
+    this.lastTicks = null; // how long a run of backticks is → where the last of them stands
+    this.lastClose = this.lastLink = -1; // where the last `]` read ends, and the `]` of the last link made
     this.pos = 0;
     this.delimiters = null;
     this.brackets = null;
@@ -2904,6 +2960,8 @@ class InlineParser {
     this.subject = stripWs(block.stringContent);
     this.mathCloser = null;
     this.lastHtmlCloser = new Map();
+    this.lastTicks = null;
+    this.lastClose = this.lastLink = -1;
     this.lineStarts = [0];
     for (let i = 0; i < this.subject.length; i++) if (this.subject[i] === "\n") this.lineStarts.push(i + 1);
     this.pos = 0;
@@ -2941,7 +2999,7 @@ class InlineParser {
     const lastc = block.lastChild;
     if (lastc !== null && lastc.type === "text" && lastc.literal.endsWith(" ")) {
       const hardbreak = lastc.literal.length >= 2 && lastc.literal[lastc.literal.length - 2] === " ";
-      lastc.literal = lastc.literal.replace(reFinalSpace, "");
+      lastc.literal = rstripChars(lastc.literal, " ");
       block.appendChild(new Node(hardbreak ? "linebreak" : "softbreak"));
     } else {
       block.appendChild(new Node("softbreak"));
@@ -2969,7 +3027,12 @@ class InlineParser {
     const ticks = this.match(reTicksHere);
     if (ticks === null) return false;
     const afterOpenTicks = this.pos;
-    for (;;) {
+    if (this.lastTicks === null) {
+      this.lastTicks = new Map();
+      for (const m of this.subject.matchAll(/`+/g)) this.lastTicks.set(m[0].length, m.index);
+    }
+    // a run that none as long follows opens nothing, and is not read on from to find that out
+    while (this.lastTicks.has(ticks.length) && this.lastTicks.get(ticks.length) >= afterOpenTicks) {
       const matched = this.search(reTicks);
       if (matched === null) break;
       if (matched === ticks) {
@@ -3049,7 +3112,7 @@ class InlineParser {
 
   processEmphasis(stackBottom) {
     const openersBottom = new Array(15).fill(stackBottom);
-    let closer = this.delimiters;
+    let closer = this.delimiters === stackBottom ? null : this.delimiters; // nothing added since (markdown.py)
     while (closer !== null && closer.previous !== stackBottom) closer = closer.previous;
     while (closer !== null) {
       const closercc = closer.cc;
@@ -3120,7 +3183,7 @@ class InlineParser {
 
   addBracket(node, index, image) {
     if (this.brackets !== null) this.brackets.bracketAfter = true;
-    this.brackets = { node, previous: this.brackets, previousDelimiter: this.delimiters, index, image, active: true, bracketAfter: false };
+    this.brackets = { node, previous: this.brackets, previousDelimiter: this.delimiters, index, image, bracketAfter: false };
   }
 
   removeBracket() {
@@ -3209,11 +3272,13 @@ class InlineParser {
     this.pos += 1;
     const startpos = this.pos;
     let opener = this.brackets;
+    const closedInside = opener !== null && this.lastClose > opener.index; // another `]` stands between the two
+    this.lastClose = startpos;
     if (opener === null) {
       block.appendChild(textNode("]"));
       return true;
     }
-    if (!opener.active) {
+    if (!opener.image && opener.index < this.lastLink) { // a link holds no other: it opened before one was made
       block.appendChild(textNode("]"));
       this.removeBracket();
       return true;
@@ -3279,16 +3344,11 @@ class InlineParser {
       this.processEmphasis(opener.previousDelimiter);
       this.removeBracket();
       opener.node.unlink();
-      if (!isImage) {
-        let o = this.brackets;
-        while (o !== null) {
-          if (!o.image) o.active = false;
-          o = o.previous;
-        }
-      }
+      if (!isImage) this.lastLink = startpos;
       return true;
     }
-    const inner = this.subject.slice(opener.index + 1, startpos - 1);
+    // no label holds a `]`, so a bracket around another is not read to see whether it is one
+    const inner = closedInside ? "" : this.subject.slice(opener.index + 1, startpos - 1);
     const defined = inner.startsWith("^") && inner.length > 1 && !/[ \t\n]/.test(inner)
       ? this.bp.footnoteDefs.get(normalizeLabel(inner.slice(1))) : undefined;
     if (defined !== undefined) {
@@ -3451,15 +3511,16 @@ class InlineParser {
     return true;
   }
 
-  parseReference(s, refmap) {
+  // The link definition that begins at `at`, kept in `refmap`: how long it is, or 0.
+  parseReference(s, refmap, at = 0) {
     this.subject = s;
     this.mathCloser = null;
     this.lastHtmlCloser = new Map();
-    this.pos = 0;
+    this.pos = at;
     const startpos = this.pos;
     const matchChars = this.parseLinkLabel();
     if (matchChars === 0) return 0;
-    const rawlabel = this.subject.slice(0, matchChars);
+    const rawlabel = this.subject.slice(at, at + matchChars);
     if (this.peek() === ":") {
       this.pos += 1;
     } else {
@@ -3517,11 +3578,12 @@ function asciiAlpha(c) {
   return /^[A-Za-z]$/.test(c);
 }
 
-// How much of `s` from `p` is a domain, or 0 (markdown.py's _check_domain).
+// How much of `s` from `p` is a domain, or 0, and where the last dot read stands (markdown.py's
+// _check_domain).
 function checkDomain(s, p, allowShort) {
   const n = s.length;
-  if (s.charCodeAt(p) >= 0x80) return 1; // read as bytes, the loop stops inside it
-  let i = p + 1, dots = 0, underBefore = 0, under = 0;
+  if (s.charCodeAt(p) >= 0x80) return [1, p]; // read as bytes, the loop stops inside it
+  let i = p + 1, dots = 0, underBefore = 0, under = 0, lastDot = p;
   while (i < n - 1) {
     if (s[i] === "\\" && i < n - 2) i += 1;
     const c = s[i];
@@ -3530,11 +3592,12 @@ function checkDomain(s, p, allowShort) {
       underBefore = under;
       under = 0;
       dots += 1;
+      lastDot = i;
     } else if (!(asciiAlnum(c) || c === "-")) break;
     i += 1;
   }
-  if (underBefore || under) return 0;
-  return allowShort || dots ? i - p : 0;
+  if (underBefore || under || !(allowShort || dots)) return [0, lastDot];
+  return [i - p, lastDot];
 }
 
 function countChar(s, ch, start, end) {
@@ -3547,16 +3610,22 @@ function countChar(s, ch, start, end) {
 function linkEnd(s, start, end, entities) {
   const lt = s.indexOf("<", start);
   if (lt !== -1 && lt < end) end = lt;
+  let unopened = countChar(s, ")", start, end) - countChar(s, "(", start, end);
   while (end > start) {
     const last = s[end - 1];
-    if (entities.has(end)) end = entities.get(end);
-    else if ("?!.,:*_~'\"".indexOf(last) !== -1) end -= 1;
+    if (entities.has(end)) {
+      const cut = entities.get(end);
+      unopened -= countChar(s, ")", cut, end) - countChar(s, "(", cut, end); // `&rpar;` is a bracket too
+      end = cut;
+    } else if ("?!.,:*_~'\"".indexOf(last) !== -1) end -= 1;
     else if (last === ";") {
       let k = end - 2;
       while (k > start && asciiAlpha(s[k])) k -= 1;
       end = k < end - 2 && s[k] === "&" ? k : end - 1;
-    } else if (last === ")" && countChar(s, ")", start, end) > countChar(s, "(", start, end)) end -= 1;
-    else break;
+    } else if (last === ")" && unopened > 0) {
+      unopened -= 1;
+      end -= 1;
+    } else break;
   }
   return end;
 }
@@ -3574,11 +3643,11 @@ function splitUrls(s, entities) {
   while (i < s.length) {
     let start = -1, end = -1;
     if (s.startsWith("www.", i) && (i === 0 || ASCII_SPACE.indexOf(s[i - 1]) !== -1 || "*_~(".indexOf(s[i - 1]) !== -1)) {
-      const domain = checkDomain(s, i, false);
+      const [domain, lastDot] = checkDomain(s, i, false);
       if (domain) {
         start = i;
         end = linkEnd(s, i, runsOn(s, i + domain), entities);
-      }
+      } else i = Math.max(i, lastDot - 4); // every `www.` before that is refused with it (markdown.py says why)
     } else if (s.startsWith("://", i)) {
       let scheme = i;
       while (scheme > last && asciiAlpha(s[scheme - 1])) scheme -= 1;
@@ -3586,7 +3655,7 @@ function splitUrls(s, entities) {
       const first = i + 3 < s.length ? cpAt(s, i + 3) : "";
       if (["http", "https"].includes(s.slice(scheme, i).toLowerCase()) && first && !starts.has(i + 3) &&
           !isUnicodeWhitespace(first) && !isUnicodePunctuation(first)) {
-        const domain = checkDomain(s, i + 3, true);
+        const [domain] = checkDomain(s, i + 3, true);
         if (domain) {
           start = scheme;
           end = linkEnd(s, scheme, runsOn(s, i + 3 + domain), entities);
@@ -3700,6 +3769,7 @@ class MdDocument {
     this.blocks = [];
     this.footnotes = new Map();
     this.footnoteOrder = [];
+    this.footnoteNumbers = new Map(); // each label's place in it, from 1
     this.frontMatter = new Map();
     this.frontMatterLines = new Map(); // key -> the line it was last given on
     this.warnings = [];
@@ -3854,8 +3924,9 @@ function toInlines(bp, block, doc) {
         if (!doc.footnotes.has(n.label)) {
           doc.footnoteOrder.push(n.label);
           doc.footnotes.set(n.label, []);
+          doc.footnoteNumbers.set(n.label, doc.footnoteOrder.length);
         }
-        out.push(["fn", n.label, doc.footnoteOrder.indexOf(n.label) + 1]);
+        out.push(["fn", n.label, doc.footnoteNumbers.get(n.label)]);
       } else if (t === "html_tag") {
         const delta = n.literal === "open" ? 1 : -1;
         tags[n.label] = Math.max(0, tags[n.label] + delta);
@@ -4626,6 +4697,22 @@ function hasThai(text) {
 const THAI_LETTERS = [..."กขคงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรลวศษสหฬอฮ"]; // as appendices are lettered: no ฃ or ฅ
 const ROMAN = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
 
+const TOO_LONG = DOES_NOT_FIT + "its text, tables and links come to more than 32 MiB of XML, the most one part may hold;" +
+  " divide it into smaller documents";
+
+// What the parts of the document hold so far; the first to pass what one may hold stops the build
+// there (layout.py's Held says what is counted, and why).
+class Held {
+  constructor() {
+    this.bytes = new Map();
+  }
+
+  more(what, text) {
+    this.bytes.set(what, (this.bytes.get(what) || 0) + utf8(text).length);
+    if (this.bytes.get(what) > MAX_PART) throw new BuildError(TOO_LONG);
+  }
+}
+
 // n in a chapter or appendix number format, as the caption's field result shows it.
 function numberText(n, fmt, thai) {
   if (fmt === "thai-letters") return THAI_LETTERS[(n - 1) % THAI_LETTERS.length].repeat(Math.floor((n - 1) / THAI_LETTERS.length) + 1);
@@ -4771,6 +4858,7 @@ function layout(doc, opts) {
   }
   const sectioned = seen.length > 0;
   const items = [];
+  items.lists = new Map(); // each list of its headings, tables or figures, gathered once (listEntries)
   const regions = sectioned ? ["cover"] : [];
   const warnings = [];
   let region = "cover";
@@ -4780,6 +4868,7 @@ function layout(doc, opts) {
   let appendix = 0;
   let counters = { table: 0, figure: 0 };
   const sub = [0, 0, 0, 0, 0, 0]; // the counter of each heading level (ADR 0036)
+  const held = new Held(); // the numbers written as text (layout.py says why they are counted)
   let lastLevel = 0;  // the heading level before this one: a jump leaves a gap in the outline
   const blocks = doc.blocks;
   blocks.forEach((b, i) => {
@@ -4813,6 +4902,7 @@ function layout(doc, opts) {
     } else if (b.t === "heading") {
       countHeading(b.level, sub);
       const number = headingNumber(b.level, sub, sectioned ? region : "chapters", sectioned, chapter, appendix, opts);
+      if (number !== null && !opts.auto_numbering) held.more("numbers", number);
       if (number !== null) item.number = number;
     }
     for (const n of b.inlines || []) {
@@ -4858,6 +4948,7 @@ function layout(doc, opts) {
       let chap = "";
       if (region === "chapters" && chapter) chap = numberText(chapter, "decimal", opts.thai_digits);
       else if (region === "appendices" && appendix) chap = numberText(appendix, opts.appendix_numbers, opts.thai_digits);
+      held.more("numbers", chap);
       const seq = numberText(counters[kind], "decimal", opts.thai_digits);
       item.caption = { kind, label: opts[kind + "_label"], chapter: chap, seq, reset: sectioned, inlines: captionRest(b, kind) };
       if (kind === "table") item.keep_next = true;
@@ -4911,7 +5002,9 @@ function oneLine(text) {
 // does update, replaces it with its own — with the page numbers only a layout knows
 // (ADR 0027).
 function listEntries(items, name) {
+  if (items.lists.has(name)) return items.lists.get(name);
   const out = [];
+  items.lists.set(name, out);
   for (const item of items) {
     const b = item.block;
     if (name === "toc") {
@@ -5047,12 +5140,11 @@ function scriptRuns(text, before = "", after = "", thai = false) {
     for (let i = 0; i < chars.length; i++) {
       if (out[i] !== "C") { prevKind = ""; continue; }
       if (kinds[i]) prevKind = kinds[i];
-      let kind = prevKind;
-      if (!kind) {
-        kind = firstKind;
-        for (let j = i; j < chars.length; j++) if (kinds[j] && out[j] === "C") { kind = kinds[j]; break; }
+      if (!prevKind) { // kept once found, as writer.py keeps it
+        prevKind = firstKind;
+        for (let j = i; j < chars.length; j++) if (kinds[j] && out[j] === "C") { prevKind = kinds[j]; break; }
       }
-      out[i] = "C" + kind;
+      out[i] = "C" + prevKind;
     }
   }
   const pieces = [];
@@ -5206,6 +5298,7 @@ class Writer {
     this.rels = []; // the document's; a footnote's link or picture is the footnotes part's (B-02, B-03)
     this.footnoteRels = [];
     this.partRels = this.rels;
+    this.held = [new Held(), new Held()]; // what the body holds so far, and what the footnotes do
     this.media = [];
     this.imageMedia = new Map(); // path: [media target, pixels wide, high]
     this.imageRid = new Map(); // "in a footnote\0path": its id in that part
@@ -5232,7 +5325,12 @@ class Writer {
     this.textWidthTwips = pw - left - right;
   }
 
+  more(what, text) {
+    this.held[this.partRels === this.footnoteRels ? 1 : 0].more(what, text);
+  }
+
   rel(kind, target, external) {
+    this.more("links", target);
     const rid = "rId" + (this.partRels.length + 1);
     this.partRels.push([rid, kind, target, !!external]);
     return rid;
@@ -5320,6 +5418,7 @@ class Writer {
         let runs = "";
         for (let k = i; k < j; k++) runs += this.textRun(nodes[k], bold, context[k]);
         const title = n.title; // the link's title, shown as it is pointed at (B-11)
+        this.more("titles", title || "");
         out.push('<w:hyperlink r:id="' + rid + '"' + (title ? " w:tooltip=" + attr(title) : "") + ' w:history="1">' + runs + "</w:hyperlink>");
         i = j;
         continue;
@@ -5390,6 +5489,7 @@ class Writer {
     this.imageTwips = Number(cx / BigInt(EMU_PER_TWIP)); // what --caption-matches-object measures against
     this.docPr += 1;
     const k = String(this.docPr);
+    this.more("titles", node.title || "");
     return (
       "<w:r>" + this.rpr(this.marker(false)) + "<w:drawing>" +
       '<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/>' +
@@ -5512,6 +5612,7 @@ class Writer {
       } else {
         out.push(this.blocks([b], 0, false, true, Boolean(item.keep_next)));
       }
+      this.more("text", out[out.length - 1]);
     }
     return out.join("");
   }
@@ -5941,6 +6042,7 @@ class Package extends Writer {
       this.counts.paragraphs += 1;
       const body = '<w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>' + mark + this.inlines(first) + "</w:p>" + this.blocks(rest);
       parts.push('<w:footnote w:id="' + fid + '">' + body + "</w:footnote>");
+      this.more("text", parts[parts.length - 1]);
     });
     this.partRels = this.rels;
     const body = parts.join("");
@@ -6490,14 +6592,14 @@ function buildText(text, opts, readImage) {
     findings: findingsListed,
     ...(findingsOmitted.length ? { findings_omitted: findingsOmitted } : {}),
   };
-  // `size` is not a defect in the builder: it says the images the user asked for do not fit
+  // `size` is not a defect in the builder: it says what the user asked for does not fit
   // in a .docx. SKILL.md reads exit 1 as "a defect in this skill; do not retry", so this
   // leaves by the other door — `error`, exit 2, the door for input a user can change.
   const tooBig = findings.find((f) => f.code === "size");
   if (tooBig) {
     outcome.findings = findings.filter((f) => f !== tooBig);
-    outcome.error = "the document does not fit in a .docx — " + tooBig.message.replace("; refused", "")
-      + "; images are what makes a document this large, so use smaller ones";
+    outcome.error = DOES_NOT_FIT + tooBig.message.replace("; refused", "")
+      + (writer.counts.images ? "; images are what makes a document this large, so use smaller ones" : "; divide it into smaller documents");
     return [outcome, null];
   }
   if (findings.length) return [outcome, null];
