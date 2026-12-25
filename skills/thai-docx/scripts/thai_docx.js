@@ -7327,13 +7327,19 @@ function profileIsFile(p) {
 }
 
 // The whole file or none of it: written beside the target, then put in its place, so a
-// write that fails leaves the profile that was there as it was. Only the two profile folders
-// are made when missing (ADR 0040); `export` writes where it is told (`./NAME.json` when told
-// nothing), or nowhere.
-function profileWrite(profile, p, makeFolder = true) {
+// write that fails leaves the profile that was there as it was. `given` is the file the profile
+// was read from, or null: one that stands where the writer first writes, which it clears, is
+// refused. Only the two profile folders are made when missing (ADR 0040); `export` writes where
+// it is told (`./NAME.json` when told nothing), or nowhere.
+function profileWrite(profile, p, given, makeFolder = true) {
   const fs = require("fs");
   const path = require("path");
   const data = utf8(profileCanonical(profile));
+  const partial = p + PARTIAL;
+  if (given !== null && sameFile(fs, given, partial)) {
+    throw new ProfileError("cannot write " + p + ": it is first written as " + partial +
+      ", which is the profile file given; give the new one another name");
+  }
   // the folder itself, never one a link points to (profiles.py says why)
   if (makeFolder) {
     for (const folder of [path.dirname(path.dirname(p)), path.dirname(p)]) {
@@ -7518,7 +7524,8 @@ function profileRun(argv) {
     let base, reset;
     [rest, reset] = profileTakeDefaults(rest);
     [rest, base] = profileTakeFlag(rest, "--from");
-    const settings = base === null ? {} : profileWithout(profileRead(profileFind(base)[1]).settings, reset);
+    const given = base === null ? null : profileFind(base)[1];
+    const settings = given === null ? {} : profileWithout(profileRead(given).settings, reset);
     let opts;
     try {
       [opts] = parseArgs(profileAsFlags(settings).concat(rest, ["in.md", "out.docx"]));
@@ -7529,7 +7536,7 @@ function profileRun(argv) {
     const profile = { schema: PROFILE_SCHEMA, id: name, settings: profileSettingsOf(opts) };
     const p = profileTarget(name, project);
     const existed = profileIsFile(p);
-    profileWrite(profile, p);
+    profileWrite(profile, p, given);
     return profileReplacing({ ok: true, name, where: project ? "project" : "home", path: p, replaced: existed,
       settings: profile.settings, sha256: profileDigest(profile.settings) });
   }
@@ -7537,8 +7544,8 @@ function profileRun(argv) {
     const [, p] = profileFind(rest[0]);
     const data = profileRead(p);
     const name = path.basename(p, ".json");
-    const out = rest.length === 2 ? rest[1] : name + ".json";
-    profileWrite(data, out, false);
+    const out = rest.length === 2 ? profilePathString(rest[1]) : name + ".json";
+    profileWrite(data, out, p, false);
     return { ok: true, name, path: out, sha256: profileDigest(data.settings),
       share: "send this file; the other side runs `thai_docx profile import " + plainFileName(path.basename(out)) + "`" };
   }
@@ -7556,7 +7563,7 @@ function profileRun(argv) {
     data.id = name; // profileTarget judges the name
     const p = profileTarget(name, project);
     const existed = profileIsFile(p);
-    profileWrite(data, p);
+    profileWrite(data, p, source);
     return profileReplacing({ ok: true, name, where: project ? "project" : "home", path: p, replaced: existed,
       settings: data.settings, sha256: profileDigest(data.settings) });
   }
@@ -7852,11 +7859,15 @@ function osError(e, otherwise = "cannot be read") {
   return OS_ERRORS[e && e.code] || otherwise;
 }
 
+const PARTIAL = ".partial"; // what writeWhole adds to a path until the file is whole
+
 // The whole file or none of it, and only at `p` — write_whole() in thai_docx/package.py, which
 // says why: a new PATH.partial (never written through a link planted under that name), then put
 // in place, so a write cut short leaves the old file and a link at `p` is replaced, not followed;
 // a directory, a FIFO, a device or a socket at `p` is refused before anything is opened; a new
-// file is its owner's alone, a file replaced keeps its permissions.
+// file is its owner's alone, a file replaced keeps its permissions. What stands at PATH.partial
+// is removed whatever it is, so a command first refuses a path whose .partial is a file it was
+// given (ADR 0040 §3).
 function writeWhole(fs, p, data) {
   let st = null;
   try {
@@ -7866,7 +7877,7 @@ function writeWhole(fs, p, data) {
   }
   if (st && st.isDirectory()) throw codedError("EISDIR");
   if (st && !st.isFile() && !st.isSymbolicLink()) throw codedError("ENOTREG");
-  const partial = p + ".partial";
+  const partial = p + PARTIAL;
   try {
     fs.unlinkSync(partial);
   } catch {
@@ -8017,12 +8028,30 @@ function inside(path, p, dir) {
   return p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
 }
 
-function nodeBuild(mdPath, outPath, opts, allowDirs) {
+// The refusal of an output that would be the end of `given`, a file this build reads, or null —
+// over_input() in thai_docx/build.py: the output is that file, or the file stands at OUT.partial,
+// which the writer clears before it writes.
+function overInput(fs, what, given, outPath) {
+  let said;
+  if (sameFile(fs, given, outPath)) said = "the output is ";
+  else if (sameFile(fs, given, outPath + PARTIAL)) said = "the output is first written as " + outPath + PARTIAL + ", which is ";
+  else return null;
+  return said + what + " itself; the build writes a new file, never over its input; give the output another name";
+}
+
+// `profile` is the path of the profile file the settings came from, or null.
+function nodeBuild(mdPath, outPath, opts, allowDirs, profile) {
   const fs = require("fs");
   const path = require("path");
   const result = { ok: false, file: outPath, settings: settingsJson(opts) };
   if (sameFile(fs, mdPath, outPath)) {
     result.error = "the output is the Markdown file itself; the build writes a new file, never over its input";
+    return result;
+  }
+  let refused = overInput(fs, "the Markdown file", mdPath, outPath);
+  if (refused === null && profile !== null) refused = overInput(fs, "the profile file", profile, outPath);
+  if (refused !== null) {
+    result.error = refused;
     return result;
   }
   let raw;
@@ -8162,6 +8191,12 @@ function nodeRepair(argv) {
   const result = { ok: false, file: outPath };
   if (sameFile(fs, inPath, outPath)) {
     result.error = "the output is the file to repair; repair writes a new file, never over the one given (ADR 0037)";
+    process.stdout.write(pyDumps(result) + "\n");
+    return 2;
+  }
+  if (sameFile(fs, inPath, outPath + PARTIAL)) {
+    result.error = "the output is first written as " + outPath + PARTIAL + ", which is the file to repair;" +
+      " repair writes a new file, never over the one given (ADR 0037); give the output another name";
     process.stdout.write(pyDumps(result) + "\n");
     return 2;
   }
@@ -8353,7 +8388,7 @@ function cliCommand(argv) {
       process.stdout.write(pyDumps({ ok: false, error: e.what }) + "\n");
       return 2;
     }
-    const result = nodeBuild(positional[0], positional[1], opts, allow);
+    const result = nodeBuild(positional[0], positional[1], opts, allow, used === null ? null : used.path);
     if (used !== null) result.profile = used;
     process.stdout.write(pyDumps(result) + "\n");
     if (result.ok) return 0;

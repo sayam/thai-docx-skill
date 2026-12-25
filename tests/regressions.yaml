@@ -1598,3 +1598,12 @@
   test:
     - tests/test_what_a_command_takes.py::test_a_profile_never_names_a_folder_a_picture_may_come_from
     - tests/test_js_parity.py::test_text_in_a_profile_is_the_value_of_its_own_setting_or_refused_and_never_a_flag
+
+- id: V35-35
+  what: "every write cleared OUT.partial without asking what it was, so a command whose own input stood there — build's Markdown or its profile, repair's file, the profile that export, import or save --from reads, by name or through a link — removed it and answered ok, and left neither file where the write then failed; a build whose output was the profile it was given replaced it"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_what_a_command_takes.py::test_a_file_a_command_reads_is_never_cleared_away_for_its_output
+    - tests/test_what_a_command_takes.py::test_a_profile_file_is_never_cleared_away_for_the_one_made_from_it
+    - tests/test_js_parity.py::test_command_line_is_the_same

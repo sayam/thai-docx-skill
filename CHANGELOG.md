@@ -12,6 +12,23 @@ before two applications were read; the exception and what is owed are in
 
 ## [Unreleased]
 
+### Fixed
+
+- A file a command was given is never cleared away for its output. Every write goes to
+  `OUT.partial` first and removes what stands there, and no command asked whether that was its
+  own input: `repair report.docx.partial report.docx` — a download cut short, and the name it
+  would have had — and `build notes.docx.partial notes.docx` removed the file they were given and
+  answered `ok`, and where the write then failed, on a full disk, neither file was left. `build` and
+  `repair` now refuse such an output before they read or remove anything (exit 2) and say to give
+  it another name, whether the input stands there by name, through a link, under a second name or
+  through another folder, and so do `profile export`, `import` and `save --from` for the profile
+  file they read. The profile file given to `build --profile` is an input too: an output that is
+  that file is refused, where the document replaced it. What a command stopped halfway left at
+  `OUT.partial` is removed as before
+  (`tests/test_what_a_command_takes.py::test_a_file_a_command_reads_is_never_cleared_away_for_its_output`,
+  `tests/test_what_a_command_takes.py::test_a_profile_file_is_never_cleared_away_for_the_one_made_from_it`,
+  `tests/test_what_a_command_takes.py::test_a_partial_file_that_is_none_of_the_commands_own_is_still_cleared`).
+
 ### Security
 
 - A profile could name a folder that pictures may be read from, which a profile may never do (ADR 0028):

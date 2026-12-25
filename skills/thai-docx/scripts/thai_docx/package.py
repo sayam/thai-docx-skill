@@ -36,11 +36,16 @@ def os_error(exc: OSError, otherwise: str = "cannot be read") -> str:
     return _OS_ERRORS.get(exc.errno, otherwise)
 
 
+PARTIAL = ".partial"  # what write_whole adds to a path until the file is whole
+
+
 def write_whole(path: str, data: bytes) -> None:
     """The whole file or none of it, and only at `path`. The bytes go to `PATH.partial`, made
     new — a `.partial` already there, or a link planted under that name, is removed first and
     never written through — and then take the path's place, so a write cut short leaves the
-    file that was there as it was, and a link at the path is replaced, not followed. A path
+    file that was there as it was, and a link at the path is replaced, not followed. What
+    stands at `PATH.partial` is removed whatever it is, so a command first refuses a path
+    whose `.partial` is a file it was given (ADR 0040 §3). A path
     that is a directory, a FIFO, a device or a socket is refused before anything is opened: a
     FIFO would hold the command until something read it (the review of 0.3.0: D-02, F-02,
     F-03, D-14). A new file is readable by its owner alone; a file replaced keeps the
@@ -53,7 +58,7 @@ def write_whole(path: str, data: bytes) -> None:
         raise IsADirectoryError(errno.EISDIR, "Is a directory", path)
     if mode is not None and not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
         raise NotRegularFile(path)
-    partial = path + ".partial"
+    partial = path + PARTIAL
     try:
         os.unlink(partial)
     except OSError:

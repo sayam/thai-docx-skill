@@ -68,6 +68,22 @@ def sha(path: pathlib.Path) -> bytes:
     return path.read_bytes()
 
 
+def refusal(args: list[str], cwd: pathlib.Path, plant) -> str:
+    """What both implementations say where they refuse `args`, each in the folder as `plant` leaves
+    it, having written and removed nothing: the same files are there, each with the bytes it held."""
+    def held() -> dict[str, bytes]:
+        return {str(p.relative_to(cwd)): p.read_bytes() for p in cwd.rglob("*") if p.is_file()}
+
+    answers = []
+    for cli in (PY, JS):
+        plant()
+        before = held()
+        answers.append(one(cli, args, cwd))
+        assert held() == before, (cli[0], args, answers[-1])
+    assert answers[0] == answers[1] and answers[0][0] == 2, (args, answers)
+    return answers[0][1]["error"]
+
+
 # --- nothing is written over the file a command was given --------------------------------
 
 
@@ -87,6 +103,94 @@ def test_the_input_is_never_the_output(tmp_path):
         code, result = both(["repair", "in.docx", out], tmp_path)
         assert code == 2 and result["error"].startswith("the output is the file to repair"), result
     assert sha(tmp_path / "in.md") == markdown and sha(tmp_path / "in.docx") == package
+
+
+SETTINGS = b'{"schema": 1, "id": "mine", "title": {"en": "Mine"}, "settings": {"size": 14}}\n'
+
+
+@pytest.mark.skipif(not POSIX, reason="symbolic and hard links as POSIX makes them")
+def test_a_file_a_command_reads_is_never_cleared_away_for_its_output(tmp_path):
+    """Every write goes to OUT.partial first, and clears what stands there without asking what it
+    is. Where that was the file the command was given — `repair report.docx.partial report.docx`, a
+    download cut short and the name it would have had — the file was removed and the answer was ok,
+    and a write that then failed left neither. build and repair now ask before they read or clear
+    anything: by name, through a link, under a second name, through another folder, and where
+    OUT.partial is itself a link to the file. A profile is a file the build reads, too."""
+    text, legacy = "# หัวเรื่อง\n\nเนื้อความ\n".encode(), sha(FIXTURES / "legacy-python-docx-default.docx")
+    (tmp_path / "sub").mkdir()
+
+    def plant(data: bytes, name: str = "out.docx.partial"):
+        def setup():
+            for old in [p for p in tmp_path.iterdir() if p.is_symlink() or p.is_file()]:
+                old.unlink()
+            (tmp_path / "in.md").write_bytes(text)
+            (tmp_path / name).write_bytes(data)
+            (tmp_path / "soft").symlink_to(name)
+            os.link(tmp_path / name, tmp_path / "hard")
+            (tmp_path / "other.docx.partial").symlink_to(name)
+        return setup
+
+    first, never = "the output is first written as %s.partial, which is ", "; give the output another name"
+    build, repair = " itself; the build writes a new file, never over its input", "; repair writes a new file, never over the one given (ADR 0037)"
+    for given, out in (("out.docx.partial", "out.docx"), ("soft", "out.docx"), ("hard", "out.docx"),
+                       ("sub/../out.docx.partial", "./out.docx"), ("out.docx.partial", "other.docx")):
+        assert refusal(["build", given, out], tmp_path, plant(text)) == first % out + "the Markdown file" + build + never
+        assert refusal(["repair", given, out], tmp_path, plant(legacy)) == first % out + "the file to repair" + repair + never
+    for given, out in (("./soft", "out.docx"), ("sub/../hard", "./out.docx"), ("./soft", "other.docx")):
+        assert refusal(["build", "in.md", out, "--profile", given], tmp_path, plant(SETTINGS)) == (
+            first % out + "the profile file" + build + never)
+    for out in ("p.json", "soft", "hard", "sub/../p.json"):
+        assert refusal(["build", "in.md", out, "--profile", "p.json"], tmp_path, plant(SETTINGS, "p.json")) == (
+            "the output is the profile file" + build + never)
+
+
+@pytest.mark.skipif(not POSIX, reason="symbolic and hard links as POSIX makes them")
+def test_a_profile_file_is_never_cleared_away_for_the_one_made_from_it(tmp_path):
+    """`profile import .thai-docx/profiles/mine.json.partial --name mine`, to take up what a save
+    cut short had left, removed that file for the one it wrote; so did `export` and `save --from`."""
+    profiles = tmp_path / ".thai-docx" / "profiles"
+    profiles.mkdir(parents=True)
+
+    def plant(name: str):
+        def setup():
+            for old in [p for p in [*tmp_path.iterdir(), *profiles.iterdir()] if p.is_symlink() or p.is_file()]:
+                old.unlink()
+            (tmp_path / name).write_bytes(SETTINGS)
+            (tmp_path / "soft.json").symlink_to(name)
+            os.link(tmp_path / name, tmp_path / "hard.json")
+        return setup
+
+    said = "cannot write %s: it is first written as %s.partial, which is the profile file given; give the new one another name"
+    for given in ("./out.json.partial", ".thai-docx/../out.json.partial", "soft.json", "hard.json"):
+        assert refusal(["profile", "export", given, "./out.json"], tmp_path, plant("out.json.partial")) == said % ("out.json", "out.json")
+    mine, there = str(profiles / "mine.json"), ".thai-docx/profiles/mine.json.partial"
+    for given in (there, "./.thai-docx/../" + there, "soft.json", "hard.json"):
+        for command in (["import", given, "--name", "mine"], ["save", "mine", "--from", given, "--toc"]):
+            assert refusal(["profile", *command, "--project"], tmp_path, plant(there)) == said % (mine, mine), command
+    # the name can come from the file, so an import reads it first: nothing is made or cleared before the refusal
+    assert refusal(["profile", "import", there, "--project"], tmp_path, plant(there)) == said % (mine, mine)
+
+
+def test_a_partial_file_that_is_none_of_the_commands_own_is_still_cleared(tmp_path):
+    """What a command stopped halfway left at OUT.partial is nobody's file, and never stops the
+    next one: it is removed, and the output is written whole (ADR 0040 §3)."""
+    (tmp_path / "in.md").write_text("# หัวเรื่อง\n\nเนื้อความ\n", encoding="utf-8")
+    (tmp_path / "in.json").write_bytes(SETTINGS)
+    shutil.copy(FIXTURES / "legacy-python-docx-default.docx", tmp_path / "in.docx")
+    given = {name: sha(tmp_path / name) for name in ("in.md", "in.json", "in.docx")}
+    for args, out in ((["build", "in.md", "out.docx", "--profile", "in.json"], "out.docx"), (["repair", "in.docx", "fixed.docx"], "fixed.docx"),
+                      (["profile", "export", "in.json", "out.json"], "out.json"),
+                      (["profile", "import", "in.json"], "home/.thai-docx/profiles/mine.json"),
+                      (["profile", "save", "mine", "--from", "in.json"], "home/.thai-docx/profiles/mine.json")):
+        left = tmp_path / (out + ".partial")
+
+        def crashed(out=tmp_path / out, left=left):
+            left.parent.mkdir(parents=True, exist_ok=True)
+            out.unlink(missing_ok=True)
+            left.write_bytes(b"PK, and no more")
+        code, result = both(args, tmp_path, setup=crashed)
+        assert code == 0 and result["ok"] and (tmp_path / out).is_file() and not left.exists(), (args, result)
+    assert {name: sha(tmp_path / name) for name in given} == given
 
 
 @pytest.mark.skipif(not POSIX, reason="symbolic links and FIFOs as POSIX makes them")
@@ -607,8 +711,9 @@ def test_profile_export_writes_where_it_is_told_and_makes_no_folder(tmp_path):
     code, result = both(["profile", "export", "mine", "a/b/c/mine.json"], tmp_path, setup=saved)
     assert code == 2 and result["error"].startswith("cannot write a/b/c/mine.json"), result
     assert not (tmp_path / "a").exists()
-    code, result = both(["profile", "export", "mine", "mine.json"], tmp_path, setup=saved)
-    assert code == 0 and (tmp_path / "mine.json").is_file(), result
+    for path in ("mine.json", "./mine.json"):  # and both name the file the same way
+        code, result = both(["profile", "export", "mine", path], tmp_path, setup=saved)
+        assert code == 0 and result["path"] == "mine.json" and (tmp_path / "mine.json").is_file(), result
 
 
 def test_an_entry_encrypted_anywhere_in_the_package_is_refused(tmp_path):

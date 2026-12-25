@@ -267,6 +267,10 @@ def _scenarios(tmp: pathlib.Path) -> list[list[str]]:
     (tmp / "bad-shape.json").write_text('{"schema": 2, "settings": {}}\n', encoding="utf-8")
     (tmp / "sneaky.json").write_text('{"id": "../../escape", "schema": 1, "settings": {"size": 14}}\n', encoding="utf-8")
     (tmp / "big.json").write_text('{"schema": 1, "settings": {}, "version": "' + "x" * 70000 + '"}', encoding="utf-8")
+    # a file given that stands at OUT.partial, which a write clears first: refused by both, and still there for the other
+    (tmp / "half.docx.partial").write_text("# หัวเรื่อง\n", encoding="utf-8")
+    shutil.copy(tmp / "legacy.docx", tmp / "cut.docx.partial")
+    shutil.copy(tmp / "loose.json", tmp / "half.json.partial")
     out = "out.docx"
     return [
         ["build", "doc/in.md", out],
@@ -293,6 +297,7 @@ def _scenarios(tmp: pathlib.Path) -> list[list[str]]:
         ["build", "doc/missing.md", out],
         ["build", "doc/in.md", "no/such/dir/out.docx"],
         ["build", "doc/in.md", "doc"],
+        ["build", "half.docx.partial", "half.docx"],
         ["build", "doc/in.md", out, "--margins", "1,2"],
         ["build", "doc/in.md", out, "--indent", "0.5", "--align=thai"],
         ["build", "doc/in.md", out, "--indent", "7"],
@@ -341,6 +346,7 @@ def _scenarios(tmp: pathlib.Path) -> list[list[str]]:
         ["repair", "missing.docx", "nope.docx"],
         ["repair", "legacy.docx"],                          # one path is not two
         ["repair", "legacy.docx", "dir.md"],                # a path that cannot be written
+        ["repair", "cut.docx.partial", "./cut.docx"],
         ["check", "doc"],
         ["check"],
         ["check", "a.docx", "b.docx"],
@@ -363,6 +369,7 @@ def _scenarios(tmp: pathlib.Path) -> list[list[str]]:
         ["profile", "save", "bad name", "--size", "14"],
         ["profile", "export", "report", "shared.json"],
         ["profile", "export", "missing"],
+        ["profile", "export", "./half.json.partial", "./half.json"],
         ["profile", "import", "loose.json", "--name", "borrowed"],
         ["profile", "import", "bad-key.json"],
         ["profile", "import", "bad-value.json"],

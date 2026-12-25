@@ -64,6 +64,14 @@ unchanged.
    > output path that is a directory, a FIFO, a device or a socket is refused before anything is
    > opened. A new file is created readable by its owner alone (`0600`); a file replaced keeps its
    > permissions.
+
+   > **Later (2026-12-25, before 0.3.5):** `<path>.partial` was removed whatever it was, the
+   > command's own input among them: `repair report.docx.partial report.docx` took the file it was
+   > given and answered `ok`. No file a command was given is cleared away for its output now. An
+   > output whose `.partial` is that file — the same path, a symlink to it or a hard link to it — is
+   > refused as an output that is the input is: by `build` and `repair` before anything is read, by
+   > each `profile` command before anything is made. The profile file a build is given is its input
+   > as the Markdown is. Any other `<path>.partial` is removed as before.
 4. **Reads** only regular files — judged on the file once opened, opened without waiting, so a FIFO
    cannot hang the open and nothing changes between the look and the read — each with a ceiling it
    checks by reading one byte past it rather than by asking the size first:
