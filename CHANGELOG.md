@@ -801,6 +801,20 @@ before two applications were read; the exception and what is owed are in
   Six changes to that code had passed every test: the tables they ran on had columns all alike, or
   one short column (`tests/test_build.py::test_the_column_shortest_of_its_word_is_the_one_named`,
   `tests/test_js_parity.py::test_the_warnings_on_the_widths_of_a_table_are_the_same`).
+- A word in code is measured in the font it is drawn in. A column's words were measured in TH
+  Sarabun New whatever they are, and Consolas, which code is drawn in, is more than half as wide
+  again: under `--table-widths auto` a table of field names and codes written as code broke them —
+  `customer_acc`, and `ount` under it — with room to spare on the page, and neither width gave a
+  warning. Three goldens move in the widths of the one table that has code in a column —
+  `thesis-options`, `thesis-layout` and `thesis-auto`
+  (`tests/test_build.py::test_a_word_of_code_is_measured_in_the_font_it_is_drawn_in`).
+- Under `--table-widths auto` a column asks for a tenth more than its longest word measures. The
+  measure is a mean — the average letter of a kind, and not the bold the header row is drawn in —
+  so a table whose words came to just the width of the page broke some of them, `2026-12-` with
+  `10` under it, and the build said nothing. Where the page has too little for the tenth, the
+  build says so. Three goldens move in the grid and cell widths of their tables —
+  `thesis-options`, `thesis-layout` and `thesis-auto`
+  (`tests/test_build.py::test_a_column_asks_for_more_room_than_its_word_measures`).
 
 ### Security
 

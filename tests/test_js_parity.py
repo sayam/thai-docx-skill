@@ -23,7 +23,7 @@ import time
 import pytest
 
 import parity
-from test_build import LONG_CODE, OVERFULL, REGISTER, TWO_SHORT, WORDS_MEASURED
+from test_build import CODE_MEASURED, LONG_CODE, OVERFULL, REGISTER, TWO_SHORT, WORDS_MEASURED
 from test_markdown import (FENCES, HTML_OPENERS, LINKS_ON_PICTURES, LINKS_TO_ONE_ADDRESS, NUMBERED_UNDER_TEXT, REFUSED_BY_NAME,
                            WHERE_A_REFERENCE_IS_READ, fenced, titles_of)
 from test_markdown import AFTER_DEFINITIONS, AROUND_A_REFERENCE, DOT_APART_CASES, EQUATIONS, MARKED_LABELS, NOTES_IN_NOTES
@@ -591,7 +591,8 @@ def test_the_width_a_column_asks_for_is_the_same():
     tests/test_build.py writes down is put to both here, in a column of its own beside one of
     text: the same widths under `--table-widths auto`, to the byte."""
     row = "| {} | ข้อความที่ยาวกว่าคำในช่องแรก และเขียนต่อไปอีกหนึ่งบรรทัด |\n"
-    tables = [{"text": row.format("ก") + "|---|---|\n" + row.format(word), "args": ["--table-widths", "auto"]} for word, _ in WORDS_MEASURED]
+    tables = [{"text": row.format("ก") + "|---|---|\n" + row.format(word), "args": ["--table-widths", "auto"]}
+              for word, _ in WORDS_MEASURED + CODE_MEASURED]
     js = parity.run_js(parity.js_build_request(tables))
     py = [parity.py_build(t) for t in tables]
     _same(py, js, tables)

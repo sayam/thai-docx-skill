@@ -164,9 +164,11 @@ CELL_MARGIN_TWIPS = 216  # the two margins above, which a cell's text does not r
 # of the class in TH Sarabun New (its hmtx and cmap tables, read 2026-12-10): a mark above or
 # below the letter advances nothing; a consonant 0.406; a vowel written as a letter, ๆ and ฯ
 # 0.308; a Thai digit 0.449; an Arabic digit 0.362; a lower-case letter 0.335; an upper-case one
-# 0.401; other ASCII 0.198. A character of another script is taken at half an em. Bold draws
-# about five hundredths wider, which the measure leaves out: it is a floor, not a fit.
+# 0.401; other ASCII 0.198. A character of another script is taken at half an em.
 THAI_VOWEL_LETTERS = frozenset("ฯะาำเแโใไๅๆ")
+# Code is drawn in CODE_FONT, which gives every character 1126 of its 2048 units; the document's
+# font draws a complex script there too (Writer.run_props).
+CODE_ADVANCE = 550
 # What a column is asked to hold on one line: a Thai word of up to eight letters that advance, or
 # a run of other characters — a date, an address, a code, a Latin word — of up to sixteen. A
 # longer Thai run is a phrase, which an application breaks between its words by dictionary; the
@@ -175,6 +177,11 @@ THAI_VOWEL_LETTERS = frozenset("ฯะาำเแโใไๅๆ")
 # joined to it (ศธ๐๒๐๑/๑๒๓๔).
 UNBROKEN_THAI = 8
 UNBROKEN_OTHER = 16
+# What a column asks for, in tenths of what its word measures: a tenth over. A class is a mean, and
+# a word of its wider letters is wider; bold, which the header row is drawn in, is about five
+# hundredths wider; and a cell has to give a word a few twips more than it is drawn in. It is an
+# allowance and not a fit: a word of the widest letters, or an address with an @, can be wider still.
+ASKED = 11
 _WORD = re.compile("[^ \t\n]+")
 _THAI_RUN = re.compile("[\u0e01-\u0e3a\u0e40-\u0e4e]+")
 
@@ -200,12 +207,15 @@ def advance_milli(ch: str) -> int:
     return 500
 
 
-def widest_word(text: str, hp: int) -> tuple[int, str]:
-    """The width in twips of the widest word in `text` — text between spaces or line breaks — at
-    `hp` half-points, and the word itself. A run in it of more than UNBROKEN_THAI Thai letters is
-    a phrase and asks for its first ones; what stands before and after a phrase asks for a width
-    of its own, its first UNBROKEN_OTHER characters. Only a character that advances is counted."""
-    advances = [advance_milli(c) for c in text]
+def widest_word(cell: list[dict], hp: int) -> tuple[int, str]:
+    """The width in twips a cell asks for beside its margins, at `hp` half-points: that of its widest
+    word — text between spaces or line breaks — and the word itself. A run in it of more than
+    UNBROKEN_THAI Thai letters is a phrase and asks for its first ones; what stands before and
+    after a phrase asks for a width of its own, its first UNBROKEN_OTHER characters. Only a
+    character that advances is counted."""
+    text = md.inline_text(cell)
+    advances = [CODE_ADVANCE if node.get("code") and not is_complex(c) else advance_milli(c)
+                for node in cell for c in md.inline_text([node])]
     widest, word = 0, ""
     for m in _WORD.finditer(text):
         pieces, start = [], m.start()
@@ -217,7 +227,8 @@ def widest_word(text: str, hp: int) -> tuple[int, str]:
             milli = sum([a for a in advances[at:end] if a][:cap])
             if milli > widest:
                 widest, word = milli, m.group(0)
-    return (widest * hp * 10 + 500) // 1000, word
+    # an em is 10 twips to the half-point
+    return (widest * hp * 10 * ASKED + 5000) // 10000, word
 def esc(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
@@ -848,7 +859,7 @@ class Writer:
                 text = md.inline_text(cell)
                 for line in text.split("\n"):
                     need[ci] = max(need[ci], sum(1 for c in line if ord(c) not in THAI_MARKS))
-                twips, token = widest_word(text, hp)
+                twips, token = widest_word(cell, hp)
                 if twips + CELL_MARGIN_TWIPS > hold[ci]:
                     hold[ci], word[ci] = twips + CELL_MARGIN_TWIPS, token
         if self.opts["table_widths"] == "equal":

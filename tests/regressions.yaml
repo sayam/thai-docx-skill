@@ -2585,3 +2585,19 @@
     - tests/test_build.py::test_the_column_shortest_of_its_word_is_the_one_named
     - tests/test_build.py::test_a_number_in_thai_digits_is_no_thai_word
     - tests/test_js_parity.py::test_the_warnings_on_the_widths_of_a_table_are_the_same
+
+- id: V35-128
+  what: "a table's words in code were measured with the advances of TH Sarabun New and drawn in Consolas, more than half as wide again, so under `--table-widths auto` a column of codes or field names broke them inside with room to spare on the page, and neither `auto` nor `equal` gave a warning"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build.py::test_a_word_of_code_is_measured_in_the_font_it_is_drawn_in
+    - tests/test_js_parity.py::test_the_width_a_column_asks_for_is_the_same
+
+- id: V35-129
+  what: "`--table-widths auto` gave a column exactly the mean width of its longest word, with nothing for wider letters or for the bold of the header row, so seven columns whose words came to the width of the page broke a date, a code and two headers and the build gave no warning"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build.py::test_a_column_asks_for_more_room_than_its_word_measures
+    - tests/test_js_parity.py::test_the_width_a_column_asks_for_is_the_same

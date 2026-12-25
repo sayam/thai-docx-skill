@@ -4368,3 +4368,47 @@
     - tests/test_js_parity.py::test_the_warnings_on_the_widths_of_a_table_are_the_same
   holds:
     - V35-127
+
+- id: code-is-measured-in-the-body-font
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    CODE_ADVANCE if node.get("code") and not is_complex(c) else advance_milli(c)
+  replace: |-
+    advance_milli(c)
+  test:
+    - tests/test_build.py::test_a_word_of_code_is_measured_in_the_font_it_is_drawn_in
+  holds:
+    - V35-128
+
+- id: js-code-is-measured-in-the-body-font
+  file: js/50-writer.js
+  find: |-
+    node.code && !isComplex(c) ? CODE_ADVANCE : advanceMilli(c)
+  replace: |-
+    advanceMilli(c)
+  test:
+    - tests/test_js_parity.py::test_the_width_a_column_asks_for_is_the_same
+  holds:
+    - V35-128
+
+- id: a-column-asks-for-its-word-and-no-more
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    ASKED = 11
+  replace: |-
+    ASKED = 10
+  test:
+    - tests/test_build.py::test_a_column_asks_for_more_room_than_its_word_measures
+  holds:
+    - V35-129
+
+- id: js-a-column-asks-for-its-word-and-no-more
+  file: js/50-writer.js
+  find: |-
+    const ASKED = 11;
+  replace: |-
+    const ASKED = 10;
+  test:
+    - tests/test_js_parity.py::test_the_width_a_column_asks_for_is_the_same
+  holds:
+    - V35-129

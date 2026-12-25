@@ -11,12 +11,13 @@ Markdown decides what each cell asks of them.
   a quarter of an equal share, or for the width of its longest word where that is more — at most
   eight letters of a Thai word, or sixteen characters of a date, an address or a code — and the
   rest is shared by the length of each column's text. That width is an estimate, in TH Sarabun
-  New: a longer word, or one in `` `code` ``, in bold or of wide letters, can still be broken with
-  nothing said. A picture is not counted: its column is as wide as the text in it asks, and the
-  picture is drawn to fit, so keep `equal` for a table of pictures. Where the page has too little
-  for what the columns ask, the build says which falls shortest; under `equal` it says which column
-  may be narrower than its word. Pass both warnings on: an application breaks such a word inside,
-  and a seven-column table once drew an id one letter a line.
+  New, and in Consolas for `` `code` ``, with a tenth to spare: a longer word, or one of the widest
+  letters, can still be broken with nothing said. A picture is not counted: its column is as wide as
+  the text in it asks, and the picture is drawn to fit, so keep `equal` for a table of pictures.
+  Where the page has too little for what the columns ask, the build says which falls shortest;
+  under `equal` it says which column may be narrower than its word. Pass both warnings on: an
+  application breaks such a word inside, and a seven-column table once drew an id one letter a
+  line.
 - **The header row repeats on every page**, and is the row a screen reader reads as the column
   headers (`--no-repeat-table-header` takes both away).
 - **The text size is the body's**; `--table-size 14` sets the table's own. `--landscape`
