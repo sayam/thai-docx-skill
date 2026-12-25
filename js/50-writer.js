@@ -57,9 +57,11 @@ const CS_THAI = '<w:cs/><w:lang w:bidi="th-TH"/>';
 // `P` punctuation, which is Thai only between Thai (writer.py's _script says why); the list is
 // ooxml.json's, so neither runtime is asked what punctuation is.
 const PUNCTUATION = new Set(Array.from(OOXML.punctuation));
+// The characters with no script of their own (writer.py's SPACES says which, and why they are named).
+const SPACES = new Set(Array.from(FONT_SPACES + "\r\u0085"));
 function script(ch) {
   if (isComplex(ch)) return "C";
-  if (/\s/.test(ch)) return "N";
+  if (SPACES.has(ch)) return "N";
   return PUNCTUATION.has(ch) ? "P" : "L";
 }
 

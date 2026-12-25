@@ -1935,3 +1935,50 @@
   test:
     - tests/test_the_docs_say_what_the_skill_does.py::test_every_command_names_both_runtimes_and_the_skill_directory
     - tests/test_the_docs_say_what_the_skill_does.py::test_the_profile_commands_run_with_their_names_filled_in
+
+- id: V35-29
+  what: "a space or a tab after a `---` that opens or closes the front matter made it the document's own text — a rule, then `title: …` as a heading on the first page — and the title, the author and the look of the headings were lost, with no warning"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_a_space_or_a_tab_after_a_fence_of_the_front_matter_is_not_part_of_it
+    - tests/test_js_parity.py::test_the_fences_of_the_front_matter_are_read_the_same
+    - tests/test_build_writes_what_it_was_given.py::test_a_space_after_a_fence_of_the_front_matter_changes_nothing_in_the_file
+
+- id: V35-30
+  what: "a picture whose alternative text was a no-break space, U+3000 or another Unicode space alone was named by Python as one with no text and passed in silence by JavaScript, which took off only the space and the tab"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_js_parity.py::test_a_picture_with_only_spaces_for_its_text_is_named_the_same
+
+- id: V35-31
+  what: "`repair` in JavaScript cut a Thai word in three at U+0085 — what a `…` of old Thai text becomes when it is decoded from the wrong table — and wrote the file, where Python said there was nothing to repair: which characters go with the letter before them was `\\s` in one and `str.isspace()` in the other"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_space_goes_with_the_letter_before_it_and_both_name_the_same_spaces
+
+- id: V35-32
+  what: "a profile saved with a length below 0.0001 was refused by Python when it was read back, as `--indent 1e-05`, and below 0.000001 by JavaScript too; a length too long for the page was refused by one as too long and by the other as no number, and past what a float holds in twips it stopped Python with exit 1"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_profiles.py::test_a_number_goes_to_its_flag_written_out_in_full
+    - tests/test_what_a_command_takes.py::test_a_length_saved_in_a_profile_is_read_back_however_small
+    - tests/test_what_a_command_takes.py::test_a_length_too_long_for_a_page_is_refused_in_the_same_words_however_it_is_written
+
+- id: V35-33
+  what: "a profile holding `NaN` or `Infinity`, a whole number of more than 4,300 digits, or two unknown keys of which one is a number was refused in different words by the two implementations, and one with `NaN` under a key given twice was taken by Python and refused by JavaScript: each reads JSON with a parser of its own"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_what_a_command_takes.py::test_a_malformed_profile_is_refused_in_the_same_words_by_both
+
+- id: V35-34
+  what: "no test read the sources for what each language fills in for itself — `\\s`, `\\b`, `strip()` told no characters, `isspace()` — so each of the four places where one gave two answers for one document was found by itself, by a reviewer, and the next one would have been"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_js_parity.py::test_neither_language_is_asked_what_a_space_a_letter_or_a_digit_is
+    - tests/test_js_parity.py::test_the_reading_catches_each_old_form_put_back

@@ -138,6 +138,22 @@ def test_a_refused_character_written_by_name_stops_the_build_at_its_line(tmp_pat
         assert "findings" not in result and not (tmp_path / "out.docx").exists(), (text, result)
 
 
+def test_a_space_after_a_fence_of_the_front_matter_changes_nothing_in_the_file(tmp_path):
+    """One space after `---`, which nobody sees, took the title from the properties and the look of
+    the headings with it, and put the lines between the fences on the first page as a heading. The
+    file is now the one the same Markdown gives without the space, byte for byte."""
+    files = []
+    for opens, closes in (("---", "---"), ("--- ", "---"), ("---", "---\t"), ("--- \t ", "...  ")):
+        (tmp_path / "in.md").write_text(f"{opens}\ntitle: รายงานประจำปี\nheading-1: font-size: 20pt\n{closes}\n\n# บทนำ\n\nเนื้อหา\n",
+                                        encoding="utf-8")
+        code, result = both(["build", "in.md", "out.docx"], tmp_path)
+        assert code == 0 and result["counts"]["headings"] == 1 and result["warnings"] == [], ((opens, closes), result)
+        files.append((tmp_path / "out.docx").read_bytes())
+    assert files[1:] == files[:1] * 3
+    assert "<dc:title>รายงานประจำปี</dc:title>" in part(tmp_path / "out.docx", "docProps/core.xml")
+    assert texts(tmp_path / "out.docx") == ["บทนำ", "เนื้อหา"]
+
+
 def test_the_checker_names_a_format_character_in_a_file_it_did_not_write(tmp_path):
     parts = replaced(good(), "word/document.xml", "ตัวหนา", "ตัว‎หนา")
     (tmp_path / "in.docx").write_bytes(pack(parts))

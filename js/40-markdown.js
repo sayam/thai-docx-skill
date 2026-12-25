@@ -1939,13 +1939,14 @@ function parseMarkdown(text) {
 
 const reFrontMatterLine = /^([A-Za-z_][A-Za-z0-9_-]*):(?:[ \t]+([^\n]*))?$/;
 
+// A space or a tab at the end of a fence is not part of it (markdown.py's _front_matter).
 function frontMatter(lines, doc) {
-  if (!lines.length || lines[0] !== "---") return 0;
+  if (!lines.length || rstripChars(lines[0], " \t") !== "---") return 0;
   const found = new Map();
   const at = new Map();
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
-    if ((line === "---" || line === "...") && found.size) {
+    if (["---", "..."].includes(rstripChars(line, " \t")) && found.size) {
       for (const [k, v] of found) doc.frontMatter.set(k, v);
       for (const [k, n] of at) doc.frontMatterLines.set(k, n);
       return i + 1;

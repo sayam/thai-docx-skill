@@ -47,8 +47,16 @@ class ProfileError(Exception):
 
 
 def number(x) -> str:
-    """A number as a flag takes it, the same text from both implementations."""
-    return str(int(x)) if isinstance(x, bool) is False and float(x) == int(x) else repr(float(x))
+    """A number as a flag takes it, the same text from both implementations: written out in full.
+    No flag takes an exponent, and repr() writes one for a length below 0.0001, so a profile saved
+    with `--indent 0.00001` could not be read back."""
+    x = float(x)
+    if x == int(x):
+        return str(int(x))
+    digits, _, exponent = repr(abs(x)).partition("e")
+    if exponent:  # a negative one: a number large enough for the other kind is whole
+        digits = "0." + "0" * (-int(exponent) - 1) + digits.replace(".", "")
+    return "-" + digits if x < 0 else digits
 
 
 def as_flags(settings: dict) -> list[str]:
@@ -217,6 +225,18 @@ def find(name: str) -> tuple[str, pathlib.Path]:
     raise ProfileError("no profile named '" + name + "'; `thai_docx profile list` shows the ones there are")
 
 
+def _whole(digits: str) -> int | float:
+    """A whole number of the file; one too long for a float is infinite, as JavaScript reads it.
+    int() stops at 4,300 digits, or wherever the installation has set its limit."""
+    x = float(digits)
+    return int(digits) if math.isfinite(x) else x
+
+
+def _constant(name: str):
+    """`NaN`, `Infinity` or `-Infinity`: Python's parser takes them, and JSON holds none of them."""
+    raise ValueError(name)
+
+
 def read(path: pathlib.Path) -> dict:
     # read at most one byte past the limit, rather than ask the size first: a file that
     # changes between the two, or has no size (/dev/zero), cannot get past it
@@ -231,7 +251,7 @@ def read(path: pathlib.Path) -> dict:
     except ValueError:
         raise ProfileError(str(path) + ": not UTF-8 text") from None
     try:
-        data = json.loads(text)
+        data = json.loads(text, parse_int=_whole, parse_constant=_constant)
     except (ValueError, RecursionError):  # nested past the parser's depth is not a profile either
         # the two implementations read JSON with their own parsers; the fault is the file
         raise ProfileError(str(path) + ": not JSON") from None

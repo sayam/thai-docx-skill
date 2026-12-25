@@ -23,9 +23,10 @@ import time
 import pytest
 
 import parity
-from test_markdown import (HTML_OPENERS, LINKS_ON_PICTURES, LINKS_TO_ONE_ADDRESS, NUMBERED_UNDER_TEXT, REFUSED_BY_NAME,
-                           WHERE_A_REFERENCE_IS_READ, titles_of)
+from test_markdown import (FENCES, HTML_OPENERS, LINKS_ON_PICTURES, LINKS_TO_ONE_ADDRESS, NUMBERED_UNDER_TEXT, REFUSED_BY_NAME,
+                           WHERE_A_REFERENCE_IS_READ, fenced, titles_of)
 from thai_docx import markdown as md
+from thai_docx.check import FONT_SPACES
 
 ROOT = parity.ROOT
 sys.path.insert(0, str(ROOT / "tools"))
@@ -123,6 +124,117 @@ def test_the_javascript_limits_catch_what_they_name():
     assert js_findings(base + "const n = path.join(\"a\", \"b\");\n") == []
 
 
+# --- what each language would fill in for itself --------------------------------------
+
+# A class of a pattern, or a method of a string, that knows a space, a letter or a digit by itself
+# knows other ones in Python than in JavaScript, so the characters are written out (ADR 0015). `\s`
+# and `strip()` take U+0085 in the one, `\s` and `trim()` U+FEFF in the other; Python's `\w`, `\b`
+# and `\d` go by the letters and digits of every script. JavaScript's go by ASCII, and so does every
+# class of a Python pattern on bytes: those mean one thing as they stand, and are not looked for.
+PY_CLASS = re.compile(r"\\[sSwWbBdD]")
+PY_KNOWS = {"isspace", "isdigit", "isalpha", "isalnum", "isdecimal", "isnumeric", "splitlines"}
+PY_TRIMS = {"strip", "lstrip", "rstrip", "split", "rsplit"}  # where they are told no characters
+JS_KNOWS = re.compile(r"\\[sS]|\.trim(?:Start|End)?\b")
+ANY_CHARACTER = r"[\s\S]"  # every one there is, in both
+
+# The places where it is safe, and why: what stands there can hold no character on which the two differ.
+FIELD_SWITCH = (r"STYLEREF 1 \s", r" \s 1")  # Word's own `\s`, in the text of a field: no pattern
+LINE_NUMBER = ("m.split(':')[0].split()",)  # of a warning this skill wrote, "line 12: …"
+SAFE = {
+    "writer.py": FIELD_SWITCH, "50-writer.js": FIELD_SWITCH, "build.py": LINE_NUMBER, "markdown.py": LINE_NUMBER,
+    # bytes, whose white space is ASCII's; and the code of a finding, "1" or "order", which is this skill's own
+    "repair.py": ("raw[:at].rstrip()", "topen[:-1].rstrip()", "k.isdigit"),
+    # inside a tag of a part both XML readers took, where white space is XML's own: round the `=` of
+    # an attribute, after a name, in the pattern of a name, at the end of the tag. (Not in a value that
+    # itself spells an attribute: there a no-break space still reads two ways.) What an element holds
+    # is not inside a tag, and is read with ASCII_S.
+    "54-repair.js": (r"\s*=\s*", r"(?:\s(?:", r"(?:\s[^>]*)?", r"(\sw:val", r"(?:\s+[^\s=/>]+", r"([^\s=/>]+)", r"<[^\s/>]+",
+                     r")\s*\/?>", r")*\s*(\/?)>", r"\s+$"),
+}
+
+
+def _asked_of_python(path: pathlib.Path, safe: tuple[str, ...]) -> list[str]:
+    """Each place in one file that leaves the characters to Python: a class in a string that is not
+    bytes, or a method told no characters — unless the same text was asked `isascii()` just before."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    prose = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}  # docstrings
+    ascii_already = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And):
+            asked = [v.func for v in node.values if isinstance(v, ast.Call) and isinstance(v.func, ast.Attribute)]
+            ascii_already |= {id(func) for i, func in enumerate(asked)
+                              if any(f.attr == "isascii" and ast.dump(f.value) == ast.dump(func.value) for f in asked[:i])}
+    out = []
+    for node in ast.walk(tree):
+        found = None
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose:
+            text = node.value.replace(ANY_CHARACTER, "")
+            found = text if PY_CLASS.search(text) else None
+        elif isinstance(node, ast.Attribute) and node.attr in PY_KNOWS and id(node) not in ascii_already:
+            found = ast.unparse(node)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in PY_TRIMS:
+            told = [*node.args[:1], *(word.value for word in node.keywords if word.arg != "maxsplit")]
+            found = None if told and ast.unparse(told[0]) != "None" else ast.unparse(node)
+        if found is not None and found not in safe:
+            out.append(f"{path.name}:{node.lineno} {found}")
+    return out
+
+
+def _asked_of_javascript(path: pathlib.Path, safe: tuple[str, ...]) -> list[str]:
+    """The same for one JavaScript file, line by line, comment lines aside. A pattern written in a
+    string has each backslash twice, and is read as the pattern it makes."""
+    out = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if line.lstrip().startswith("//"):
+            continue
+        left = line.replace("\\\\", "\\").replace(ANY_CHARACTER, "")
+        for text in safe:
+            left = left.replace(text, "")
+        out += [f"{path.name}:{number} {found}" for found in JS_KNOWS.findall(left)]
+    return out
+
+
+def _asked(path: pathlib.Path, safe: tuple[str, ...] | None = None) -> list[str]:
+    safe = SAFE.get(path.name, ()) if safe is None else safe
+    return _asked_of_python(path, safe) if path.suffix == ".py" else _asked_of_javascript(path, safe)
+
+
+def test_neither_language_is_asked_what_a_space_a_letter_or_a_digit_is():
+    """Four places left the characters to the language and gave two answers — the space after a
+    written number, an element that looks empty, a picture's alternative text, where a run is cut —
+    and each was met by itself, in a review, after it was released. The sources are read instead."""
+    sources = {path.name: path for path in [*(ROOT / "skills" / "thai-docx" / "scripts").rglob("*.py"), *(ROOT / "js").glob("*.js")]}
+    assert len(sources) >= 28, "the sources were not found"
+    asked = [found for name in sorted(sources) for found in _asked(sources[name])]
+    assert not asked, "write the characters out, as check.py's FONT_SPACES does, or say in SAFE why no text can differ there:\n" + "\n".join(asked)
+    # every line of SAFE is a place there is: one that goes takes its line with it
+    assert [(name, text) for name, texts in SAFE.items() for text in texts
+            if not _asked(sources[name], tuple(t for t in texts if t != text))] == []
+
+
+def test_the_reading_catches_each_old_form_put_back(tmp_path):
+    """What the two implementations held before, and ways round a reading by name, are each named;
+    the forms that mean one thing as they stand are not."""
+    for name, text in (
+            ("check.py", 'WRITTEN_SPACE = r"\\s"\n'), ("check.py", 'SEQ = re.compile("\\\\bSEQ\\\\b")\n'),
+            ("layout.py", 'silent = not n["alt"].strip()\n'), ("writer.py", "neutral = ch.isspace()\n"),
+            ("30-check.js", 'const WRITTEN_SPACE = "\\\\s";\n'), ("50-writer.js", 'if (/\\s/.test(ch)) return "N";\n'),
+            ("54-repair.js", 'const EMPTY = new RegExp("<w:noProof" + ATTRS + "(?:\\\\/>|>\\\\s*<\\\\/w:noProof>)", "g");\n'),
+            ("markdown.py", "words = text.split()\n"), ("markdown.py", "first = text.split(None, 1)\n"),
+            ("markdown.py", "first = text.split(maxsplit=1)\n"), ("markdown.py", "lines = text.splitlines(True)\n"),
+            ("markdown.py", "numbers = all(map(str.isdigit, text))\n"), ("markdown.py", 'word = re.compile(f"{name}\\\\w+")\n'),
+            ("markdown.py", "found = c.isascii() or c.isalpha()\n"), ("markdown.py", "found = a.isascii() and b.isalpha()\n"),
+            ("56-grill.js", "const said = text.trim();\n"), ("56-grill.js", "const words = said.split(/[^\\S\\n]+/);\n")):
+        (tmp_path / name).write_text(text, encoding="utf-8")
+        assert len(_asked(tmp_path / name)) == 1, (name, text, _asked(tmp_path / name))
+    for name, text in (
+            ("check.py", '"""What `\\\\s` is."""\nDOCTYPE = re.compile(rb"\\s*<!DOCTYPE")\nANY = "<!--[\\\\s\\\\S]*?-->"\nBACKSPACE = "\\b"\n'),
+            ("layout.py", 'silent = not n["alt"].strip(FONT_SPACES) and c.isascii() and c.isalpha()\n'),
+            ("30-check.js", '// `\\s` is the engine\'s own\nconst ANY = /<!--[\\s\\S]*?-->/, NAME = /[\\w:]+/, back = "\\b";\n')):
+        (tmp_path / name).write_text(text, encoding="utf-8")
+        assert _asked(tmp_path / name) == [], (name, text)
+
+
 # --- Markdown, build, check --------------------------------------------------------
 
 
@@ -190,6 +302,16 @@ def test_a_soft_break_after_a_dot_is_read_the_same():
     _same(py, js, texts)
 
 
+def test_the_fences_of_the_front_matter_are_read_the_same():
+    """The generated corpus writes no front matter, and the build's own cases fence theirs with
+    bare `---`, so each pair of lines is put to both here."""
+    texts = [fenced(opens, closes) for opens, closes, _ in FENCES]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    py = [parity.py_ast(t) for t in texts]
+    _same(py, js, texts)
+    assert [read["front_matter"] == [["title", "ก"]] for read in js] == [fences for *_, fences in FENCES]
+
+
 def test_a_named_reference_to_a_refused_character_is_refused_the_same():
     """The generated corpus writes a refused character only by its number (`&#10;`, `&#x7F;`), so
     every name the table gives one, in every place a reference is read, is put to both here: the
@@ -233,6 +355,21 @@ def test_the_line_a_picture_opens_on_is_read_the_same():
     py = [parity.py_ast(t) for t in texts]
     _same(py, js, texts)
     assert [lines_of_pictures(read) for read in js] == [lines for _, lines in PICTURES_AT_THEIR_LINES]
+
+
+def test_a_picture_with_only_spaces_for_its_text_is_named_the_same():
+    """Python asked `str.strip()` whether the brackets of `![]` hold any text, which takes off every
+    Unicode space; the JavaScript took off the space and the tab. A picture whose alternative text
+    was a no-break space or U+3000 alone was named by one and passed in silence by the other. Both
+    now ask the spaces check.py lists, every one the input takes; the last three texts are not
+    spaces alone, whatever a reader sees of them."""
+    spaces = [*FONT_SPACES, "&nbsp;", "&emsp;&#x3000;", " \u00a0\n\u3000\t"]
+    cases = [{"text": "ก ![" + alt + "](p.png) ข\n", "args": []} for alt in [*spaces, "\u00a0ก", "\u2800", "\u3164"]]
+    js = parity.run_js(parity.js_build_request(cases))
+    _same([parity.py_build(c) for c in cases], js, cases)
+    said = {"code": "markdown", "message": "line 1: the image 'p.png' has no text between the brackets of ![]; a reader who cannot"
+                                           " see it is told nothing"}
+    assert [r["result"]["warnings"] for r in js] == [[said]] * len(spaces) + [[]] * 3
 
 
 def test_a_number_written_with_leading_zeros_is_read_the_same():
