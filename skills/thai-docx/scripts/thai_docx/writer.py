@@ -170,11 +170,13 @@ THAI_VOWEL_LETTERS = frozenset("ฯะาำเแโใไๅๆ")
 # What a column is asked to hold on one line: a Thai word of up to eight letters that advance, or
 # a run of other characters — a date, an address, a code, a Latin word — of up to sixteen. A
 # longer Thai run is a phrase, which an application breaks between its words by dictionary; the
-# build has none (ADR 0034) and asks for the first eight letters of it.
+# build has none (ADR 0034) and asks for the first eight letters of it. A Thai digit is no letter:
+# a date in Thai digits is a run of other characters, and so is a number with a short Thai word
+# joined to it (ศธ๐๒๐๑/๑๒๓๔).
 UNBROKEN_THAI = 8
 UNBROKEN_OTHER = 16
-_WORD_BREAK = re.compile("[ \t\n]+")
-_THAI = re.compile("[฀-๿]")
+_WORD = re.compile("[^ \t\n]+")
+_THAI_RUN = re.compile("[\u0e01-\u0e3a\u0e40-\u0e4e]+")
 
 
 def advance_milli(ch: str) -> int:
@@ -199,23 +201,22 @@ def advance_milli(ch: str) -> int:
 
 
 def widest_word(text: str, hp: int) -> tuple[int, str]:
-    """The width in twips of the widest word in `text` — text between spaces or line breaks, its
-    first UNBROKEN_THAI or UNBROKEN_OTHER advancing characters — at `hp` half-points, and the
-    word itself."""
+    """The width in twips of the widest word in `text` — text between spaces or line breaks — at
+    `hp` half-points, and the word itself. A run in it of more than UNBROKEN_THAI Thai letters is
+    a phrase and asks for its first ones; what stands before and after a phrase asks for a width
+    of its own, its first UNBROKEN_OTHER characters. Only a character that advances is counted."""
+    advances = [advance_milli(c) for c in text]
     widest, word = 0, ""
-    for token in _WORD_BREAK.split(text):
-        milli, n = 0, 0
-        cap = UNBROKEN_THAI if _THAI.search(token) else UNBROKEN_OTHER
-        for c in token:
-            a = advance_milli(c)
-            if a == 0:
-                continue
-            n += 1
-            if n > cap:
-                break
-            milli += a
-        if milli > widest:
-            widest, word = milli, token
+    for m in _WORD.finditer(text):
+        pieces, start = [], m.start()
+        for thai in _THAI_RUN.finditer(text, m.start(), m.end()):
+            if sum(1 for a in advances[thai.start():thai.end()] if a) > UNBROKEN_THAI:
+                pieces += [(start, thai.start(), UNBROKEN_OTHER), (thai.start(), thai.end(), UNBROKEN_THAI)]
+                start = thai.end()
+        for at, end, cap in [*pieces, (start, m.end(), UNBROKEN_OTHER)]:
+            milli = sum([a for a in advances[at:end] if a][:cap])
+            if milli > widest:
+                widest, word = milli, m.group(0)
     return (widest * hp * 10 + 500) // 1000, word
 def esc(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -836,7 +837,9 @@ class Writer:
         share, or the width of its longest word where that is more, and the rest shared by the
         longest line of text the column holds. A column narrower than its longest word is broken
         inside the word by every application (a user's 7-column table drew one letter a line), so
-        `auto` holds the word and `equal`, whose widths are the flag's promise, warns."""
+        `auto` asks for the word's width, and warns where the page has too little for all; `equal`,
+        whose widths are the flag's promise, warns of a column narrower than its word. Both say
+        "may": a width is measured by the class of a character, not drawn."""
         n, width = len(b["aligns"]), self.text_width_twips
         hp = half_up((self.opts["table_size"] if self.opts["table_size"] is not None else self.opts["size"]) * 2)
         need, hold, word = [1] * n, [0] * n, [""] * n
@@ -854,9 +857,10 @@ class Writer:
             if short:
                 ci = max(short, key=lambda ci: hold[ci] - share)
                 # how long the word is, never the word: it is the document's text (ADR 0040 §8)
-                self.layout_warnings.append("line " + str(b["line"]) + ": column " + str(ci + 1) + " of the table is narrower than its"
-                                            " longest word, " + str(len(word[ci])) + " characters long, which an application breaks inside the word;"
-                                            " --table-widths auto gives the column its width")
+                self.layout_warnings.append("line " + str(b["line"]) + ": column " + str(ci + 1) + " of the table may be narrower than its"
+                                            " longest word, " + str(len(word[ci])) + " characters long, which an application then"
+                                            " breaks inside the word; --table-widths auto shares the page by what each column needs;"
+                                            " a smaller --table-size, --landscape or fewer columns help where that is not enough")
             return [share] * n
         floor = width // (4 * n)
         base = [max(floor, h) for h in hold]
@@ -866,10 +870,10 @@ class Writer:
             room, asked = width - floor * n, sum(base) - floor * n
             base = [floor + (h - floor) * room // asked for h in base]
             ci = max(range(n), key=lambda ci: hold[ci] - base[ci])
-            self.layout_warnings.append("line " + str(b["line"]) + ": the table's " + str(n) + " columns cannot all hold their longest"
+            self.layout_warnings.append("line " + str(b["line"]) + ": the table's " + str(n) + " columns may not all hold their longest"
                                         " word at this width; column " + str(ci + 1) + ", whose longest word is " + str(len(word[ci]))
-                                        + " characters long, falls shortest of it, and an"
-                                        " application breaks inside the word; a smaller --table-size, --landscape or fewer columns would hold it")
+                                        + " characters long, falls shortest of it, and an application then breaks inside the word;"
+                                        " a smaller --table-size, --landscape or fewer columns help")
         spare, total = width - sum(base), sum(need)
         widths = [base[ci] + spare * need[ci] // total for ci in range(n)]
         widths[-1] += width - sum(widths)

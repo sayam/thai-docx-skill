@@ -2552,3 +2552,36 @@
   found_by: planted-input
   test:
     - tests/test_repair_reads_xml_as_xml.py::test_a_symbol_bullet_is_given_a_font_however_its_tag_is_written
+
+- id: V35-124
+  what: "`--table-widths auto` measured a word that held any Thai character as a Thai word, of which it holds eight letters, so a date, an amount or a document's number in Thai digits (๑๐/๑๒/๒๕๖๙, ศธ๐๒๐๑/๑๒๓๔) was broken inside with no warning"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build.py::test_a_number_in_thai_digits_is_no_thai_word
+    - tests/test_js_parity.py::test_the_width_a_column_asks_for_is_the_same
+
+- id: V35-125
+  what: "the warning on a column narrower than its longest word said that `--table-widths auto` gives the column its width, also where that next build answered that the columns cannot all hold their words, and the settings page said with no condition that a column is never narrower than its longest word"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build.py::test_a_warning_on_widths_promises_nothing_the_next_build_may_not_give
+    - tests/test_js_parity.py::test_the_warnings_on_the_widths_of_a_table_are_the_same
+    - tests/test_the_docs_say_what_the_skill_does.py::test_no_page_promises_a_column_the_width_of_its_word
+
+- id: V35-126
+  what: "under `--table-widths auto` a column of pictures is as wide as its header asks and each picture is drawn to fit it, a third of its size in one table, and neither the build nor a page said so"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_a_picture_in_a_table_is_said_not_to_be_counted
+
+- id: V35-127
+  what: "six changes to the widths of a table passed every test: a warning that always named the first column, or the first short one, columns cut into equal shares and not in proportion, upper-case letters as narrow as lower-case ones, and in JavaScript no warning under equal widths"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build.py::test_the_column_shortest_of_its_word_is_the_one_named
+    - tests/test_build.py::test_a_number_in_thai_digits_is_no_thai_word
+    - tests/test_js_parity.py::test_the_warnings_on_the_widths_of_a_table_are_the_same

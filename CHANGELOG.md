@@ -14,19 +14,19 @@ before two applications were read; the exception and what is owed are in
 
 ### Fixed
 
-- Under `--table-widths auto` a column is never narrower than its longest word. `auto` gave each
+- Under `--table-widths auto` a column asks for the width of its longest word. `auto` gave each
   column a quarter of an equal share and the rest by the length of its text, so a column of short
   words beside a column of sentences broke its words inside — ลำ/ดับ, 2026-12-/10, a seven-column
-  table drawing an id one letter a line. A word's width is now measured by the class of each
+  table drawing an id one letter a line. A word's width is now estimated by the class of each
   character (the mean advance of TH Sarabun New's consonants, vowel letters, digits and Latin
-  letters; a mark above or below the letter counts nothing) — a Thai word of up to eight letters,
-  a date, an address or a code of up to sixteen characters; a longer Thai run is a phrase the
-  application breaks by dictionary — and the column holds it; where the columns cannot all hold their words they share what there is
-  and the build names the column that falls shortest. Under `equal` the widths stay what the
-  flag promises, and the build names a column narrower than its word. Three goldens move in the
-  grid and cell widths of their tables — `thesis-options`, `thesis-layout` and `thesis-auto` —
-  and are read again before the release
-  (`tests/test_build.py::test_an_auto_column_is_never_narrower_than_its_longest_word`).
+  letters; a mark above or below the letter counts nothing) — at most eight letters of a Thai
+  word, or sixteen characters of a date, an address or a code; a longer Thai run is a phrase the
+  application breaks by dictionary — and the column takes it where the page has room for every
+  column's; where it has not, they share what there is and the build names the column that falls
+  shortest. Under `equal` the widths stay what the flag promises, and the build names a column
+  that may be narrower than its word. Three goldens move in the grid and cell widths of their
+  tables — `thesis-options`, `thesis-layout` and `thesis-auto` — and are read again before the
+  release (`tests/test_build.py::test_an_auto_column_is_never_narrower_than_its_longest_word`).
 - The credit checks read more shapes of the same line: a credit verb with `using` or `via` as
   well as `with` or `by`, a Thai verb (`สร้างด้วย …`), a `:shortcode:` emoji before it, the name
   on the next line, a line ended by a bare CR, a session link written as `[text](link)` or after
@@ -87,7 +87,8 @@ before two applications were read; the exception and what is owed are in
   level-1 heading's look at the outline level of body text, which the TOC field leaves out — and
   the build's entries leave it out too. The heading above a list of tables or figures is listed
   still, as a thesis lists its สารบัญตาราง. Every golden built from the thesis fixture moves, in
-  that one paragraph's style and the contents' entries, and is read again before the release
+  that one paragraph's style, the style's definition in `word/styles.xml` and the contents'
+  entries, and is read again before the release
   (`tests/test_build.py::test_the_heading_above_the_contents_is_their_title_not_an_entry`).
 - `references/tables.md` says what the build writes for a table and what read well in documents
   with many of them — two or three columns, a date on two lines of its own, a record as label
@@ -775,6 +776,31 @@ before two applications were read; the exception and what is owed are in
   in single quotes, or `<w:rFonts …></w:rFonts>`, left finding 5 in the file, and nothing of the
   document was repaired
   (`tests/test_repair_reads_xml_as_xml.py::test_a_symbol_bullet_is_given_a_font_however_its_tag_is_written`).
+- Under `--table-widths auto` a date, an amount or a document's number in Thai digits is held on
+  one line, as one in Arabic digits is. A word with any Thai character in it was measured as a Thai
+  word, of which a column holds eight letters, so ๑๐/๑๒/๒๕๖๙ was drawn with its last digit on a line
+  of its own and ศธ๐๒๐๑/๑๒๓๔ broke in its number, with no warning. The eight are now of a run of
+  Thai letters alone: digits of either script, signs, Latin letters and a short Thai word joined to
+  them are held together, up to sixteen characters. No golden holds the case, so no golden moves
+  (`tests/test_build.py::test_a_number_in_thai_digits_is_no_thai_word`).
+- The two warnings on the widths of a table promise nothing another build may not give. Under
+  `equal` the build said that `--table-widths auto` "gives the column its width", also of a table
+  whose columns `auto` then said cannot all hold their words, and of a code of 24 characters, of
+  which `auto` counts sixteen and says nothing. It says now that `auto` shares the page by what
+  each column needs, and names a smaller `--table-size`, `--landscape` and fewer columns at once;
+  both warnings say "may", for a width is an estimate. `settings.md`, `tables.md` and `limits.md`,
+  which said that a column is never narrower than its longest word, or holds it, say what a
+  column asks for and which words can still break
+  (`tests/test_build.py::test_a_warning_on_widths_promises_nothing_the_next_build_may_not_give`).
+- `references/tables.md` says that `--table-widths auto` does not count a picture: a column of
+  pictures is as wide as its header asks and each picture is drawn to fit it, so a table of
+  pictures keeps the default widths. The build did so before and no page said it
+  (`tests/test_the_docs_say_what_the_skill_does.py::test_a_picture_in_a_table_is_said_not_to_be_counted`).
+- The tests hold which column the warnings on a table's widths name, that columns the page has too
+  little for are cut in the same proportion, and that the JavaScript build gives both warnings.
+  Six changes to that code had passed every test: the tables they ran on had columns all alike, or
+  one short column (`tests/test_build.py::test_the_column_shortest_of_its_word_is_the_one_named`,
+  `tests/test_js_parity.py::test_the_warnings_on_the_widths_of_a_table_are_the_same`).
 
 ### Security
 

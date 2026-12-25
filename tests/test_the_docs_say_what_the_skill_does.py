@@ -15,8 +15,10 @@ from __future__ import annotations
 import pathlib
 import re
 import shutil
+import zipfile
 
 from test_what_a_command_takes import PY, one
+from thai_docx import writer as wr
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKILL = ROOT / "skills" / "thai-docx"
@@ -275,6 +277,43 @@ ASKED_OF_THE_RUNTIME = {
     "_plain": "a file name in `\"share\"`",
     "_with_invisibles_joined": "which characters `repair` takes for format characters",
 }
+
+
+def test_no_page_promises_a_column_the_width_of_its_word():
+    """The settings page said that under `--table-widths auto` a column is "never narrower than a
+    column's longest word", and the limits page that it holds one. Where the page has too little
+    for every column's word no build can give it, and the width is an estimate besides. Each page
+    says what a column asks for, and of which words, and that the build says where the page has
+    too little (E-10, outside review, 2026-12-25)."""
+    pages = {name: " ".join(text.split()) for name, text in REF.items()}
+    guides = [text for pages_of in GUIDE.values() for text in pages_of.values()]
+    assert not [text for text in [*pages.values(), *guides] if re.search(r"never narrower than (?:a column's|its) longest word", text)]
+    assert "a column asks for the width of its longest word, as [tables.md](tables.md) counts one," in pages["settings"]
+    assert "the build says where the page has too little for all" in pages["settings"]
+    asks = {"tables": "at most eight letters of a Thai word, or sixteen characters of a date, an address or a code",
+            "limits": "asks for the width of at most eight letters of a Thai word, or sixteen characters of a date, an address or a code"}
+    for name, words in asks.items():
+        assert words in pages[name] and "can still be broken with nothing said" in pages[name], name
+    assert (wr.UNBROKEN_THAI, wr.UNBROKEN_OTHER) == (8, 16)
+
+
+def test_a_picture_in_a_table_is_said_not_to_be_counted(tmp_path):
+    """`--table-widths auto` measures text. A column whose cells hold pictures is as wide as its
+    header asks, and each picture is drawn to fit it: one of two inches came out at two thirds of
+    an inch, and no page said so (B-12 and F1-13, outside review, 2026-12-25)."""
+    from thai_docx import build as b
+
+    shutil.copy(SKILL / "examples" / "figure.png", tmp_path / "figure.png")  # 200 pixels, 3000 twips
+    (tmp_path / "in.md").write_text("| รูป | คำอธิบาย |\n|---|---|\n| ![แผนภาพ](figure.png) | "
+                                    + "ข้อความที่อธิบายรูปและยาวกว่าหัวของช่องแรกหลายเท่า " * 3 + "|\n", encoding="utf-8")
+    drawn = {}
+    for widths in ("equal", "auto"):
+        assert b.build(tmp_path / "in.md", tmp_path / "out.docx", dict(b.DEFAULTS, table_widths=widths), [])["warnings"] == []
+        with zipfile.ZipFile(tmp_path / "out.docx") as made:
+            drawn[widths] = int(re.search(r'<wp:extent cx="(\d+)"', made.read("word/document.xml").decode()).group(1)) // 635
+    assert drawn["equal"] == 3000 and drawn["auto"] < 1100, drawn
+    assert ("A picture is not counted: its column is as wide as the text in it asks, and the picture is drawn to fit, so keep"
+            " `equal` for a table of pictures.") in " ".join(REF["tables"].split())
 
 
 def test_limits_names_everything_the_unicode_version_of_the_runtime_decides():
