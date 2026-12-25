@@ -2170,3 +2170,44 @@
   found_by: outside-review
   test:
     - tests/test_js_parity.py::test_the_findings_of_a_build_its_own_check_stopped_are_listed_to_twenty
+
+- id: V35-76
+  what: "with `--auto-numbering` an appendix's heading was given its list's number before the ordered lists written after it had taken theirs, so a numbered list in an appendix, in the pages after them or in a footnote left the heading naming another list, or one the file does not define: it read `1.`, `บทที่ 2` or nothing where it is `ภาคผนวก ก`"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build.py::test_a_counted_appendix_is_lettered_wherever_an_ordered_list_stands
+    - tests/test_js_parity.py::test_a_counted_appendix_is_lettered_the_same
+
+- id: V35-77
+  what: "the heading above `<!-- toc -->` was known for the contents' title only after every heading had its number: with `--heading-numbers` it read `1. สารบัญ` and the document began at `2.`; under `--auto-numbering` its style, based on Heading 1, drew a `## สารบัญ` before the chapters as `บทที่ 1` and every chapter one on from its entry; and a chapter or an appendix with the contents under its heading was taken for their title and left out of them"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build.py::test_the_contents_title_takes_no_number_and_moves_none
+    - tests/test_js_parity.py::test_the_contents_title_takes_no_number_in_either
+    - tests/test_build_writes_what_it_was_given.py::test_each_of_four_flags_that_reaches_nothing_is_named
+
+- id: V35-78
+  what: "under `--align thai` a contents title with no Thai in it, `# Contents`, was written with a left alignment of its own beside headings the front matter centres: the style it is drawn in was missing from the styles that fix their own alignment, and the test of that list did not look at the style a style is based on"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build.py::test_an_english_contents_title_is_aligned_like_the_headings_beside_it
+    - tests/test_build.py::test_the_styles_that_fix_alignment_are_the_ones_named
+    - tests/test_js_parity.py::test_an_english_contents_title_is_aligned_the_same
+
+- id: V35-79
+  what: "the entries of a list of tables or figures are in the style TOC 1, which the file defined only where it had a table of contents: a list without one named a style that was not there, and an application drew its entries in a font and size of its own"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build.py::test_every_style_the_document_names_is_one_it_defines
+    - tests/test_js_parity.py::test_a_list_without_the_contents_names_the_same_styles
+
+- id: V35-80
+  what: "with nothing after its region comments a document is all cover, and `--page-numbers` wrote a header no section refers to and said nothing, where every other flag that reaches nothing says so"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_page_numbers_no_page_shows_are_named

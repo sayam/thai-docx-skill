@@ -4405,7 +4405,7 @@ function settingsWarnings(opts, present) {
   if (opts.toc && !present.has("headings")) {
     out.push("--toc has no heading to list: the document has none, so the table of contents is empty");
   }
-  // three more write bytes that nothing may use, so they too "reached no" (settings.py says why)
+  // four more write bytes that nothing may use, so they too "reached no" (settings.py says why)
   if (opts.heading_numbers && !quiet("heading_numbers") && !present.has("headings it numbers")) {
     out.push("--heading-numbers reached no heading: " + (!present.has("headings") ? "the document has none"
       : "in a document with region comments it numbers the ## and lower headings under <!-- chapters --> or <!-- appendices -->, and there are none"));
@@ -4415,6 +4415,9 @@ function settingsWarnings(opts, present) {
   }
   if (opts.table_size !== null && !quiet("table_size") && !present.has("tables")) {
     out.push("--table-size reached no table: the document has none, and only the Table Text style carries the size");
+  }
+  if (opts.page_numbers && !quiet("page_numbers") && !present.has("numbered pages")) {
+    out.push("--page-numbers reached no page: with nothing after its region comments the document is all cover, and a cover has no page number");
   }
   for (const s of SETTINGS) {
     if (s.clashes && present.has(s.clashes) && opts[s.key] !== s.default) out.push(s.flag + ": " + CLASHES[s.clashes]);
@@ -4726,6 +4729,15 @@ function thaiCaptionKind(b) {
   return null;
 }
 
+// Whether block i is the heading just above <!-- toc -->, a region comment between them aside:
+// the contents' own title, not listed in them and given no number (layout.py says why).
+function contentsTitle(blocks, i, region) {
+  if (blocks[i].t !== "heading" || region === "chapters" || region === "appendices") return false;
+  let after = i + 1;
+  while (after < blocks.length && blocks[after].t === "directive" && REGIONS.includes(blocks[after].name)) after += 1;
+  return after < blocks.length && blocks[after].t === "directive" && blocks[after].name === "toc";
+}
+
 // A numbered level-one heading in the chapters or the appendices: the one heading
 // --chapter-title-on-new-line breaks after its number (layout.py says why: B-01).
 function chapterTitle(item) {
@@ -4796,7 +4808,9 @@ function layout(doc, opts) {
         item.number = opts.appendix_label + " " + numberText(appendix, opts.appendix_numbers, opts.thai_digits);
       }
     }
-    if (b.t === "heading") {
+    if (contentsTitle(blocks, i, region)) {
+      item.toc_heading = true;
+    } else if (b.t === "heading") {
       countHeading(b.level, sub);
       const number = headingNumber(b.level, sub, sectioned ? region : "chapters", sectioned, chapter, appendix, opts);
       if (number !== null) item.number = number;
@@ -4850,13 +4864,6 @@ function layout(doc, opts) {
       else items[items.length - 1].keep_next = true;
     }
     items.push(item);
-  });
-  items.forEach((item, i) => {
-    const b = item.block;
-    if (b.t === "directive" && b.name === "toc" && i && items[i - 1].block.t === "heading") {
-      // the heading just above <!-- toc --> is the contents' own title (layout.py says why)
-      items[i - 1].toc_heading = true;
-    }
   });
   return [items, regions, warnings];
 }
@@ -4941,8 +4948,9 @@ function isFormatted(node) {
 
 const CODE_FONT = "Consolas";
 // Styles whose own definition fixes the alignment — the styles part writes a <w:jc> into each
-// of them. A paragraph in one of these takes its style's alignment, so latinJc leaves it alone.
-const STYLE_FIXES_ALIGNMENT = new Set(["Heading1", "Heading2", "Heading3", "Heading4", "Heading5", "Heading6", "CodeBlock"]);
+// of them but TOCHeading, which takes that of the Heading1 it is based on. A paragraph in one of
+// these takes its style's alignment, so latinJc leaves it alone.
+const STYLE_FIXES_ALIGNMENT = new Set(["Heading1", "Heading2", "Heading3", "Heading4", "Heading5", "Heading6", "CodeBlock", "TOCHeading"]);
 const RE_PSTYLE = /<w:pStyle w:val="([^"]+)"\/>/;
 // The box a task list draws, and the font that has it. Not ☐/☑ in Segoe UI Symbol: those
 // characters live only in symbol fonts, and the one Windows has is on no other machine, so the
@@ -4959,6 +4967,9 @@ const EMU_PER_TWIP = 635;
 // The most pixels a side this writes: a PNG may declare two thousand million, and an extent from
 // that is past what the format can hold, or rounds to nothing once it is made to fit.
 const MAX_SIDE_PX = 20000;
+// In an appendix's heading, for the numId of the appendices' list, which is known once every
+// ordered list has one: pkg() puts it in. Like SECTION_MARK, a character the input cannot hold.
+const APPENDIX_MARK = "\x01";
 
 function imageWithin(wpx, hpx) {
   if (wpx > MAX_SIDE_PX || hpx > MAX_SIDE_PX) {
@@ -5459,10 +5470,14 @@ class Writer {
     if (!this.numbersAreText()) {
       // the numbering part numbers the heading, through its style or its own list
       let ppr = "";
-      if (this.regions.length && item.region !== "chapters" && this.numberedLevels().has(b.level)) {
+      if (item.toc_heading) {
+        // the contents' title takes no number; its style is based on Heading1, whatever level it is
+        // written at, so where Heading1 carries the list the paragraph steps out of it
+        ppr = this.headingNumbering() ? '<w:numPr><w:numId w:val="0"/></w:numPr>' : "";
+      } else if (this.regions.length && item.region !== "chapters" && this.numberedLevels().has(b.level)) {
         // appendices take their own list ("ภาคผนวก ก"); headings in any other region, none
         ppr = item.region === "appendices"
-          ? '<w:numPr><w:ilvl w:val="' + (b.level - 1) + '"/><w:numId w:val="' + (this.headingNumId() + 1) + '"/></w:numPr>'
+          ? '<w:numPr><w:ilvl w:val="' + (b.level - 1) + '"/><w:numId w:val="' + APPENDIX_MARK + '"/></w:numPr>'
           : '<w:numPr><w:numId w:val="0"/></w:numPr>';
       }
       return [inlines, ppr, this.titleBreak(item)];
@@ -5984,7 +5999,8 @@ class Package extends Writer {
       }
     }
     if (this.items.some((item) => item.block.t === "directive" && item.block.name !== "toc")) applied += own("TableofFigures", "table of figures");
-    if (this.items.some((item) => item.block.t === "directive" && item.block.name === "toc") && !this.opts.toc) {
+    if (this.items.some((item) => item.block.t === "directive") && !this.opts.toc) {
+      // the entries of all three lists are in these; a list of tables or figures has its own in TOC 1
       applied += own("TOC1", "toc 1") + own("TOC2", "toc 2", '<w:ind w:left="240"/>') + own("TOC3", "toc 3", '<w:ind w:left="480"/>');
     }
     if (this.items.some((item) => item.toc_heading)) {
@@ -6250,7 +6266,7 @@ class Package extends Writer {
 
   pkg() {
     const body = this.body();
-    const document = this.documentXml(body);
+    let document = this.documentXml(body);
     const overrides = [
       ["/word/document.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"],
       ["/word/styles.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"],
@@ -6269,6 +6285,7 @@ class Package extends Writer {
       overrides.push(["/word/footnotes.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"]);
       footnotes = this.footnotesXml();
     }
+    document = document.replaceAll(APPENDIX_MARK, String(this.headingNumId() + 1));
     const pageParts = []; // [part name, xml]
     for (const kind of this.pageParts()) {
       for (const [n, first] of this.plainPagePart() ? [["1", false], ["2", true]] : [["1", false]]) {
@@ -6450,7 +6467,7 @@ function buildText(text, opts, readImage) {
     ["numbers", writer.hasOrderedList || items.some((item) => item.number !== undefined || item.caption !== undefined)],
     ["toc comment", items.some((item) => item.block.t === "directive" && item.block.name === "toc")],
     ["thai text", writer.scripts.has(true)],
-    ["headings", items.some((item) => item.block.t === "heading")],
+    ["headings", items.some((item) => item.block.t === "heading" && !item.toc_heading)],
     // a chapter's or an appendix's own # heading is numbered without --heading-numbers
     ["headings it numbers", items.some((item) => item.block.t === "heading" && item.number !== undefined
       && (item.block.level > 1 || writer.regions.length === 0))],
@@ -6459,6 +6476,8 @@ function buildText(text, opts, readImage) {
     ["numbers shown", Boolean(opts.page_numbers || opts.toc || doc.footnoteOrder.length || writer.hasOrderedList)
       || items.some((item) => item.number !== undefined || item.caption !== undefined || item.block.t === "directive")],
     ["other text", writer.scripts.has(false)],
+    // a cover has no page number, and a document with region comments is all cover until something follows one
+    ["numbered pages", writer.regions.length === 0 || writer.regions.some((region) => region !== "cover")],
   ].filter(([, there]) => there).map(([name]) => name));
   const [warnings, warningsOmitted] = listed(
     byLine([...writer.styleWarnings, ...writer.layoutWarnings, ...doc.warnings]).map((m) => ({ code: "markdown", message: m }))

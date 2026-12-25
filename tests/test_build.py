@@ -17,6 +17,7 @@ import subprocess
 import sys
 import zipfile
 import zlib
+from xml.etree import ElementTree as ET
 
 import pytest
 
@@ -24,6 +25,7 @@ from thai_docx import build as b
 from thai_docx import fidelity as fi
 from thai_docx import layout as lo
 from thai_docx import markdown as md
+from thai_docx import ooxml
 from thai_docx import writer as wr
 from thai_docx.check import check
 
@@ -56,13 +58,28 @@ def _png(w: int, h: int) -> bytes:
             + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
+# a table and a picture, each with its caption
+CAPTIONED = "Table: ผล\n\n| ก |\n|---|\n| 1 |\n\n![ผัง](p.png)\n\nFigure: ภาพ\n"
+
+
+def undefined_styles(package: bytes) -> set[str]:
+    """The styles a paragraph, a run or another style names, in any part, that styles.xml does not define."""
+    with zipfile.ZipFile(io.BytesIO(package)) as zf:
+        parts = [zf.read(name).decode() for name in zf.namelist() if name.endswith(".xml")]
+    named = {style for part in parts for style in re.findall(r'<w:(?:pStyle|rStyle|tblStyle|basedOn|next|link) w:val="([^"]*)"/>', part)}
+    return named - {style for part in parts for style in re.findall(r'<w:style [^>]*w:styleId="([^"]*)"', part)}
+
+
 def build(tmp_path, text: str, **opts) -> tuple[dict, pathlib.Path]:
+    """The document these flags make of `text`; whatever a test asks of it, it names no style it does not define."""
     src = tmp_path / "in.md"
     src.write_text(text, encoding="utf-8")
     out = tmp_path / "out.docx"
     o = dict(b.DEFAULTS)
     o.update(opts)
-    return b.build(src, out, o, []), out
+    result = b.build(src, out, o, [])
+    assert not result["ok"] or undefined_styles(out.read_bytes()) == set(), text
+    return result, out
 
 
 # --- goldens: the same bytes, every run, every machine (ADR 0008) ---
@@ -457,6 +474,50 @@ def test_the_heading_above_the_contents_is_their_title_not_an_entry(tmp_path):
     lists = "<!-- front -->\n\n# สารบัญตาราง\n\n<!-- list-of-tables -->\n\n<!-- chapters -->\n\n# บทนำ\n\nTable: ก\n\n| ก |\n|---|\n| 1 |\n"
     result, out = build(tmp_path, lists)
     assert result["ok"] and "TOCHeading" not in zipfile.ZipFile(out).read("word/styles.xml").decode()
+
+
+# a heading just above <!-- toc -->: the flags, the text, and what the document reads as, whoever counts
+CONTENTS_TITLES = [
+    # no regions, where --heading-numbers numbers every heading but the title
+    (["--heading-numbers"], "# สารบัญ\n\n<!-- toc -->\n\n# บทนำ\n\n## ที่มา\n\n# วิธีการ\n",
+     ["สารบัญ", "1. บทนำ", "1.1 ที่มา", "2. วิธีการ", "1. บทนำ", "1.1 ที่มา", "2. วิธีการ"]),
+    (["--heading-numbers"], "# บทนำ\n\n## ที่มา\n\n### ย่อย\n\n## สารบัญ\n\n<!-- toc -->\n\n### ย่อยต่อ\n\n## วิธีการ\n",
+     ["1. บทนำ", "1.1 ที่มา", "1.1.1 ย่อย", "สารบัญ", "1. บทนำ", "1.1 ที่มา", "1.1.1 ย่อย", "1.1.2 ย่อยต่อ", "1.2 วิธีการ",
+      "1.1.2 ย่อยต่อ", "1.2 วิธีการ"]),
+    # in the pages before the chapters, at any level: its style is a level-1 heading's at every one
+    ([], "<!-- front -->\n\n# สารบัญ\n\n<!-- toc -->\n\n<!-- chapters -->\n\n# บทนำ\n\n# วิธีการ\n",
+     ["สารบัญ", "บทที่ 1 บทนำ", "บทที่ 2 วิธีการ", "บทที่ 1 บทนำ", "บทที่ 2 วิธีการ"]),
+    ([], "<!-- front -->\n\n## สารบัญ\n\n<!-- toc -->\n\n<!-- chapters -->\n\n# บทนำ\n\n# วิธีการ\n",
+     ["สารบัญ", "บทที่ 1 บทนำ", "บทที่ 2 วิธีการ", "บทที่ 1 บทนำ", "บทที่ 2 วิธีการ"]),
+    (["--heading-numbers"], "### สารบัญ\n\n<!-- front -->\n\n<!-- toc -->\n\n<!-- chapters -->\n\n# บทนำ\n\n## ที่มา\n",
+     ["สารบัญ", "บทที่ 1 บทนำ", "1.1 ที่มา", "บทที่ 1 บทนำ", "1.1 ที่มา"]),
+    # in the chapters and the appendices it is a chapter or an appendix, and no title
+    ([], "<!-- chapters -->\n\n# บทนำ\n\n<!-- toc -->\n\n# วิธีการ\n",
+     ["บทที่ 1 บทนำ", "บทที่ 1 บทนำ", "บทที่ 2 วิธีการ", "บทที่ 2 วิธีการ"]),
+    (["--heading-numbers"], "<!-- appendices -->\n\n# แบบสอบถาม\n\n## ตอนที่หนึ่ง\n\n<!-- toc -->\n\n# แบบประเมิน\n",
+     ["ภาคผนวก ก แบบสอบถาม", "ก.1 ตอนที่หนึ่ง", "ภาคผนวก ก แบบสอบถาม", "ก.1 ตอนที่หนึ่ง", "ภาคผนวก ข แบบประเมิน", "ภาคผนวก ข แบบประเมิน"]),
+]
+
+
+def test_the_contents_title_takes_no_number_and_moves_none(tmp_path):
+    """The heading above <!-- toc --> was known for the contents' title only once every heading had
+    its number: under `--heading-numbers` it read "1. สารบัญ" and the document began at "2.". Where
+    the application counts, its style is a level-1 heading's, so `## สารบัญ` before the chapters
+    was drawn "บทที่ 1" and every chapter one on from its entry. The title takes no number,
+    whoever counts; and a chapter that opens with the contents is a chapter, listed as one (outside
+    review, 2026-12-25)."""
+    for flags, text, reads in CONTENTS_TITLES:
+        for counts in ([], ["--auto-numbering"]):
+            opts, _, _ = b.parse_args([*flags, *counts, "in.md", "out.docx"])
+            result, out = build(tmp_path, text, **opts)
+            assert result["ok"] and result["findings"] == [] and result["warnings"] == [], (text, result)
+            assert counted(out.read_bytes()) == reads, (counts, text)
+    # with no other heading there is nothing to count: --auto-numbering says so, and moves no byte
+    for text in ("# สารบัญ\n\n<!-- toc -->\n\nข้อความ\n", "<!-- front -->\n\n## สารบัญ\n\n<!-- toc -->\n\n<!-- chapters -->\n\nข้อความ\n"):
+        written = build(tmp_path, text, heading_numbers=True)[1].read_bytes()
+        result, out = build(tmp_path, text, heading_numbers=True, auto_numbering=True)
+        assert out.read_bytes() == written, text
+        assert result["warnings"][0]["message"].startswith("--auto-numbering changed nothing: "), result["warnings"]
 
 
 def test_page_numbers_go_where_the_flag_places_them(tmp_path):
@@ -966,6 +1027,90 @@ def test_an_ordered_list_carries_its_own_numbers(tmp_path):
     assert '<w:ind w:left="720" w:hanging="360"/>' in doc and '<w:ind w:left="1440" w:hanging="360"/>' in doc
 
 
+def counted(package: bytes) -> list[str]:
+    """Each paragraph of the body as an application that counts draws it, its number before its
+    text: the list the paragraph names, or else its style, or else the style that one is based on.
+    A numId of 0 is no list, and one numbering.xml does not define is shown for what it is."""
+    w = ooxml.w
+    with zipfile.ZipFile(io.BytesIO(package)) as zf:
+        document, styles, numbering = (ET.fromstring(zf.read("word/" + name + ".xml")) for name in ("document", "styles", "numbering"))
+    style = {s.get(w("styleId")): s for s in styles.iter(w("style"))}
+    levels = {a.get(w("abstractNumId")): list(a.iter(w("lvl"))) for a in numbering.iter(w("abstractNum"))}
+    lists = {n.get(w("numId")): n for n in numbering.iter(w("num"))}
+    counts = {a: [0] * 9 for a in levels}
+    begun, out = set(), []
+
+    def val(at, *path: str) -> str | None:
+        found = None if at is None else at.find("/".join(w(name) for name in path))
+        return None if found is None else found.get(w("val"))
+
+    for p in document.iter(w("p")):
+        at, name = p, val(p, "pPr", "pStyle")
+        while val(at, "pPr", "numPr", "numId") is None and name is not None:
+            at, name = style[name], val(style[name], "basedOn")
+        num, text = val(at, "pPr", "numPr", "numId"), "".join(t.text or "" for t in p.iter(w("t")))
+        if num in lists:
+            ilvl, defined = int(val(at, "pPr", "numPr", "ilvl")), val(lists[num], "abstractNumId")
+            count = counts[defined]
+            for over in lists[num].iter(w("lvlOverride")):  # its own start, the first time that level is used
+                if over.get(w("ilvl")) == str(ilvl) and (num, ilvl) not in begun:
+                    count[ilvl] = int(val(over, "startOverride")) - 1
+            begun.add((num, ilvl))
+            count[ilvl:] = [count[ilvl] + 1] + [0] * (8 - ilvl)
+            drawn = val(levels[defined][ilvl], "lvlText")
+            for k in range(ilvl + 1):
+                fmt = {"thaiLetters": "thai-letters"}.get(val(levels[defined][k], "numFmt"), "decimal")
+                drawn = drawn.replace("%" + str(k + 1), lo.number_text(count[k], fmt, False))
+            text = drawn + " " + text
+        elif num not in (None, "0"):
+            text = "(no list " + num + ") " + text
+        if text:
+            out.append(text)
+    return out
+
+
+# where an ordered list may stand beside the appendices: the flags, the text, and what is drawn
+COUNTED_APPENDICES = [
+    # under the appendix's own heading, and under the next one's
+    ([], "<!-- chapters -->\n\n# บทนำ\n\n<!-- appendices -->\n\n# แบบสอบถาม\n\n1. หนึ่ง\n2. สอง\n\n# แบบประเมิน\n\n1. สาม\n",
+     ["บทที่ 1 บทนำ", "ภาคผนวก ก แบบสอบถาม", "1. หนึ่ง", "2. สอง", "ภาคผนวก ข แบบประเมิน", "1. สาม"]),
+    # in a footnote, which is written after the whole body
+    ([], "<!-- chapters -->\n\n# บทนำ\n\nข้อความ[^1]\n\n<!-- appendices -->\n\n# แบบสอบถาม\n\n[^1]: หมายเหตุ\n\n    1. หนึ่ง\n",
+     ["บทที่ 1 บทนำ", "ข้อความ", "ภาคผนวก ก แบบสอบถาม"]),
+    # in the pages after the appendices
+    ([], "<!-- chapters -->\n\n# บทนำ\n\n<!-- appendices -->\n\n# แบบสอบถาม\n\n<!-- back -->\n\n# ประวัติผู้เขียน\n\n1. ปริญญาตรี\n",
+     ["บทที่ 1 บทนำ", "ภาคผนวก ก แบบสอบถาม", "ประวัติผู้เขียน", "1. ปริญญาตรี"]),
+    # with no chapter, so the file defines no list for the chapters
+    ([], "<!-- appendices -->\n\n# แบบสอบถาม\n\n1. หนึ่ง\n\n# แบบประเมิน\n",
+     ["ภาคผนวก ก แบบสอบถาม", "1. หนึ่ง", "ภาคผนวก ข แบบประเมิน"]),
+    # with the headings under it numbered too
+    (["--heading-numbers"], "<!-- chapters -->\n\n# บทนำ\n\n<!-- appendices -->\n\n# แบบสอบถาม\n\n## ตอนที่หนึ่ง\n\n4. สี่\n\n## ตอนที่สอง\n",
+     ["บทที่ 1 บทนำ", "ภาคผนวก ก แบบสอบถาม", "ก.1 ตอนที่หนึ่ง", "4. สี่", "ก.2 ตอนที่สอง"]),
+    # before the appendices, or nowhere, where every heading was right already
+    ([], "<!-- chapters -->\n\n# บทนำ\n\n1. หนึ่ง\n\n<!-- appendices -->\n\n# แบบสอบถาม\n",
+     ["บทที่ 1 บทนำ", "1. หนึ่ง", "ภาคผนวก ก แบบสอบถาม"]),
+    ([], "<!-- chapters -->\n\n# บทนำ\n\n<!-- appendices -->\n\n# แบบสอบถาม\n", ["บทที่ 1 บทนำ", "ภาคผนวก ก แบบสอบถาม"]),
+]
+
+
+def test_a_counted_appendix_is_lettered_wherever_an_ordered_list_stands(tmp_path):
+    """With `--auto-numbering` an appendix's heading names its own list, and it was given that
+    list's number before the ordered lists after it had taken theirs — in the appendices, in the
+    pages after them, in a footnote. The heading then named one of those lists, or the chapters',
+    or one the file does not define, and read "1.", "บทที่ 2" or nothing where it is "ภาคผนวก ก"
+    (outside review, 2026-12-25)."""
+    for flags, text, drawn in COUNTED_APPENDICES:
+        opts, _, _ = b.parse_args(["--auto-numbering", *flags, "in.md", "out.docx"])
+        result, out = build(tmp_path, text, **opts)
+        assert result["ok"] and result["findings"] == [] and result["warnings"] == [], result
+        assert counted(out.read_bytes()) == drawn, text
+        with zipfile.ZipFile(out) as zf:
+            named = {num for part in zf.namelist() if part.endswith(".xml")
+                     for num in re.findall(r'<w:numPr>.*?<w:numId w:val="([^"]*)"/>', zf.read(part).decode())}
+            defined = set(re.findall(r'<w:num w:numId="([^"]*)">', zf.read("word/numbering.xml").decode()))
+        assert named - {"0"} <= defined, (text, named, defined)
+
+
 def _page_parts(out) -> dict[str, str]:
     with zipfile.ZipFile(out) as zf:
         return {n: zf.read(n).decode() for n in zf.namelist() if re.fullmatch(r"word/(header|footer)\d\.xml", n)}
@@ -1082,6 +1227,33 @@ def test_styles_word_applies_itself_carry_the_document_font_and_size(tmp_path):
             assert f'<w:pPr><w:pStyle w:val="{ids[-1]}"/><w:jc ' in numbered
 
 
+# the lists a document may hold and what they collect, with the contents and without
+LISTS = ["# สารบัญตาราง\n\n<!-- list-of-tables -->\n\n" + CAPTIONED, "# สารบัญภาพ\n\n<!-- list-of-figures -->\n\n" + CAPTIONED,
+         "<!-- list-of-tables -->\n\n<!-- list-of-figures -->\n\n" + CAPTIONED, "<!-- toc -->\n\n# หัวข้อ\n\n<!-- list-of-tables -->\n\n" + CAPTIONED,
+         "# สารบัญตาราง\n\n<!-- list-of-tables -->\n\nไม่มีตาราง\n"]
+
+
+def test_every_style_the_document_names_is_one_it_defines(tmp_path):
+    """The entries of a list of tables or figures are in Word's TOC 1, as those of the contents are,
+    and TOC 1 to 3 were written only where the document had contents: a list without them named a
+    style the file did not define, so an application drew its entries in a look of its own and not
+    in the document's font and size, as ADR 0021 has them (outside review, 2026-12-25)."""
+    shutil.copy(FIXTURES / "pixel.png", tmp_path / "p.png")
+    for text in LISTS:
+        for flags in ([], ["--auto-numbering"], ["--toc"]):
+            opts, _, _ = b.parse_args([*flags, "--font", "Sarabun", "--size", "14", "in.md", "out.docx"])
+            result, out = build(tmp_path, text, **opts)
+            assert result["ok"] and undefined_styles(out.read_bytes()) == set(), (flags, text)
+            with zipfile.ZipFile(out) as zf:
+                styles = zf.read("word/styles.xml").decode()
+            for name in ("TOC1", "TOC2", "TOC3"):
+                own = styles.split('w:styleId="' + name + '"')
+                assert len(own) == 2 and 'w:cs="Sarabun"' in own[1].split("</w:style>")[0], (name, flags, text)
+                assert '<w:szCs w:val="28"/>' in own[1].split("</w:style>")[0], (name, flags, text)
+    for golden in sorted(GOLDEN.glob("*.docx")):
+        assert undefined_styles(golden.read_bytes()) == set(), golden.name
+
+
 def test_the_chapter_title_can_start_its_own_line(tmp_path):
     """--chapter-title-on-new-line: the number Word writes keeps the first line, the title
     starts the next, in the chapters and the appendices; the list still holds one line."""
@@ -1145,16 +1317,46 @@ def test_an_english_heading_is_aligned_like_its_thai_twin(tmp_path):
     assert paras["English only, in this paragraph."] == ["left"], "an ordinary Latin paragraph still keeps it"
 
 
+# a contents title with no Thai in it, among headings the front matter centres
+ENGLISH_CONTENTS = ("---\nheading-1: text-align: center\n---\n\n<!-- front -->\n\n# Abstract\n\nEnglish only.\n\n# Contents\n\n<!-- toc -->\n\n"
+                    "# List of Tables\n\n<!-- list-of-tables -->\n\n<!-- chapters -->\n\n# บทนำ\n\nข้อความ\n")
+
+
+def headings_of(package: bytes) -> list[tuple[str, str]]:
+    """Each level-one heading's style and what its paragraph says beside it, the contents' title among them."""
+    with zipfile.ZipFile(io.BytesIO(package)) as zf:
+        doc = zf.read("word/document.xml").decode()
+    return re.findall(r'<w:pPr><w:pStyle w:val="(Heading1|TOCHeading)"/>(.*?)</w:pPr>', doc)
+
+
+def test_an_english_contents_title_is_aligned_like_the_headings_beside_it(tmp_path):
+    """The contents' title is drawn in a style of its own, based on Heading 1, and latin_jc did not
+    know it for a heading's: under --align thai `# Contents` was written w:jc="left" between
+    `# Abstract` and `# List of Tables`, which the front matter centres (outside review, 2026-12-25)."""
+    result, out = build(tmp_path, ENGLISH_CONTENTS, align="thai")
+    assert result["ok"] and result["findings"] == []
+    assert headings_of(out.read_bytes()) == [("Heading1", ""), ("TOCHeading", ""), ("Heading1", ""), ("Heading1", "")]
+
+
 def test_the_styles_that_fix_alignment_are_the_ones_named(tmp_path):
     """writer.STYLE_FIXES_ALIGNMENT is what latin_jc trusts; it has to stay the set of styles
-    whose own definition carries a w:jc, or a paragraph is aligned twice or not at all."""
-    result, out = build(tmp_path, "# หัวข้อ\n\nเนื้อหา\n\n```\ncode\n```\n\n> ข้อความ\n\n- ก\n", toc=True)
+    whose definition carries a w:jc, its own or that of the style it is based on, or a paragraph is
+    aligned twice or not at all. Normal's is the document's, which latin_jc is there to set aside."""
+    shutil.copy(FIXTURES / "pixel.png", tmp_path / "p.png")
+    text = ("# สารบัญ\n\n<!-- toc -->\n\n<!-- list-of-tables -->\n\n# หัวข้อ\n\nเนื้อหา[^1]\n\n```\ncode\n```\n\n> ข้อความ\n\n- ก\n\n"
+            "Table: ผล\n\n| ก |\n|---|\n| 1 |\n\n![ข](p.png)\n\nFigure: ค\n\n[^1]: ง\n")
+    result, out = build(tmp_path, text, align="thai", table_size=14, page_numbers="top-right", footer="ท้าย")
     assert result["ok"]
     with zipfile.ZipFile(out) as zf:
-        styles = zf.read("word/styles.xml").decode()
-    named = {re.search(r'w:styleId="(\w+)"', st).group(1)
-             for st in re.findall(r"<w:style .*?</w:style>", styles, re.S)
-             if "<w:jc " in (re.search(r"<w:pPr>.*?</w:pPr>", st, re.S) or re.match("", "")).group(0)}
+        styles = {re.search(r'w:styleId="(\w+)"', st).group(1): st
+                  for st in re.findall(r"<w:style .*?</w:style>", zf.read("word/styles.xml").decode(), re.S)}
+
+    def fixes(name: str) -> bool:
+        base = re.search(r'<w:basedOn w:val="(\w+)"/>', styles[name])
+        return name != "Normal" and ("<w:jc " in styles[name] or base is not None and fixes(base.group(1)))
+
+    assert {"TOCHeading", "TableCaption", "FigureCaption", "TableText", "TOC1", "Header", "Footer"} <= set(styles), "every style there is"
+    named = {name for name in styles if fixes(name)}
     assert named == set(wr.STYLE_FIXES_ALIGNMENT), named
 
 

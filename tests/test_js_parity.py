@@ -292,6 +292,54 @@ def test_check_reads_which_way_the_numbers_are_made_the_same():
         assert py == from_js, f"{what}:\n python: {py}\n     js: {from_js}"
 
 
+def test_a_counted_appendix_is_lettered_the_same():
+    """The build's generated cases leave every number to the build, so each place an ordered list
+    may stand beside appendices the application letters is put to both here: the same bytes, and
+    in them the letter and the numbers that are drawn (outside review, 2026-12-25)."""
+    from test_build import COUNTED_APPENDICES, counted
+
+    cases = [{"text": text, "args": ["--auto-numbering", *flags]} for flags, text, _ in COUNTED_APPENDICES]
+    js = parity.run_js(parity.js_build_request(cases))
+    _same([parity.py_build(c) for c in cases], js, cases)
+    assert [counted(base64.b64decode(built["bytes"])) for built in js] == [drawn for *_, drawn in COUNTED_APPENDICES]
+
+
+def test_the_contents_title_takes_no_number_in_either():
+    """The title above the contents, at each level and in each part of a document, put to both,
+    with the numbers written and with the application counting: the same bytes, which read as the
+    list says (outside review, 2026-12-25)."""
+    from test_build import CONTENTS_TITLES, counted
+
+    both_ways = [(flags + counts, text, reads) for flags, text, reads in CONTENTS_TITLES for counts in ([], ["--auto-numbering"])]
+    cases = [{"text": text, "args": flags} for flags, text, _ in both_ways]
+    js = parity.run_js(parity.js_build_request(cases))
+    _same([parity.py_build(c) for c in cases], js, cases)
+    assert [counted(base64.b64decode(built["bytes"])) for built in js] == [reads for *_, reads in both_ways]
+
+
+def test_an_english_contents_title_is_aligned_the_same():
+    """The generated cases title no contents in English under `--align thai`, so one is put to both
+    here: the same bytes, and no heading of level one is aligned apart from its style."""
+    from test_build import ENGLISH_CONTENTS, headings_of
+
+    cases = [{"text": ENGLISH_CONTENTS, "args": flags} for flags in (["--align", "thai"], ["--align", "thai", "--thai-digits", "--toc"], [])]
+    js = parity.run_js(parity.js_build_request(cases))
+    _same([parity.py_build(c) for c in cases], js, cases)
+    assert [headings_of(base64.b64decode(built["bytes"])) for built in js] == [
+        [("Heading1", ""), ("TOCHeading", ""), ("Heading1", ""), ("Heading1", "")]] * 3
+
+
+def test_a_list_without_the_contents_names_the_same_styles():
+    """The generated cases hold a list of tables or figures only beside the contents, so each list
+    is put to both without them: the same bytes, and no style named that the file does not define."""
+    from test_build import LISTS, undefined_styles
+
+    cases = [{"text": text, "args": flags} for text in LISTS for flags in ([], ["--auto-numbering"], ["--toc"])]
+    js = parity.run_js(parity.js_build_request(cases))
+    _same([parity.py_build(c) for c in cases], js, cases)
+    assert [undefined_styles(base64.b64decode(built["bytes"])) for built in js] == [set()] * len(cases)
+
+
 def test_a_soft_break_after_a_dot_is_read_the_same():
     """ADR 0043: the generated corpus rarely puts a Thai dot before a line break, so the cases of
     the rule are put to both implementations here."""

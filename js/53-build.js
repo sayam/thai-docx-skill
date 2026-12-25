@@ -61,7 +61,7 @@ function buildText(text, opts, readImage) {
     ["numbers", writer.hasOrderedList || items.some((item) => item.number !== undefined || item.caption !== undefined)],
     ["toc comment", items.some((item) => item.block.t === "directive" && item.block.name === "toc")],
     ["thai text", writer.scripts.has(true)],
-    ["headings", items.some((item) => item.block.t === "heading")],
+    ["headings", items.some((item) => item.block.t === "heading" && !item.toc_heading)],
     // a chapter's or an appendix's own # heading is numbered without --heading-numbers
     ["headings it numbers", items.some((item) => item.block.t === "heading" && item.number !== undefined
       && (item.block.level > 1 || writer.regions.length === 0))],
@@ -70,6 +70,8 @@ function buildText(text, opts, readImage) {
     ["numbers shown", Boolean(opts.page_numbers || opts.toc || doc.footnoteOrder.length || writer.hasOrderedList)
       || items.some((item) => item.number !== undefined || item.caption !== undefined || item.block.t === "directive")],
     ["other text", writer.scripts.has(false)],
+    // a cover has no page number, and a document with region comments is all cover until something follows one
+    ["numbered pages", writer.regions.length === 0 || writer.regions.some((region) => region !== "cover")],
   ].filter(([, there]) => there).map(([name]) => name));
   const [warnings, warningsOmitted] = listed(
     byLine([...writer.styleWarnings, ...writer.layoutWarnings, ...doc.warnings]).map((m) => ({ code: "markdown", message: m }))

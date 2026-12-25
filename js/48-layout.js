@@ -252,6 +252,15 @@ function thaiCaptionKind(b) {
   return null;
 }
 
+// Whether block i is the heading just above <!-- toc -->, a region comment between them aside:
+// the contents' own title, not listed in them and given no number (layout.py says why).
+function contentsTitle(blocks, i, region) {
+  if (blocks[i].t !== "heading" || region === "chapters" || region === "appendices") return false;
+  let after = i + 1;
+  while (after < blocks.length && blocks[after].t === "directive" && REGIONS.includes(blocks[after].name)) after += 1;
+  return after < blocks.length && blocks[after].t === "directive" && blocks[after].name === "toc";
+}
+
 // A numbered level-one heading in the chapters or the appendices: the one heading
 // --chapter-title-on-new-line breaks after its number (layout.py says why: B-01).
 function chapterTitle(item) {
@@ -322,7 +331,9 @@ function layout(doc, opts) {
         item.number = opts.appendix_label + " " + numberText(appendix, opts.appendix_numbers, opts.thai_digits);
       }
     }
-    if (b.t === "heading") {
+    if (contentsTitle(blocks, i, region)) {
+      item.toc_heading = true;
+    } else if (b.t === "heading") {
       countHeading(b.level, sub);
       const number = headingNumber(b.level, sub, sectioned ? region : "chapters", sectioned, chapter, appendix, opts);
       if (number !== null) item.number = number;
@@ -376,13 +387,6 @@ function layout(doc, opts) {
       else items[items.length - 1].keep_next = true;
     }
     items.push(item);
-  });
-  items.forEach((item, i) => {
-    const b = item.block;
-    if (b.t === "directive" && b.name === "toc" && i && items[i - 1].block.t === "heading") {
-      // the heading just above <!-- toc --> is the contents' own title (layout.py says why)
-      items[i - 1].toc_heading = true;
-    }
   });
   return [items, regions, warnings];
 }

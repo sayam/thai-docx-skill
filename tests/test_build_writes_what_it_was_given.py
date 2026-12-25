@@ -754,6 +754,8 @@ def test_each_of_four_flags_that_reaches_nothing_is_named(tmp_path):
         ("<!-- chapters -->\n\n# บทนำ\n\nข้อความ\n", ["--heading-numbers", "--auto-numbering"], [HEADINGS_REGIONS]),
         ("<!-- chapters -->\n\n# บทนำ\n\n## ที่มา\n\nข้อความ\n", ["--heading-numbers"], []),
         ("ปก\n\n<!-- front -->\n\n# บทคัดย่อ\n\n## ย่อย\n", ["--heading-numbers"], [HEADINGS_REGIONS]),
+        ("# สารบัญ\n\n<!-- toc -->\n\nข้อความ\n", ["--heading-numbers"], [HEADINGS_NONE]),
+        ("# สารบัญ\n\n<!-- toc -->\n\n# หัว\n", ["--heading-numbers"], []),
         ("# หัว\n\n- รายการ\n\n> อ้าง\n", ["--indent", "0.5"], [BODY_NONE]),
         ("# หัว\n\nข้อความ\n", ["--indent", "0.5"], []),
         ("ข้อความ\n", ["--table-size", "12"], [TABLE_NONE]),
@@ -794,6 +796,37 @@ def test_a_profile_setting_that_reached_nothing_is_not_said_either(tmp_path):
     code, result = both(["build", "en.md", "out.docx", "--profile", "p.json", "--thai-language"], tmp_path)
     assert [w["message"] for w in result["warnings"] if w["code"] == "settings"] == [
         "--thai-language reached no run: the document has no Thai text, and only the styles name the language"]
+
+
+PAGES_NONE = ("--page-numbers reached no page: with nothing after its region comments the document is all cover,"
+              " and a cover has no page number")
+
+
+def test_page_numbers_no_page_shows_are_named(tmp_path):
+    """A region comment that stands last leaves the whole document its cover, and a cover has no page
+    number: `--page-numbers` wrote a header no section shows, and the build, which names every other
+    flag that reaches nothing, said nothing (outside review, 2026-12-25). It is said exactly where no
+    section of the file shows a page number."""
+    cover = "ปก\n\n<!-- chapters -->\n"
+    documents = [cover, "# ปก\n\nข้อความ\n\n# ปกใน\n\n<!-- front -->\n\n<!-- chapters -->\n", "<!-- front -->\n",
+                 "ปก\n\n<!-- chapters -->\n\nข้อความ\n", "<!-- front -->\n\nคำนำ\n\n<!-- chapters -->\n", "ข้อความ\n"]
+    for text in documents:
+        for where in ("top-right", "bottom-center"):
+            (tmp_path / "in.md").write_text(text, encoding="utf-8")
+            code, result = both(["build", "in.md", "out.docx", "--page-numbers", where], tmp_path)
+            document, rels = (part(tmp_path / "out.docx", "word/" + name) for name in ("document.xml", "_rels/document.xml.rels"))
+            targets = dict(re.findall(r'<Relationship Id="([^"]+)"[^>]* Target="([^"]+)"', rels))
+            shown = [" PAGE " in part(tmp_path / "out.docx", "word/" + targets[rid])
+                     for rid in re.findall(r'<w:(?:header|footer)Reference [^>]*r:id="([^"]+)"', document)]
+            said = [w["message"] for w in result["warnings"] if w["code"] == "settings"]
+            assert code == 0 and shown and said == ([] if any(shown) else [PAGES_NONE]), (text, where, shown, said)
+    # it is the page number that reaches nothing: the cover shows the words of --header, and a
+    # profile's page numbers are not the user's to hear about (B-15)
+    (tmp_path / "in.md").write_text(cover, encoding="utf-8")
+    for flags, expected in ((["--header", "ลับ"], []), (["--header", "ลับ", "--page-numbers"], [PAGES_NONE]),
+                            (["--profile", "thesis"], []), (["--profile", "thesis", "--page-numbers"], [PAGES_NONE])):
+        result = both(["build", "in.md", "out.docx", *flags], tmp_path)[1]
+        assert [w["message"] for w in result["warnings"] if w["code"] == "settings"] == expected, flags
 
 
 def test_where_this_reading_and_githubs_differ_the_build_stops_at_the_line(tmp_path):

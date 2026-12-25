@@ -66,8 +66,8 @@ replace `python3` with `py`.
    `"warnings"` never stop the build, but read them: a font with no Thai letters; a font's name
    Word cannot use as typed (Word reads 31 characters and no space at either end, so the file
    names the cut name, and the warning says what you gave and what was written); or a setting
-   the document has nothing for (it "changed nothing", or "reached no" table, number, heading or
-   run).
+   the document has nothing for (it "changed nothing", or "reached no" table, number, heading,
+   run or page).
 
    Where many lines get the same warning, the first 20 are listed and `"warnings_omitted"` counts
    the rest.

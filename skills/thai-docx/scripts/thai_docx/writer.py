@@ -33,10 +33,11 @@ def _formatted(node: dict) -> bool:
 
 
 CODE_FONT = "Consolas"
-# Styles whose own definition fixes the alignment — parts.py writes a <w:jc> into each of them.
+# Styles whose own definition fixes the alignment — parts.py writes a <w:jc> into each of them but
+# TOCHeading, which takes that of the Heading1 it is based on.
 # A paragraph in one of these takes its style's alignment, so latin_jc must leave it alone; held
 # by test_the_styles_that_fix_alignment_are_the_ones_named.
-STYLE_FIXES_ALIGNMENT = frozenset({"Heading" + str(n) for n in range(1, 7)} | {"CodeBlock"})
+STYLE_FIXES_ALIGNMENT = frozenset({"Heading" + str(n) for n in range(1, 7)} | {"CodeBlock", "TOCHeading"})
 _PSTYLE = re.compile(r'<w:pStyle w:val="([^"]+)"/>')
 # The box a task list draws, and the font that has it. Not ☐/☑ in Segoe UI Symbol: those
 # characters live only in symbol fonts, and the one Windows has is on no other machine, so the
@@ -53,6 +54,9 @@ EMU_PER_TWIP = 635
 # The most pixels a side this writes: a PNG may declare two thousand million, and an extent
 # from that is past what the format can hold, or rounds to nothing once it is made to fit.
 MAX_SIDE_PX = 20000
+# In an appendix's heading, for the numId of the appendices' list, which is known once every ordered
+# list has one: the package puts it in. Like SECTION_MARK, a character the input cannot hold.
+APPENDIX_MARK = "\x01"
 # A run says it is complex script where its text is complex script, and says nothing where it is
 # not (ADR 0039, amending cause 2 of ADR 0004). Omission is how it says nothing: no style and no
 # document default carries the element either, so there is nothing to inherit. Whether the text
@@ -566,7 +570,8 @@ class Writer:
         return ({1} | rest) if self.has_chapters else ({1} | rest if self.opts["heading_numbers"] else set())
 
     def heading_num_id(self) -> int:
-        """After every ordered list's numId, which the body has handed out by the time styles are written."""
+        """After every ordered list's numId, which the body and the footnotes have handed out by the
+        time styles are written — and not before: a heading of the body carries APPENDIX_MARK."""
         return len(self.nums) + 2
 
     def numbered_heading(self, item: dict) -> tuple[list[dict], str, str]:
@@ -579,9 +584,13 @@ class Writer:
         if not self.numbers_are_text():
             # the numbering part numbers the heading, through its style or its own list
             ppr = ""
-            if self.regions and item["region"] != "chapters" and b["level"] in self.numbered_levels():
+            if item.get("toc_heading"):
+                # the contents' title takes no number; its style is based on Heading1, whatever level
+                # it is written at, so where Heading1 carries the list the paragraph steps out of it
+                ppr = '<w:numPr><w:numId w:val="0"/></w:numPr>' if self.heading_numbering() else ""
+            elif self.regions and item["region"] != "chapters" and b["level"] in self.numbered_levels():
                 # appendices take their own list ("ภาคผนวก ก"); headings in any other region, none
-                ppr = ('<w:numPr><w:ilvl w:val="' + str(b["level"] - 1) + '"/><w:numId w:val="' + str(self.heading_num_id() + 1) + '"/></w:numPr>'
+                ppr = ('<w:numPr><w:ilvl w:val="' + str(b["level"] - 1) + '"/><w:numId w:val="' + APPENDIX_MARK + '"/></w:numPr>'
                        if item["region"] == "appendices" else '<w:numPr><w:numId w:val="0"/></w:numPr>')
             return inlines, ppr, self.title_break(item)
         if "number" not in item:

@@ -283,6 +283,19 @@ def _thai_caption_kind(b: dict) -> str | None:
     return None
 
 
+def _contents_title(blocks: list[dict], i: int, region: str) -> bool:
+    """Whether block i is the heading just above <!-- toc -->, a region comment between them aside:
+    the contents' own title. It is not listed in them, and its style tells Word so (a user's
+    contents opened with "สารบัญ"); and it takes no number, so this is asked before one is given.
+    A heading in the chapters or the appendices is one of them, wherever it stands."""
+    if blocks[i]["t"] != "heading" or region in ("chapters", "appendices"):
+        return False
+    after = i + 1
+    while after < len(blocks) and blocks[after]["t"] == "directive" and blocks[after]["name"] in REGIONS:
+        after += 1
+    return after < len(blocks) and blocks[after]["t"] == "directive" and blocks[after]["name"] == "toc"
+
+
 def chapter_title(item: dict) -> bool:
     """A numbered level-one heading in the chapters or the appendices: the one heading
     `--chapter-title-on-new-line` breaks after its number. It broke every numbered heading, so a
@@ -343,7 +356,9 @@ def layout(doc: md.Document, opts: dict) -> tuple[list[dict], list[str], list[st
             elif region == "appendices":
                 appendix += 1
                 item["number"] = opts["appendix_label"] + " " + number_text(appendix, opts["appendix_numbers"], opts["thai_digits"])
-        if b["t"] == "heading":
+        if _contents_title(blocks, i, region):
+            item["toc_heading"] = True
+        elif b["t"] == "heading":
             _count_heading(b["level"], sub)
             number = _heading_number(b["level"], sub, region if sectioned else "chapters",
                                      sectioned, chapter, appendix, opts)
@@ -396,12 +411,6 @@ def layout(doc: md.Document, opts: dict) -> tuple[list[dict], list[str], list[st
             else:
                 items[-1]["keep_next"] = True
         items.append(item)
-    for i, item in enumerate(items):
-        b = item["block"]
-        if b["t"] == "directive" and b["name"] == "toc" and i and items[i - 1]["block"]["t"] == "heading":
-            # the heading just above <!-- toc --> is the contents' own title: it is not listed in
-            # them, and its style tells Word so (a user's contents opened with "สารบัญ")
-            items[i - 1]["toc_heading"] = True
     return items, regions, warnings
 
 

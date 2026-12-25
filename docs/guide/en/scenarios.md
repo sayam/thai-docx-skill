@@ -145,9 +145,9 @@ line, and does not choose for you. A setting that needs no choice ("add page num
 default, and the assistant says which.
 Ask for something the document has nothing for, such as `--no-repeat-table-header` with no table,
 and the assistant tells you it "changed nothing". A setting that still changes the file there —
-`--table-size`, `--thai-digits`, `--heading-numbers` or `--thai-language` still writes something
-all the same: a style, a page-number format, a numbering or a language in the styles — is said to
-have "reached no" table, number, heading or run.
+`--table-size`, `--thai-digits`, `--heading-numbers`, `--thai-language` or `--page-numbers` still
+writes something all the same: a style, a page-number format, a numbering, a language in the styles
+or a header no page shows — is said to have "reached no" table, number, heading, run or page.
 
 ## Scenario 4: give the settings in your first message
 

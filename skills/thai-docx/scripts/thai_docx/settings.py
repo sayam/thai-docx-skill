@@ -435,9 +435,9 @@ def settings_warnings(opts: dict, present: set[str]) -> list[str]:
     # the field lists nothing, and an application updating it may write that it found none
     if opts["toc"] and "headings" not in present:
         out.append("--toc has no heading to list: the document has none, so the table of contents is empty")
-    # three more write bytes that nothing may use — --auto-numbering's heading levels, a page-number
-    # format, a style — so they too "reached no" rather than "changed nothing"; a profile's are
-    # not said, as above
+    # four more write bytes that nothing may use — --auto-numbering's heading levels, a page-number
+    # format, a style, a header — so they too "reached no" rather than "changed nothing"; a
+    # profile's are not said, as above
     if opts["heading_numbers"] and "heading_numbers" not in quiet and "headings it numbers" not in present:
         out.append("--heading-numbers reached no heading: " + (
             "the document has none" if "headings" not in present else
@@ -448,6 +448,9 @@ def settings_warnings(opts: dict, present: set[str]) -> list[str]:
                    " number, and only the page-number format names Thai digits")
     if opts["table_size"] is not None and "table_size" not in quiet and "tables" not in present:
         out.append("--table-size reached no table: the document has none, and only the Table Text style carries the size")
+    if opts["page_numbers"] and "page_numbers" not in quiet and "numbered pages" not in present:
+        out.append("--page-numbers reached no page: with nothing after its region comments the document is all cover,"
+                   " and a cover has no page number")
     for s in SETTINGS:
         clash = s.get("clashes")
         if clash in present and opts[s["key"]] != s["default"]:
