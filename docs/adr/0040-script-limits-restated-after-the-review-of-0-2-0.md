@@ -75,6 +75,12 @@ unchanged.
    > `pic.png` with the document. A picture is known only once the Markdown is read, so that output
    > is refused there: before the picture is read, and before anything is written. Any other
    > `<path>.partial` is removed as before.
+
+   > **Later (2026-12-25, before 0.3.6):** "those directories created if missing" named the two
+   > profile directories and left out what they stand in. Where the home directory the platform names
+   > is not there yet — a container's first run — `profile save` and `import` make the home directory
+   > too, and the folders above it, and have since 0.1.0: a refusal would lose the user the file. The
+   > whole path is in the answer (`"path"`). `export` still makes none.
 4. **Reads** only regular files — judged on the file once opened, opened without waiting, so a FIFO
    cannot hang the open and nothing changes between the look and the read — each with a ceiling it
    checks by reading one byte past it rather than by asking the size first:
@@ -107,6 +113,13 @@ unchanged.
 6. The home directory is found through the platform's own call — `os.path.expanduser("~")`,
    `os.homedir()` — and no other environment variable is read. In JavaScript this adds `os` to the
    modules the file may require (`fs`, `path`, `os`), and `process.env` stays forbidden.
+
+   > **Later (2026-12-25, before 0.3.6):** the platform may have no answer: a container's user whom
+   > no file names, with `HOME` not set. `expanduser` then hands back the `~` it was given, and
+   > `homedir()` throws; Python made a folder named `~` in the working directory, and JavaScript
+   > ended every command that looks for a profile in exit 1, a defect. There is no home place then:
+   > a name is looked for in the project and in the skill, and `profile save` and `import` write to
+   > `./.thai-docx/profiles/` and say so (`"where": "project"`).
 7. Document properties hold only what front matter supplies — no OS user name, no host name, no
    clock. A profile adds nothing to them.
 8. Output and logs carry counts, verdicts and settings, never document text.

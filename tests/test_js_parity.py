@@ -547,6 +547,8 @@ def _scenarios(tmp: pathlib.Path) -> list[list[str]]:
         '    "size": 15,\n    "thai_digits": true\n  },\n  "title": {\n    "th": "รายงาน",\n    "en": "Report"\n  }\n}\n',
         encoding="utf-8")
     (tmp / "loose.json").write_text('{"schema": 1, "settings": {"size": 14}}\n', encoding="utf-8")
+    shutil.copy(tmp / "loose.json", tmp / "loose.txt")  # no id in it: named by its file, whose extension is not `.json`
+    shutil.copy(tmp / "loose.json", tmp / "doc" / "LOOSE.JSON")
     (tmp / "bad-key.json").write_text('{"schema": 1, "settings": {"font_size": 14}}\n', encoding="utf-8")
     (tmp / "bad-value.json").write_text('{"schema": 1, "settings": {"size": 500}}\n', encoding="utf-8")
     (tmp / "bad-json.json").write_text("{not json", encoding="utf-8")
@@ -659,6 +661,12 @@ def _scenarios(tmp: pathlib.Path) -> list[list[str]]:
         ["profile", "export", "missing"],
         ["profile", "export", "./half.json.partial", "./half.json"],
         ["profile", "import", "loose.json", "--name", "borrowed"],
+        ["profile", "import", "loose.txt"],
+        ["profile", "import", "./doc//LOOSE.JSON"],
+        ["profile", "import", "./doc//missing.JSON"],
+        ["profile", "show", "./loose.txt"],
+        ["profile", "export", "./loose.txt"],
+        ["build", "doc/in.md", out, "--profile", "./loose.txt"],
         ["profile", "import", "bad-key.json"],
         ["profile", "import", "bad-value.json"],
         ["profile", "import", "bad-json.json"],

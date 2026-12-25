@@ -411,6 +411,38 @@ before two applications were read; the exception and what is owed are in
   another, the records, the decisions and README's links through GitHub among them, is now held to
   reach a file
   (`tests/test_the_docs_say_what_the_skill_does.py::test_every_link_from_one_page_of_the_repository_to_another_reaches_a_file`).
+- A profile in a file whose extension is not `.json` in lower case has one name in both implementations. A
+  profile with no `id` is named by its file, and the JavaScript took off `.json` alone, where the Python takes
+  off the last extension, whatever it is: `profile import house.txt` saved `house` in one and was refused in the
+  other, and `profile export` wrote `house.json` or `house.txt.json`. The JavaScript now takes the name as the
+  Python does, and names the path of an `import` in the same form
+  (`tests/test_what_a_command_takes.py::test_a_profile_in_a_file_of_any_extension_is_the_same_name_in_both`,
+  `tests/test_js_parity.py::test_command_line_is_the_same`).
+- Where the system gives no home directory — a container whose user has none and where `HOME` is not set — a
+  profile is looked for in the project and in the skill, and `profile save` and `import` keep it in the project, with
+  `"where": "project"`. Python took the `~` for a path and made a folder of that name in the working
+  directory; the JavaScript ended every command that looks for a profile in exit 1, "a defect", for the
+  profile the skill ships and under `--project` too. An empty `HOME` is the root to both now, as it was to
+  Python; the JavaScript took it for the working directory
+  (`tests/test_what_a_command_takes.py::test_where_the_system_gives_no_home_a_profile_is_kept_in_the_project`,
+  `tests/test_what_a_command_takes.py::test_a_home_that_is_empty_or_a_tilde_is_the_same_place_in_both`).
+- ADR 0040 says which folders `profile save` and `import` make. It named the two a profile is kept in;
+  where `HOME` names a folder that is not there yet, both have made that one too, and the folders above
+  it, since 0.1.0. The commands do as they did
+  (`tests/test_what_a_command_takes.py::test_a_profile_saved_makes_the_folders_the_record_says_and_no_other`).
+- A home the user may not enter — root's, kept for another user of a container — holds no profile, and stops
+  no command. Python ended every command that looks for a profile in exit 1, "a defect", for the profile
+  the skill ships and under `--project` too, and so it did for a profile name of 63 or 64 characters that
+  take four bytes each, longer than a file's name may be. What the system will not look at is not there,
+  as the JavaScript had it; `profile save` into such a home, a defect in both, is refused with exit 2 and
+  the reason
+  (`tests/test_what_a_command_takes.py::test_a_home_that_cannot_be_looked_into_holds_no_profile_and_stops_no_command`,
+  `tests/test_what_a_command_takes.py::test_a_profile_name_longer_than_a_file_name_may_be_names_no_profile`).
+- `profile list` marks as used the profile a build uses. It marked the first of a name in its own list, so a
+  folder, or a link to nothing, named `mine.json` in the project was `"used": true` and the profile in the
+  home, which the build took, was not; and where a place holds more than the 100 profiles listed, a nearer one
+  left out of the list was not counted at all. The list now asks what a build asks
+  (`tests/test_what_a_command_takes.py::test_profile_list_marks_as_used_the_profile_a_build_uses`).
 
 ### Security
 
