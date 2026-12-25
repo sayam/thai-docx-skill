@@ -345,7 +345,9 @@ holds an XML comment, CDATA or a processing instruction (left as it came, with a
 a document written under a prefix other than `w:` (refused); **cuts a run that carries anything but its own text** —
 a field, a picture, a tab, a line break, or a numeric character reference such as `&#x20;`, which
 could not be written again without changing the text, so each of those keeps its whole run and the
-English inside it keeps its underline; merges a word split across two runs (reported, left);
+English inside it keeps its underline; takes the marker off a run, or cuts a marked one, where that
+would leave it the same as the run beside it, a finding `4` the file did not have; merges a word
+split across two runs (reported, left);
 removes an invisible character (reported, left); touches fonts, styles, layout, tracked changes,
 fields or document properties beyond the list above; or overwrites the original — a new file is
 written, always, both paths are given to the user, and an output that is the input, or whose

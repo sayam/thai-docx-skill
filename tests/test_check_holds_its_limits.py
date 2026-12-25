@@ -18,6 +18,7 @@ from __future__ import annotations
 import io
 import os
 import re
+import zlib
 
 import pytest
 
@@ -36,10 +37,10 @@ def test_each_limit_is_the_value_both_implementations_state():
     python = {"MAX_PART": check.MAX_PART, "MAX_TOTAL": check.MAX_TOTAL, "MAX_FILE": package.MAX_FILE,
               "MAX_LINKS": build.MAX_LINKS, "MAX_MARKDOWN": build.MAX_MARKDOWN, "MAX_IMAGE": build.MAX_IMAGE,
               "MAX_DEPTH": md.MAX_DEPTH, "PROFILE_MAX_BYTES": profiles.MAX_BYTES, "PROFILE_LISTED": profiles.LISTED,
-              "MAX_ELEMENTS": check.MAX_ELEMENTS, "MAX_NESTING": repair.MAX_NESTING}
+              "MAX_ELEMENTS": check.MAX_ELEMENTS, "MAX_NESTING": repair.MAX_NESTING, "MAX_ENTRIES": package.MAX_ENTRIES}
     assert python == {"MAX_PART": 32 * MiB, "MAX_TOTAL": 64 * MiB, "MAX_FILE": 64 * MiB, "MAX_LINKS": 40,
                       "MAX_MARKDOWN": 16 * MiB, "MAX_IMAGE": 32 * MiB, "MAX_DEPTH": 100, "PROFILE_MAX_BYTES": 64 * 1024, "PROFILE_LISTED": 100,
-                      "MAX_ELEMENTS": 3_000_000, "MAX_NESTING": 100}
+                      "MAX_ELEMENTS": 3_000_000, "MAX_NESTING": 100, "MAX_ENTRIES": 65535}
     source = open(BUNDLE, encoding="utf-8").read()
     for name, value in python.items():
         m = re.search(r"\bconst " + name + r" = ([0-9 *]+);", source)
@@ -228,6 +229,20 @@ def test_a_run_nested_past_what_repair_edits_is_refused_alike(tmp_path):
     (tmp_path / "nested.docx").write_bytes(pack(replaced(good(), "word/document.xml", "<w:body>", "<w:body><w:p>" + nested + "</w:p>")))
     code, result = both(["repair", "nested.docx", "out.docx"], tmp_path)
     assert code in (0, 1) and "error" not in result, result
+
+
+def test_a_package_of_more_entries_than_an_end_record_counts_is_refused_alike(tmp_path):
+    """The end record of a package counts its entries in two bytes. `check` reads a package of more by
+    its zip64 records, and `repair`, which writes none, ended in exit 1 of it, a defect, in words of
+    its own in each implementation. It is refused before it is written (outside review, 2026-12-25)."""
+    parts = replaced(good(), "word/document.xml", "<w:rPr><w:cs/>", "<w:rPr>")
+    held = [(name, xml.encode()) for name, xml in parts.items()]
+    held += [(f"x/{i}", b"") for i in range(65536 - len(held))]
+    (tmp_path / "in.docx").write_bytes(parity.write_zip([{"name": name.encode(), "data": data, "crc": zlib.crc32(data), "size": len(data),
+                                                          "method": 0, "flags": 0} for name, data in held], zip64=True))
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 2 and not (tmp_path / "out.docx").exists(), result
+    assert result["error"] == "the package holds 65536 entries; this version writes 65535 at most, so nothing was written"
 
 
 def test_the_name_of_an_element_nested_too_deep_is_shown_as_check_shows_a_name(tmp_path):

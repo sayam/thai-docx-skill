@@ -7,10 +7,12 @@ and reports every other one (repair.py's docstring lists them).
 
 from __future__ import annotations
 
+import collections
 import json
 import re
 import pathlib
 import zipfile
+from xml.etree import ElementTree as ET
 
 import pytest
 
@@ -103,13 +105,17 @@ def test_properties_out_of_order_are_put_back_in_it(tmp_path):
     assert check(out).findings == []
 
 
-def test_an_element_the_schema_does_not_name_keeps_its_place():
+@pytest.mark.parametrize("held", [
+    b"<w:somethingElse/>", b"<w15:collapsed/>", b'<w15:collapsed w15:val="0"></w15:collapsed>', "<x:ข้อ/>".encode(), b"\n  ",
+    b"<mc:AlternateContent><mc:Fallback><w:keepNext/><w:rPr/></mc:Fallback></mc:AlternateContent>",
+], ids=["an unknown w: element", "an extension's", "one closed by an end tag", "a name in Thai", "white space", "what holds w: elements of its own"])
+def test_an_element_the_schema_does_not_name_keeps_its_place(held):
     """The checker skips an extension element, so moving one would change more than the
     finding asked for. The ordered ones fill the places they already occupied."""
-    mixed = b'<w:pPr><w:jc w:val="center"/><w:somethingElse/><w:pStyle w:val="Title"/></w:pPr>'
+    mixed = b'<w:pPr><w:jc w:val="center"/>' + held + b'<w:pStyle w:val="Title"/></w:pPr>'
     out, n = rp.reorder(mixed, b"w:pPr", ooxml.PPR_ORDER)
     assert n == 1
-    assert out == b'<w:pPr><w:pStyle w:val="Title"/><w:somethingElse/><w:jc w:val="center"/></w:pPr>'
+    assert out == b'<w:pPr><w:pStyle w:val="Title"/>' + held + b'<w:jc w:val="center"/></w:pPr>'
 
 
 def test_two_children_of_one_name_keep_the_order_they_were_written_in():
@@ -143,6 +149,36 @@ def test_the_text_comes_through_character_for_character(tmp_path):
     assert result["ok"]
     before, after = parts_of(src), parts_of(out)
     assert docx_text(before, 0) == docx_text(after, 0)
+
+
+def _of_other_namespaces(path) -> dict[str, collections.Counter]:
+    """Each part's elements of a namespace other than WordprocessingML's, each with its attributes and
+    the names of the elements it stands in, read here with a parser and not by the code under test."""
+    out = {}
+    for name, xml in parts_of(path).items():
+        if not name.endswith(".xml"):
+            continue
+        found, pending = collections.Counter(), [((), ET.fromstring(xml))]
+        while pending:
+            above, el = pending.pop()
+            if not el.tag.startswith("{" + ooxml.W + "}"):
+                found[(*above, el.tag, tuple(sorted(el.attrib.items())))] += 1
+            pending += [((*above, el.tag), child) for child in el]
+        out[name] = found
+    return out
+
+
+@pytest.mark.parametrize("name", ["legacy-helper-2026-09-14.docx", "legacy-python-docx-default.docx"])
+def test_every_element_of_another_namespace_comes_through(tmp_path, name):
+    """A property list written back held only its `w:` elements: `m:mathPr`, how the document sets its
+    equations, was gone from the settings of the first of these files once they were put in order, and the
+    answer was ok. Every element of another namespace is there after a repair, where it was."""
+    out = tmp_path / "out.docx"
+    result = rp.repair(str(FIXTURES / name), str(out))
+    assert result["ok"] and result["repaired"], result
+    before, after = _of_other_namespaces(FIXTURES / name), _of_other_namespaces(out)
+    assert sum(before["word/settings.xml"].values()) >= 12  # m:mathPr and the eleven it holds
+    assert before == after
 
 
 def test_every_part_it_did_not_write_keeps_its_bytes(tmp_path):

@@ -551,6 +551,13 @@ def _with_modes(*values: str) -> bytes:
     return fixture_pack(parts)
 
 
+def _with_local_name(name: bytes) -> bytes:
+    """The fixture, the local header of whose main part gives it this name."""
+    entries = [{"name": n.encode(), "data": d, "crc": zlib.crc32(d), "size": len(d), "method": 0, "flags": 0} for n, d in _parts(random.Random(0))]
+    next(e for e in entries if e["name"] == b"word/document.xml")["local_name"] = name
+    return write_zip(entries)
+
+
 UNREADABLE, NOT_XML = "entry cannot be read (corrupt data or checksum)", "XML is not well-formed"
 _A, _END = ord("a"), 256
 
@@ -559,6 +566,11 @@ def named_packages() -> list[tuple[str, bytes, str | None]]:
     """(what the package shows, the package, the first finding's message or None)."""
     root = "<w:document "
     return [
+        # ADR 0017 rule 8: a local header repeats the central directory's name, or two readers see two files
+        ("control: a local header that repeats its entry's name", _with_local_name(b"word/document.xml"), None),
+        ("a local header that names another entry", _with_local_name(b"word/settings.xml"), UNREADABLE),
+        ("a local header whose name goes on past its entry's", _with_local_name(b"word/document.xmlx"), UNREADABLE),
+        ("a local header whose name stops short of its entry's", _with_local_name(b"word/document.xm"), UNREADABLE),
         # ADR 0017 rule 9: zlib's strictness, and exactly the declared size
         ("literal/length code incomplete", _with_document_stream(_dynamic_block({_A: 1, _END: 2}, [_A, _A, _END]), zlib.crc32(b"aa"), 2), UNREADABLE),
         ("literal/length code over-subscribed",
@@ -589,6 +601,10 @@ def named_packages() -> list[tuple[str, bytes, str | None]]:
          _with_document_edit("<w:body>", "<w:body>" + "<w:customXml>" * 20000 + "</w:customXml>" * 20000 + "<bad"), NOT_XML),
         ("-- inside a comment", _with_document_edit("<w:body>", "<w:body><!-- a -- b -->"), NOT_XML),
         ("a comment ending --->", _with_document_edit("<w:body>", "<w:body><!-- a --->"), NOT_XML),
+        # the names of UTF-8 both take; expat knows no encoding `utf8`, and read Thai under it as no XML
+        ("control: utf8, as some programs spell UTF-8", _with_document_edit('encoding="UTF-8"', 'encoding="utf8"'), None),
+        ("control: UTF8", _with_document_edit('encoding="UTF-8"', "encoding='UTF8'"), None),
+        ("another spelling of the name", _with_document_edit('encoding="UTF-8"', 'encoding="utf_8"'), "XML part is not UTF-8"),
         # a character Python's \s takes and XML 1.0 does not: it never reaches what reads the text
         ("U+001C in the text", _with_document_edit("หัวข้อทดสอบ", "บทที่\x1c๑ บทนำ"), NOT_XML),
         # one setting declared again and again: three of its values are shown, the rest counted

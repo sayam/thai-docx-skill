@@ -244,6 +244,12 @@ def _read_parts(data: bytes, report: Report) -> tuple[dict[str, bytes], list[str
     return parts, [i.name for i in infos]
 
 
+def parsed(data: bytes) -> ET.Element:
+    """A part's XML, read as the UTF-8 that `_parse` found it to be. Given the bytes, the parser goes
+    by the name the declaration gives, and it knows no encoding `utf8`, as some programs spell it."""
+    return ET.fromstring(data.decode("utf-8"))
+
+
 def _parse(parts: dict[str, bytes], report: Report) -> dict[str, ET.Element]:
     trees = {}
     for name, data in parts.items():
@@ -264,7 +270,7 @@ def _parse(parts: dict[str, bytes], report: Report) -> dict[str, ET.Element]:
             report.find("package", name, "XML part is not UTF-8")
             continue
         try:
-            trees[name] = ET.fromstring(data)
+            trees[name] = parsed(data)
         except ET.ParseError:
             report.find("package", name, "XML is not well-formed")
     return trees
@@ -353,7 +359,7 @@ def part_roles_of(parts: dict[str, bytes]) -> dict:
         if not name.endswith(".rels") or name not in parts:
             return None
         try:
-            return ET.fromstring(parts[name])
+            return parsed(parts[name])
         except ET.ParseError:
             return None
     return part_roles(list(parts), tree_of)

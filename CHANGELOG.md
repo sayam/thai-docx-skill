@@ -699,6 +699,82 @@ before two applications were read; the exception and what is owed are in
   JavaScript wrote a file whose body begins with a section's properties, which the schema does not
   allow, and answered `ok`. The document is now the one without the quotation, byte for byte
   (`tests/test_build_writes_what_it_was_given.py::test_a_quotation_that_holds_nothing_leaves_nothing_in_the_document`).
+- `repair` writes back everything a list of properties held. A list it changed was put together
+  from its `w:` elements alone, so what Word keeps there in other namespaces — ligatures and text
+  effects, a collapsed heading, how equations are set — was gone from the repaired file, and the
+  answer said `ok`: the settings of a document made from Word's own template lost their
+  `m:mathPr`. Every such element, the list's own start tag and the space between its elements now
+  come through, in their places
+  (`tests/test_repair_reads_xml_as_xml.py::test_a_list_of_properties_keeps_what_it_holds_of_another_namespace`,
+  `tests/test_repair.py::test_every_element_of_another_namespace_comes_through`).
+- `repair` takes the complex-script mark off a run whose only property it is. It counted the mark
+  in `unmarked` and wrote the run as it came, so the English of a file built with
+  `--force-cs-whole-doc` was still underlined after a repair that said it was not, and a second
+  repair said the same again. Where the mark is what tells a run from the one beside it — a space
+  Word marked, English typed into a run an older release marked — it stays, and a marked run is
+  not cut: taking it off made finding 4, and a sound file was refused with exit 1
+  (`tests/test_repair_reads_xml_as_xml.py::test_a_mark_that_is_a_runs_only_property_is_taken_off`,
+  `tests/test_repair_reads_xml_as_xml.py::test_a_mark_that_tells_two_runs_apart_stays`).
+- `repair` reads Thai written as character references (`&#3652;`), as programs that write ASCII
+  write it. It took such a run for Latin: the run was never marked, and a sound file had the marks
+  taken off its Thai and was refused with exit 1, "a defect". The references themselves are
+  written back as they came
+  (`tests/test_repair_reads_xml_as_xml.py::test_thai_written_as_character_references_is_read_as_thai`).
+- `repair` in Python repairs a document that was saved in Word for the web. Every part saved there
+  begins with a byte-order mark, which Python read as a sign of a processing instruction: it left
+  each such part as it came, repaired nothing and said why in words that were not so, where the
+  JavaScript repaired the same file
+  (`tests/test_repair_reads_xml_as_xml.py::test_a_part_that_begins_with_a_byte_order_mark_is_repaired`).
+- `repair` sees a processing instruction that opens a part with no XML declaration. It looked for
+  one from the third place on: a tag inside such an instruction ended the command in exit 1, "a
+  defect", and a run inside it was edited. The part is left as it came, with a `left` warning, as
+  one that holds an instruction anywhere else is
+  (`tests/test_repair_reads_xml_as_xml.py::test_a_processing_instruction_that_opens_a_part_is_one`).
+- `repair` cuts a run whose text says `xml:space="default"`. It wrote `preserve` beside it, an
+  attribute twice in one element, which is no XML, so one such run of Thai and English had the
+  whole document refused with exit 1, "a defect"
+  (`tests/test_repair_reads_xml_as_xml.py::test_a_cut_run_that_says_default_says_preserve_once`).
+- `check` and `repair` in Python read a part that declares its encoding `utf8`, as some programs
+  spell it. Both implementations take the name for UTF-8, but Python's parser knows none by it, so
+  a Thai document declared so was "not well-formed" there and repaired by the JavaScript
+  (`tests/test_js_parity.py::test_check_decides_each_named_rule_the_same`,
+  `tests/test_repair_reads_xml_as_xml.py::test_a_part_that_declares_utf8_is_read_as_utf_8`).
+- `repair` takes time in proportion to the parts it leaves as they came, and to the runs of code it
+  passes over. It searched a list of them for each one, so a package of 400 KB with 2,000 such
+  parts took Python 52 seconds and 8,000 runs of code took it 15
+  (`tests/test_repair_reads_xml_as_xml.py::test_what_repair_asks_of_a_part_it_leaves_it_asks_once`,
+  `tests/test_repair_reads_xml_as_xml.py::test_code_whose_proofing_is_off_is_told_from_text_in_one_walk`).
+- `repair` finds the properties of a run that a program has indented. It looked for them at the
+  run's first byte, where such a run has white space, and gave a Thai run a second `w:rPr` before
+  its own — no WordprocessingML, with an answer of `ok`. Such a run now keeps its one list, and
+  loses its mark, is cut, or is passed over as code as any other is; and an empty `<w:rPr/>` no
+  longer keeps a run of Thai and English whole
+  (`tests/test_repair_reads_xml_as_xml.py::test_a_run_has_the_one_list_of_properties_it_came_with`).
+- A package whose local header names another entry than its directory does is refused, as rule 8 of
+  ADR 0017 says, and now a test says so: the rule was in both implementations and held by nothing
+  but their agreeing, so taking it out of both passed every test
+  (`tests/test_js_parity.py::test_check_decides_each_named_rule_the_same`).
+- `repair` refuses a package of more than 65,535 entries, exit 2, in the same words from both
+  implementations: that is as many as the end record it writes can count. `check` reads such a
+  package, and the repair of one ended in exit 1, "a defect"
+  (`tests/test_check_holds_its_limits.py::test_a_package_of_more_entries_than_an_end_record_counts_is_refused_alike`).
+- `repair` counts the fonts of a part it leaves as it came when it looks for the one the document
+  uses most. A comment in the body, whose text names Tahoma, had the styles given this skill's own
+  font "as the document names none"
+  (`tests/test_repair_reads_xml_as_xml.py::test_the_fonts_of_a_part_left_as_it_came_are_counted`).
+- `repair` in JavaScript sets the compatibility mode and the Thai language as Python does where a
+  tag spells the attribute twice, once in the value of another: it set the first place alone, and
+  refused the file or wrote other bytes
+  (`tests/test_repair_reads_xml_as_xml.py::test_an_attribute_spelled_in_the_value_of_another_is_set_alike`).
+- `repair` reads a run as `check` does: its own text, not that of a text box it draws, and its own
+  direction, not the one a tracked change says it had. A sound document with Thai in a text box was
+  written anew as "repaired" of a finding 2 it did not have, English beside such a box was marked
+  complex script, and a Thai run that was once right to left was never marked
+  (`tests/test_repair_reads_xml_as_xml.py::test_a_run_is_judged_by_what_is_its_own`).
+- `repair` gives a Symbol bullet a font with Thai in it whichever way its tag is written: the font
+  in single quotes, or `<w:rFonts …></w:rFonts>`, left finding 5 in the file, and nothing of the
+  document was repaired
+  (`tests/test_repair_reads_xml_as_xml.py::test_a_symbol_bullet_is_given_a_font_however_its_tag_is_written`).
 
 ### Security
 

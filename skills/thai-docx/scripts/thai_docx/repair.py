@@ -29,7 +29,6 @@ import io
 import json
 import re
 import unicodedata
-from xml.etree import ElementTree as ET
 
 from . import check as check_mod
 from . import ooxml
@@ -86,14 +85,11 @@ def _attrs(tag: bytes) -> dict[bytes, bytes]:
     return {name: a or b for name, a, b in ATTR.findall(tag)}
 
 
-RTL = re.compile(rb"<w:rtl(?:\s[^>]*)?/?>")
-
-
 def _right_to_left(rpr_inner: bytes) -> bool:
     """A run Word writes right to left (`<w:rtl/>` on), which uses its complex-script properties
     already: it is neither marked again nor cut (the review of 0.3.0, B-08)."""
-    m = RTL.search(rpr_inner)
-    return m is not None and not _off(m.group(0))
+    own = next((raw for name, raw in _children(rpr_inner) if name == b"w:rtl"), None)
+    return own is not None and not _off(own)
 
 
 def _with_attribute(raw: bytes, attribute: bytes) -> bytes:
@@ -119,7 +115,7 @@ def _proofless_code(xml: bytes) -> list[tuple[int, int]]:
             continue
         inner_end, _ = _end_of(xml, m.end(), b"w:r")
         inner = xml[m.end():inner_end]
-        rpr = RPR_START.match(inner)
+        rpr = RUN_RPR.match(inner)
         if rpr is None or rpr.group(1) or any(is_complex(ch) for ch in _run_text(inner)):
             continue
         body_end, _ = _end_of(inner, rpr.end(), b"w:rPr")
@@ -131,12 +127,14 @@ def remove_no_proof(xml: bytes) -> tuple[bytes, int]:
     """Every <w:noProof/> that switches proofing off gone. Removing it leaves the default, which
     is proofing on; one that says `w:val="0"` says that already, and stays, and so does one on
     code (`_proofless_code`)."""
-    count = 0
+    count = at = 0
     code = _proofless_code(xml)
 
     def drop(m: re.Match) -> bytes:
-        nonlocal count
-        if _off(m.group(0)) or any(a <= m.start() < b for a, b in code):
+        nonlocal count, at
+        while at < len(code) and code[at][1] <= m.start():  # both stand in the order of the part
+            at += 1
+        if _off(m.group(0)) or at < len(code) and code[at][0] <= m.start():
             return m.group(0)
         count += 1
         return b""
@@ -171,17 +169,23 @@ def one_compatibility_mode(xml: bytes) -> tuple[bytes, int]:
 
 # --- the marks a Thai run needs, and the twins a Latin property needs ------------------
 
-TAG = re.compile(rb"<(/?)(w:[\w.-]+)((?:[^<>\"']|\"[^\"]*\"|'[^']*')*?)(/?)>")
+# any element's tag, whatever its prefix: w14:ligatures, m:mathPr and mc:AlternateContent are children
+# as any other is, and what stands inside one of them is not its parent's
+TAG = re.compile(rb"<(/?)([^ \t\r\n/>]+)((?:[^<>\"']|\"[^\"]*\"|'[^']*')*?)(/?)>")
 RUN_START = opening(b"w:r")
 RPR_START = opening(b"w:rPr")
+# the properties of a run, which come first in it — after white space, where a program indented its XML
+RUN_RPR = re.compile(rb"[ \t\r\n]*" + RPR_START.pattern)
 # a run's text: its w:t, and its w:delText — deleted text is text (the checker says why)
 T_START = re.compile(rb"<w:(?:t|delText)" + ATTRS + rb">")
-TEXT = re.compile(rb"<w:(t|delText)" + ATTRS + rb">(.*?)</w:\1>", re.S)
+CHARACTER = re.compile(rb"&#(?:x([0-9A-Fa-f]+)|([0-9]+));")
 PPR_START = opening(b"w:pPr")
 # the one run shape a split may touch: properties, if any, then one w:t holding text and
 # nothing else — no tab, no break, no second w:t, which a split would read as text
-SIMPLE_INNER = re.compile(rb"\A(<w:rPr" + ATTRS + rb">.*?</w:rPr>)?(<w:t" + ATTRS + rb">)([^<]*)</w:t>\Z", re.S)
+SIMPLE_INNER = re.compile(rb"\A[ \t\r\n]*(?:(<w:rPr" + ATTRS + rb"(?:/>|>.*?</w:rPr>))[ \t\r\n]*)?(<w:t" + ATTRS
+                          + rb">)([^<]*)</w:t>[ \t\r\n]*\Z", re.S)
 PRESERVE = re.compile(rb"xml:space" + rb"""\s*=\s*["']preserve["']""")
+SPACE = re.compile(rb"\sxml:space" + VALUE)
 XML_SPACE = " \t\n\r"
 LATIN_FONT = (b"w:ascii", b"w:hAnsi", b"w:asciiTheme", b"w:hAnsiTheme")
 
@@ -200,30 +204,31 @@ def _end_of(xml: bytes, after_start: int, name: bytes) -> tuple[int, int]:
 
 
 def _children(inner: bytes) -> list[tuple[bytes, bytes]]:
-    """An element's own children, in order: (name, the raw bytes of the whole child)."""
+    """What an element holds, in order: each of its own children as (name, the raw bytes of the
+    whole child), and the white space between two of them as (b"", its bytes). Joined they are
+    `inner`, byte for byte, so a list written back from them holds everything it held."""
     out, pos = [], 0
-    while True:
+    while pos < len(inner):
         m = TAG.search(inner, pos)
+        start = len(inner) if m is None else m.start()
+        if start > pos:
+            out.append((b"", inner[pos:start]))
         if m is None:
-            return out
-        if m.group(4):  # <w:x/>
-            out.append((m.group(2), m.group(0)))
-            pos = m.end()
-            continue
-        inner_end, element_end = _end_of(inner, m.end(), m.group(2))
-        out.append((m.group(2), inner[m.start():element_end]))
-        pos = element_end
+            break
+        pos = m.end() if m.group(4) else _end_of(inner, m.end(), m.group(2))[1]  # <w:x/>, or up to </w:x>
+        out.append((m.group(2), inner[start:pos]))
+    return out
 
 
 def _insert(children: list[tuple[bytes, bytes]], name: bytes, element: bytes) -> list[tuple[bytes, bytes]]:
-    """`element` among `children`, at the place Word writes it (ooxml.RPR_NAMES). Nothing
-    already there moves: the schema lets a run's properties come in any order."""
-    rank = ooxml.RPR_NAMES.index(name.decode()[2:])
-    for i, (there, _raw) in enumerate(children):
-        local = there.decode()[2:]
-        if local in ooxml.RPR_NAMES and ooxml.RPR_NAMES.index(local) > rank:
-            return children[:i] + [(name, element)] + children[i:]
-    return children + [(name, element)]
+    """`element` among `children`, at the place Word writes it: in the order of ooxml.RPR_NAMES,
+    and before the elements of another namespace, which it writes after its own. Nothing already
+    there moves: the schema lets a run's properties come in any order."""
+    later = {b"w:" + n.encode() for n in ooxml.RPR_NAMES[ooxml.RPR_NAMES.index(name.decode()[2:]) + 1:]}
+    at = next((i for i, (there, _raw) in enumerate(children) if there in later), len(children))
+    while at and not children[at - 1][0].startswith(b"w:"):
+        at -= 1
+    return children[:at] + [(name, element)] + children[at:]
 
 
 def _drop(children: list[tuple[bytes, bytes]], name: bytes) -> list[tuple[bytes, bytes]]:
@@ -303,10 +308,14 @@ def reorder(xml: bytes, element: bytes, order: list[str]) -> tuple[bytes, int]:
     occupy**; anything it does not name keeps its own place, because the checker skips those
     and moving them would change more than the finding asked for. A permutation is the same
     bytes in a different order, so the part's length never changes and the positions of the
-    other elements hold while this walks them.
+    other elements hold while this walks them. A name is looked up without its prefix, as the
+    checker looks it up: `m:mathPr` has a place among the settings.
     """
     rank = ooxml.rank(order)
     start = opening(element)
+
+    def place(child: tuple[bytes, bytes]) -> int | None:
+        return rank.get(child[0].rpartition(b":")[2].decode("utf-8"))
 
     def region(xml: bytes) -> tuple[list[bytes], int]:
         # One walk, written out once: the part was once rebuilt whole at every element put
@@ -322,9 +331,9 @@ def reorder(xml: bytes, element: bytes, order: list[str]) -> tuple[bytes, int]:
             count += inside
             inner = b"".join(pieces)
             children = _children(inner)
-            known = [(i, c) for i, c in enumerate(children) if c[0].decode()[2:] in rank]
+            known = [(i, c) for i, c in enumerate(children) if place(c) is not None]
             # a stable sort, so two children of one name keep the order they were written in
-            ordered = sorted(known, key=lambda pair: rank[pair[1][0].decode()[2:]])
+            ordered = sorted(known, key=lambda pair: place(pair[1]))
             if [c for _i, c in known] != [c for _i, c in ordered]:
                 for (slot, _was), (_at, now) in zip(known, ordered, strict=True):
                     children[slot] = now
@@ -339,9 +348,24 @@ def reorder(xml: bytes, element: bytes, order: list[str]) -> tuple[bytes, int]:
     return (b"".join(pieces), count) if count else (xml, 0)
 
 
+def _own_text(inner: bytes) -> list[bytes]:
+    """What each w:t and w:delText of a run holds, as it is written. Its own alone, as the checker
+    reads it: the text in a box the run draws is that of the runs in the box."""
+    out = []
+    for name, raw in _children(inner):
+        start = T_START.match(raw) if name in (b"w:t", b"w:delText") else None
+        if start is not None:  # <w:t/> holds none
+            out.append(raw[start.end():raw.rindex(b"</")])
+    return out
+
+
 def _run_text(inner: bytes) -> str:
-    """Everything the run's own w:t and w:delText elements hold, as the text reads."""
-    return _unescape(b"".join(m.group(2) for m in TEXT.finditer(inner))).decode("utf-8", "replace")
+    """Everything the run's own w:t and w:delText elements hold, as the text reads: a character
+    written by its number (`&#3652;`) is that character, as it is to the checker. This is read to
+    tell a run's script, and never written back (ADR 0023)."""
+    text = b"".join(_own_text(inner))
+    text = CHARACTER.sub(lambda m: chr(int(m.group(1), 16) if m.group(1) else int(m.group(2))).encode("utf-8"), text)
+    return _unescape(text).decode("utf-8", "replace")
 
 
 def _with_invisibles_joined(pieces: list[tuple[bool, str]]) -> list[tuple[bool, str]]:
@@ -365,10 +389,9 @@ def _with_invisibles_joined(pieces: list[tuple[bool, str]]) -> list[tuple[bool, 
     return out or [(False, pending)]
 
 
-def _split_run(start: bytes, inner: bytes, font: bytes, counts: dict[str, int],
-               thai_language: bool) -> bytes | None:
-    """A run whose text holds both scripts, cut where the script changes (ADR 0039) — or None
-    when this run is not one to cut.
+def _split_run(inner: bytes, font: bytes, counts: dict[str, int], thai_language: bool) -> list[tuple[bytes, bytes]] | None:
+    """A run whose text holds both scripts, cut where the script changes (ADR 0039): for each run it
+    becomes, its w:rPr and what follows it — or None when this run is not one to cut.
 
     Only the plain shape is cut: run properties, if any, then one w:t and nothing else. A run
     carrying a field, a drawing, a tab or a break is left whole, and so is one whose text holds
@@ -383,65 +406,121 @@ def _split_run(start: bytes, inner: bytes, font: bytes, counts: dict[str, int],
     if PRESERVE.search(topen) is None:
         if text != text.strip(XML_SPACE):
             return None  # space an application drops at the ends; cut, it would be kept
-        # a space at a cut is inside the text, and only xml:space keeps it there
+        # a space at a cut is inside the text, and only xml:space keeps it there: said once, in
+        # place of the `default` the element may say, which is what saying nothing says
+        topen = SPACE.sub(b"", topen)
         topen = topen[:-1].rstrip() + b' xml:space="preserve">'
     pieces = _with_invisibles_joined(script_runs(text, thai=thai_language))
     if len(pieces) < 2:
         return None
-    rpr_inner = b"" if rpr_raw is None else rpr_raw[rpr_raw.index(b">") + 1:-len(b"</w:rPr>")]
+    # each piece has the list under its own start tag, which may declare a prefix its elements use
+    rpr = None if rpr_raw is None else RPR_START.match(rpr_raw)
+    if rpr is None or rpr.group(1):
+        rpr_start, rpr_inner = b"<w:rPr>", b""
+    else:
+        rpr_start, rpr_inner = rpr.group(0), rpr_raw[rpr.end():-len(b"</w:rPr>")]
     if _right_to_left(rpr_inner):
         return None
-    out = bytearray()
+    out = []
     for complex_script, piece in pieces:
         # the Thai language on Thai alone (B-09)
         new_body, two, five, marked, unmarked = fix_rpr(rpr_inner, font, complex_script,
                                                         thai_language and any(is_thai(c) for c in piece))
         for key, n in (("2", two), ("5", five), ("thai-language", marked), ("unmarked", unmarked)):
             counts[key] = counts.get(key, 0) + n
-        head = b"<w:rPr>" + new_body + b"</w:rPr>" if new_body else b""
-        out += start + head + topen + _escape(piece.encode("utf-8")) + b"</w:t></w:r>"
+        # a list that held nothing stays as it came; one that held the mark alone goes with it
+        head = rpr_start + new_body + b"</w:rPr>" if new_body else b"" if unmarked or rpr_raw is None else rpr_raw
+        out.append((head, topen + _escape(piece.encode("utf-8")) + b"</w:t>"))
     counts["split"] = counts.get("split", 0) + 1
-    return bytes(out)
+    return out
+
+
+def _shape(rpr: bytes) -> list[tuple]:
+    """A w:rPr as the checker compares two of them (check._canonical): its elements, each with its
+    attributes, however their tags are spelled."""
+    out: list[tuple] = []
+    for m in TAG.finditer(rpr):
+        if not m.group(1):
+            held = [(a.group(1), a.group(2) if a.group(2) is not None else a.group(3)) for a in ATTRIBUTE.finditer(m.group(3))]
+            out.append((m.group(2), *sorted(a for a in held if not a[0].startswith(b"xmlns"))))
+        if m.group(1) or m.group(4):
+            out.append(())  # the element closes here
+    return out
+
+
+def _alike(one: tuple[bytes, bytes], other: tuple[bytes, bytes]) -> bool:
+    """Whether two runs side by side, each given by its w:rPr and what follows it, are finding 4:
+    both have text of their own, and the properties of one are the properties of the other."""
+    return _shape(one[0]) == _shape(other[0]) and all(
+        any(name in (b"w:t", b"w:delText") for name, _raw in _children(rest)) for _rpr, rest in (one, other))
+
+
+def _parted(inner: bytes) -> tuple[bytes, bytes]:
+    """A run as it came: its w:rPr, b"" where it has none, and what follows it."""
+    rpr = RUN_RPR.match(inner)
+    at = 0 if rpr is None else rpr.end() if rpr.group(1) else _end_of(inner, rpr.end(), b"w:rPr")[1]
+    return inner[:at], inner[at:]
 
 
 def _fix_runs(xml: bytes, font: bytes, counts: dict[str, int], thai_language: bool = False,
               cs_all: bool = False) -> bytes:
     """Every run marked where its text is complex script, every rPr's twins filled in — nested
-    runs included, and a run that holds both scripts cut where the script changes."""
-    out, pos = bytearray(), 0
+    runs included, and a run that holds both scripts cut where the script changes.
+
+    A mark on text that is not complex script is no finding; two runs side by side with the same
+    properties are. Where taking the mark off a run, or cutting a marked one, would leave it the
+    same as the run beside it, the run stays marked and whole."""
+    runs: list[tuple[int, int, int, int]] = []  # those of this level: from where to where, and what each holds
     for m in RUN_START.finditer(xml):
-        if m.start() < pos or m.group(1):  # <w:r/> holds nothing to mark
-            continue
-        inner_end, element_end = _end_of(xml, m.end(), b"w:r")
-        inner, start = xml[m.end():inner_end], xml[m.start():m.end()]
-        split = None if cs_all else _split_run(start, inner, font, counts, thai_language)
-        if split is not None:
-            out += xml[pos:m.start()] + split
-            pos = element_end
-            continue
-        out += xml[pos:m.end()] + _fix_run(inner, font, counts, thai_language, cs_all)
-        pos = inner_end
-    return bytes(out) + xml[pos:]
+        if not m.group(1) and (not runs or m.start() >= runs[-1][3]):  # <w:r/> holds nothing to mark
+            runs.append((m.start(), m.end(), *_end_of(xml, m.end(), b"w:r")))
+    if not runs:
+        return xml
+
+    def written(inner: bytes, as_marked: bool = False) -> tuple[list[tuple[bytes, bytes]], dict[str, int]]:
+        made: dict[str, int] = {}
+        cut = None if cs_all or as_marked else _split_run(inner, font, made, thai_language)
+        return cut or [_fix_run(inner, font, made, thai_language, cs_all, as_marked)], made
+
+    held = [xml[inner_start:inner_end] for _start, inner_start, inner_end, _end in runs]
+    now = [written(inner) for inner in held]
+    for i in range(1, len(runs)):
+        off = next((j for j in (i, i - 1) if now[j][1].get("unmarked")), None)
+        if (off is not None and not xml[runs[i - 1][3]:runs[i][0]].strip(XML_SPACE.encode())
+                and _alike(now[i - 1][0][-1], now[i][0][0]) and not _alike(_parted(held[i - 1]), _parted(held[i]))):
+            kept = written(held[off], as_marked=True)
+            one, other = (now[i - 1], kept) if off == i else (kept, now[i])
+            if not _alike(one[0][-1], other[0][0]):
+                now[off] = kept
+    out, pos = [], 0
+    for (start, inner_start, inner_end, end), (pieces, made) in zip(runs, now, strict=True):
+        out.append(xml[pos:start])
+        for rpr, rest in pieces:  # the runs inside it now, once: this one is decided
+            out += [xml[start:inner_start], rpr, _fix_runs(rest, font, made, thai_language, cs_all), xml[inner_end:end]]
+        pos = end
+        for key, n in made.items():
+            counts[key] = counts.get(key, 0) + n
+    return b"".join(out) + xml[pos:]
 
 
 def _fix_run(inner: bytes, font: bytes, counts: dict[str, int], thai_language: bool = False,
-             cs_all: bool = False) -> bytes:
-    has_text = T_START.search(inner) is not None
+             cs_all: bool = False, as_marked: bool = False) -> tuple[bytes, bytes]:
+    """The w:rPr of a run as it is written, and what follows it in the run, as it came."""
+    has_text = bool(_own_text(inner))
     mark = True if cs_all else (has_text and any(is_complex(ch) for ch in _run_text(inner)))
-    rpr = RPR_START.match(inner)
-    rest_from = 0
-    head = b""
+    rpr = RUN_RPR.match(inner)
+    start, end = b"<w:rPr>", b"</w:rPr>"
     if rpr is not None and rpr.group(1):           # <w:rPr/>
-        body, rest_from = b"", rpr.end()
+        start, body, rest_from = rpr.group(0)[:-2] + b">", b"", rpr.end()
     elif rpr is not None:
-        body_end, element_end = _end_of(inner, rpr.end(), b"w:rPr")
-        body, rest_from = inner[rpr.end():body_end], element_end
+        body_end, rest_from = _end_of(inner, rpr.end(), b"w:rPr")
+        start, body, end = rpr.group(0), inner[rpr.end():body_end], inner[body_end:rest_from]
     elif mark:
         body, rest_from = b"", 0                    # a run that needs the marker and has no rPr gets one
     else:
-        return _fix_runs(inner, font, counts, thai_language, cs_all)  # nothing of ours here; look deeper
-    if _right_to_left(body):
-        mark = None  # its complex-script properties are in use already (B-08)
+        return b"", inner                           # nothing of ours here
+    if _right_to_left(body) or as_marked and not mark:
+        mark = None  # its complex-script properties are in use already (B-08), or the mark is to stay
     thai = thai_language and any(is_thai(c) for c in _run_text(inner))  # the Thai language on Thai alone (B-09)
     new_body, two, five, marked, unmarked = fix_rpr(body, font, mark if has_text else None, thai)
     counts["2"] = counts.get("2", 0) + two
@@ -449,28 +528,25 @@ def _fix_run(inner: bytes, font: bytes, counts: dict[str, int], thai_language: b
     counts["thai-language"] = counts.get("thai-language", 0) + marked
     counts["unmarked"] = counts.get("unmarked", 0) + unmarked
     if new_body:
-        head = b"<w:rPr>" + new_body + b"</w:rPr>"
-    elif rpr is not None:
-        head = inner[:rest_from]
-    return head + _fix_runs(inner[rest_from:], font, counts, thai_language, cs_all)
+        return start + new_body + end, inner[rest_from:]
+    # a list that held nothing stays as it came; one that held the mark alone goes with it
+    return b"" if unmarked else inner[:rest_from], inner[rest_from:]
 
 
 def _fix_own_rpr(inner: bytes, font: bytes) -> tuple[bytes, int]:
     """The w:rPr that is a child of this element — a paragraph mark's, a numbering level's —
     given its twins. It formats no run's text, so no marker is written into it or taken out."""
+    at = 0
     for name, raw in _children(inner):
         if name != b"w:rPr":
+            at += len(raw)
             continue
         start = RPR_START.match(raw)
         if start.group(1):
             return inner, 0
-        new_body, _two, five, _marked, _unmarked = fix_rpr(raw[start.end():-len(b"</w:rPr>")], font, None)
-        if not five:
-            return inner, 0
-        # the first w:rPr in these bytes is this one: what stands before it in a w:pPr or a
-        # w:lvl holds none
-        at = inner.index(raw)
-        return inner[:at] + raw[:start.end()] + new_body + b"</w:rPr>" + inner[at + len(raw):], five
+        body_end, _ = _end_of(raw, start.end(), b"w:rPr")
+        new_body, _two, five, _marked, _unmarked = fix_rpr(raw[start.end():body_end], font, None)
+        return (inner[:at + start.end()] + new_body + inner[at + body_end:], five) if five else (inner, 0)
     return inner, 0
 
 
@@ -517,6 +593,9 @@ def fix_styles(xml: bytes, font: bytes, cs_all: bool = False) -> tuple[bytes, in
     return bytes(out) + xml[pos:], five, unmarked
 
 
+SYMBOL = re.compile(rb"""(=\s*)(?:"Symbol"|'Symbol')""")
+
+
 def fix_numbering(xml: bytes, font: bytes) -> tuple[bytes, int]:
     """A bullet level drawn in Symbol has no Thai glyphs; give it the document's font. And every
     level's properties their twins."""
@@ -527,9 +606,10 @@ def fix_numbering(xml: bytes, font: bytes) -> tuple[bytes, int]:
         inner_end, _element_end = _end_of(xml, m.end(), b"w:lvl")
         level = xml[m.end():inner_end]
         if any(_attrs(f.group(0)).get(b"w:val") == b"bullet" for f in opening(b"w:numFmt").finditer(level)):
-            fonts = re.search(rb"<w:rFonts" + ATTRS + rb"/>", level)
-            if fonts is not None and b'"Symbol"' in fonts.group(0):
-                level = level[:fonts.start()] + fonts.group(0).replace(b'"Symbol"', b'"' + font + b'"') + level[fonts.end():]
+            fonts = opening(b"w:rFonts").search(level)  # its start tag, however the element closes
+            if fonts is not None and SYMBOL.search(fonts.group(0)):
+                put = SYMBOL.sub(lambda m: m.group(1) + b'"' + font + b'"', fonts.group(0))
+                level = level[:fonts.start()] + put + level[fonts.end():]
                 five += 1
         level, n = _fix_own_rpr(level, font)
         five += n
@@ -603,11 +683,17 @@ def _is_xml(name: str) -> bool:
     return name.startswith("word/") and check_mod._ascii_lower(name).endswith(".xml")
 
 
+# the one `<?` that opens no processing instruction, after a byte-order mark or none: Word for the
+# web writes one before every part
+DECLARATION = re.compile(rb"(?:\xef\xbb\xbf)?<\?xml[ \t\r\n].*?\?>", re.S)
+
+
 def _holds_what_is_not_markup(xml: bytes) -> bool:
-    """A comment, a CDATA section or a processing instruction past the declaration: text that
+    """A comment, a CDATA section or a processing instruction, wherever it stands: text that
     reads like tags and is not. Word writes none of them; a part that holds one is left as it
     came rather than edited around them."""
-    return b"<!--" in xml or b"<![CDATA[" in xml or b"<?" in xml[2:]
+    declared = DECLARATION.match(xml)
+    return b"<!--" in xml or b"<![CDATA[" in xml or xml.find(b"<?", declared.end() if declared else 0) != -1
 
 
 def foreign_prefix(parts: dict[str, bytes]) -> str | None:
@@ -638,7 +724,8 @@ def repair_parts(parts: dict[str, bytes], findings: list[dict], font: str | None
     styles, numbering, settings = roles["styles"], roles["numbering"], roles["settings"]
     mine = set(roles["text"]) | {n for n in (styles, numbering, settings) if n}
     left = sorted(n for n, x in parts.items() if (_is_xml(n) or n in mine) and _holds_what_is_not_markup(x))
-    parts = {n: x for n, x in parts.items() if (_is_xml(n) or n in mine) and n not in left}
+    out_of_reach = set(left)  # a set, here and in repair(): a list searched per part is quadratic (D-13)
+    whole, parts = parts, {n: x for n, x in parts.items() if (_is_xml(n) or n in mine) and n not in out_of_reach}
     codes = {f["code"] for f in findings}
     replace: dict[str, bytes] = {}
     repaired: dict[str, int] = {}
@@ -672,7 +759,7 @@ def repair_parts(parts: dict[str, bytes], findings: list[dict], font: str | None
     # is not a finding, so nothing in `codes` would ask for this pass, and taking it off is the
     # repair (ADR 0039). Asked to mark every run instead, this is the work it always was.
     if codes & {"2", "5"} or thai_language or not cs_all:
-        cs_font, cs_name, why = complex_script_font(parts, font)
+        cs_font, cs_name, why = complex_script_font(whole, font)  # the document's: a part left names its fonts too
         text = set(roles["text"])  # a set: a search of a list per part took 44 s for 60,000 parts (D-13)
         for name, xml in parts.items():
             if name not in text:
@@ -713,7 +800,7 @@ def package_text(parts: dict[str, bytes]) -> list[str]:
     paragraph as fidelity reads it, the parts in name order."""
     out: list[str] = []
     for name in sorted(check_mod.part_roles_of(parts)["text"]):
-        paragraphs(ET.fromstring(parts[name]), out)
+        paragraphs(check_mod.parsed(parts[name]), out)
     return out
 
 
@@ -762,9 +849,9 @@ def repair(in_path: str, out_path: str, font: str | None = None, thai_language: 
                                + ", so nothing was written")
             return result
     replace, repaired, chosen, left_names = repair_parts(parts, before.findings, font, thai_language, cs_all)
+    named = {f.get("part") for f in before.findings}
     left = [{"code": "left", "message": check_mod.quoted(name) + " holds a comment, a CDATA section or a processing instruction;"
-             " it is left as it came, and its findings with it"} for name in left_names
-            if any(f.get("part") == check_mod.quoted(name) for f in before.findings)]
+             " it is left as it came, and its findings with it"} for name in left_names if check_mod.quoted(name) in named]
     if not replace and not before.findings:
         # a clean file is an answer, not a fault: nothing to repair, so nothing is written
         del result["file"]
@@ -787,6 +874,10 @@ def repair(in_path: str, out_path: str, font: str | None = None, thai_language: 
                            else "nothing here is a repair this version makes") + "; the findings say what is wrong"
         return result
 
+    if len(ents) > package.MAX_ENTRIES:
+        result["error"] = ("the package holds " + str(len(ents)) + " entries; this version writes " + str(package.MAX_ENTRIES)
+                           + " at most, so nothing was written")
+        return result
     out = package.repack(data, ents, replace)
 
     # a repair answers for the file it writes: a fault its own checker finds there that the
@@ -811,7 +902,8 @@ def repair(in_path: str, out_path: str, font: str | None = None, thai_language: 
         result["error"] = "the repair would have changed the document's text; nothing was written"
         return result
     # a finding in a part left as it came is still there by design, not a repair that failed
-    still = {f["code"] for f in after.findings if f.get("part") not in {check_mod.quoted(n) for n in left_names}}
+    left_quoted = {check_mod.quoted(n) for n in left_names}
+    still = {f["code"] for f in after.findings if f.get("part") not in left_quoted}
     marked = repaired.pop("thai-language", 0)
     for code in repaired:
         if code in still:

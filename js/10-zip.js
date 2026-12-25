@@ -47,6 +47,9 @@ function packZip(parts) {
   return concatBytes([...chunks, ...central, eocd]);
 }
 
+// as many as an end record counts, in two bytes; the zip64 records are read, not written
+const MAX_ENTRIES = 65535;
+
 // The package again, in the order it had: an entry named in `replace` is written anew, every
 // other entry keeps the bytes it already had — its method, its checksum, its sizes and its
 // date (ADR 0037). A rewritten entry is compressed by this project's own deflate, which both

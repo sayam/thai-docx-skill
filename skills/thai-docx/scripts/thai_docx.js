@@ -273,6 +273,9 @@ function packZip(parts) {
   return concatBytes([...chunks, ...central, eocd]);
 }
 
+// as many as an end record counts, in two bytes; the zip64 records are read, not written
+const MAX_ENTRIES = 65535;
+
 // The package again, in the order it had: an entry named in `replace` is written anew, every
 // other entry keeps the bytes it already had — its method, its checksum, its sizes and its
 // date (ADR 0037). A rewritten entry is compressed by this project's own deflate, which both
@@ -6690,10 +6693,13 @@ function opening(name, flags) {
 
 // the one run shape a split may touch: properties, if any, then one w:t holding text and
 // nothing else — no tab, no break, no second w:t, which a split would read as text
-const RE_SIMPLE_INNER = new RegExp("^(<w:rPr" + ATTRS + ">[\\s\\S]*?<\\/w:rPr>)?(<w:t" + ATTRS + ">)([^<]*)<\\/w:t>$");
+const RE_SIMPLE_INNER = new RegExp("^[ \\t\\r\\n]*(?:(<w:rPr" + ATTRS + "(?:\\/>|>[\\s\\S]*?<\\/w:rPr>))[ \\t\\r\\n]*)?(<w:t" + ATTRS +
+  ">)([^<]*)<\\/w:t>[ \\t\\r\\n]*$");
+// the properties of a run, which come first in it — after white space, where a program indented its XML
+const RE_RUN_RPR = new RegExp("^[ \\t\\r\\n]*<w:rPr" + ATTRS + "(\\/?)>");
 const RE_PRESERVE = /xml:space\s*=\s*["']preserve["']/;
 // a run's text: its w:t, and its w:delText — deleted text is text (check.py says why)
-const RE_T_START = new RegExp("<w:(?:t|delText)" + ATTRS + ">");
+const RE_T_START = new RegExp("^<w:(?:t|delText)" + ATTRS + ">");
 
 class RepairError extends Error {}
 // What \s is in repair.py, whose patterns read bytes: the whitespace of ASCII and no other. In a
@@ -6746,7 +6752,7 @@ function prooflessSpans(xml) {
     if (m[1]) continue;
     const startEnd = m.index + m[0].length;
     const inner = xml.slice(startEnd, endOf(xml, startEnd, "w:r")[0]);
-    const rpr = new RegExp("^<w:rPr" + ATTRS + "(\\/?)>").exec(inner);
+    const rpr = RE_RUN_RPR.exec(inner);
     if (rpr === null || rpr[1] || Array.from(runText(inner)).some(isComplex)) continue;
     spans.push([startEnd + rpr[0].length, startEnd + endOf(inner, rpr[0].length, "w:rPr")[0]]);
   }
@@ -6756,11 +6762,12 @@ function prooflessSpans(xml) {
 // Every <w:noProof/> that switches proofing off gone. Removing it leaves the default, which is
 // proofing on; one that says w:val="0" says that already, and stays, and so does one on code.
 function removeNoProof(xml) {
-  let count = 0;
+  let count = 0, next = 0;
   const code = prooflessSpans(xml);
   const out = xml.replace(RE_NO_PROOF, (found, ...rest) => {
     const at = rest[rest.length - 2];
-    if (saysOff(found) || code.some(([a, b]) => a <= at && at < b)) return found;
+    while (next < code.length && code[next][1] <= at) next += 1; // both stand in the order of the part
+    if (saysOff(found) || (next < code.length && code[next][0] <= at)) return found;
     count += 1;
     return "";
   });
@@ -6784,7 +6791,7 @@ function oneCompatibilityMode(xml) {
     if (i === 0) {
       let tag = m[0];
       if (tagAttrs(tag).get("w:val") !== "15") {
-        const set = tag.replace(/(w:val\s*=\s*)(?:"[^"]*"|'[^']*')/, '$1"15"');
+        const set = tag.replace(/(w:val\s*=\s*)(?:"[^"]*"|'[^']*')/g, '$1"15"');
         tag = set === tag ? withAttribute(tag, 'w:val="15"') : set;
         changed += 1;
       }
@@ -6801,7 +6808,9 @@ function oneCompatibilityMode(xml) {
 
 // --- the marks a Thai run needs, and the twins a Latin property needs ------------------
 
-const RE_TAG = /<(\/?)(w:[\w.-]+)((?:[^<>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
+// any element's tag, whatever its prefix: w14:ligatures, m:mathPr and mc:AlternateContent are children
+// as any other is, and what stands inside one of them is not its parent's
+const RE_TAG = /<(\/?)([^ \t\r\n/>]+)((?:[^<>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
 const RE_RUN_START = opening("w:r");
 const LATIN_FONT = ["w:ascii", "w:hAnsi", "w:asciiTheme", "w:hAnsiTheme"];
 
@@ -6819,36 +6828,35 @@ function endOf(xml, afterStart, name) {
   throw new RepairError("<" + name + "> is never closed"); // the checker parsed it, so this cannot happen
 }
 
-// An element's own children, in order: [name, the raw text of the whole child].
+// What an element holds, in order: each of its own children as [name, the raw text of the whole
+// child], and the white space between two of them as ["", that space]. Joined they are `inner`,
+// so a list written back from them holds everything it held.
 function childrenOf(inner) {
   const out = [];
+  const re = new RegExp(RE_TAG.source, "g");
   let pos = 0;
-  for (;;) {
-    const re = new RegExp(RE_TAG.source, "g");
+  while (pos < inner.length) {
     re.lastIndex = pos;
     const m = re.exec(inner);
-    if (m === null) return out;
-    if (m[4]) {
-      out.push([m[2], m[0]]);
-      pos = m.index + m[0].length;
-      continue;
-    }
-    const [, elementEnd] = endOf(inner, m.index + m[0].length, m[2]);
-    out.push([m[2], inner.slice(m.index, elementEnd)]);
-    pos = elementEnd;
+    const start = m === null ? inner.length : m.index;
+    if (start > pos) out.push(["", inner.slice(pos, start)]);
+    if (m === null) break;
+    pos = start + m[0].length;
+    if (!m[4]) [, pos] = endOf(inner, pos, m[2]); // up to </w:x>
+    out.push([m[2], inner.slice(start, pos)]);
   }
+  return out;
 }
 
-// `element` among `children`, at the place Word writes it (RPR_NAMES). Nothing already there
-// moves: the schema lets a run's properties come in any order.
+// `element` among `children`, at the place Word writes it: in the order of RPR_NAMES, and before
+// the elements of another namespace, which it writes after its own. Nothing already there moves:
+// the schema lets a run's properties come in any order.
 function insertChild(children, name, element) {
-  const rank = RPR_NAMES.indexOf(name.slice(2));
-  for (let i = 0; i < children.length; i++) {
-    const local = children[i][0].slice(2);
-    const at = RPR_NAMES.indexOf(local);
-    if (at !== -1 && at > rank) return [...children.slice(0, i), [name, element], ...children.slice(i)];
-  }
-  return [...children, [name, element]];
+  const later = new Set(RPR_NAMES.slice(RPR_NAMES.indexOf(name.slice(2)) + 1).map((n) => "w:" + n));
+  let at = children.findIndex(([there]) => later.has(there));
+  if (at === -1) at = children.length;
+  while (at && !children[at - 1][0].startsWith("w:")) at -= 1;
+  return [...children.slice(0, at), [name, element], ...children.slice(at)];
 }
 
 // `children` without `name`. Removing the marker is how a run says it is not complex script:
@@ -6908,7 +6916,7 @@ function fixRpr(inner, font, mark, thaiLanguage) {
         marked += 1;
       } else if (!/w:bidi\s*=\s*["']th-TH["']/.test(lang)) {
         const put = new RegExp("w:bidi" + VALUE).test(lang)
-          ? lang.replace(new RegExp("w:bidi" + VALUE), 'w:bidi="th-TH"')
+          ? lang.replace(new RegExp("w:bidi" + VALUE, "g"), 'w:bidi="th-TH"')
           : withAttribute(lang, 'w:bidi="th-TH"');
         children = children.map(([n, raw]) => [n, n === "w:lang" ? put : raw]);
         marked += 1;
@@ -6925,9 +6933,11 @@ function fixRpr(inner, font, mark, thaiLanguage) {
 // anything it does not name keeps its own place, because the checker skips those and moving
 // them would change more than the finding asked for. A permutation is the same bytes in a
 // different order, so the part's length never changes and the positions of the other elements
-// hold while this walks them.
+// hold while this walks them. A name is looked up without its prefix, as the checker looks it up:
+// `m:mathPr` has a place among the settings.
 function reorder(xml, element, order) {
   const rank = rankOf(order);
+  const place = ([name]) => rank.get(name.slice(name.lastIndexOf(":") + 1));
   // One walk, written out once: the part was once rebuilt whole at every element put right,
   // which took twenty seconds on a part of nine kilobytes. An element of this name can hold
   // another (w:rPrChange holds a w:rPr), so the inner one is put right first, inside the walk
@@ -6946,11 +6956,11 @@ function reorder(xml, element, order) {
       const children = childrenOf(inner);
       const known = [];
       for (let i = 0; i < children.length; i++) {
-        if (rank.has(children[i][0].slice(2))) known.push([i, children[i]]);
+        if (place(children[i]) !== undefined) known.push([i, children[i]]);
       }
       // a stable sort, so two children of one name keep the order they were written in
       const ordered = known.map((pair, i) => [pair, i])
-        .sort((a, b) => (rank.get(a[0][1][0].slice(2)) - rank.get(b[0][1][0].slice(2))) || (a[1] - b[1]))
+        .sort((a, b) => (place(a[0][1]) - place(b[0][1])) || (a[1] - b[1]))
         .map(([pair]) => pair);
       if (!known.every((pair, i) => pair[1][1] === ordered[i][1][1])) {
         for (let i = 0; i < known.length; i++) children[known[i][0]] = ordered[i][1];
@@ -6975,12 +6985,23 @@ function unescapeXml(text) {
     .replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 }
 
-// Everything the run's own w:t and w:delText elements hold, as the text reads.
+// What each w:t and w:delText of a run holds, as it is written. Its own alone, as the checker reads
+// it: the text in a box the run draws is that of the runs in the box.
+function ownText(inner) {
+  const out = [];
+  for (const [name, raw] of childrenOf(inner)) {
+    const start = name === "w:t" || name === "w:delText" ? RE_T_START.exec(raw) : null;
+    if (start !== null) out.push(raw.slice(start[0].length, raw.lastIndexOf("</"))); // <w:t/> holds none
+  }
+  return out;
+}
+
+// Everything the run's own w:t and w:delText elements hold, as the text reads: a character written
+// by its number (`&#3652;`) is that character, as it is to the checker. This is read to tell a run's
+// script, and never written back (ADR 0023).
 function runText(inner) {
-  let text = "";
-  const re = new RegExp("<w:(t|delText)" + ATTRS + ">([\\s\\S]*?)<\\/w:\\1>", "g");
-  for (let m = re.exec(inner); m !== null; m = re.exec(inner)) text += unescapeXml(m[2]);
-  return text;
+  const text = ownText(inner).join("");
+  return unescapeXml(text.replace(/&#(?:x([0-9A-Fa-f]+)|([0-9]+));/g, (_, hex, dec) => String.fromCodePoint(hex ? parseInt(hex, 16) : parseInt(dec, 10))));
 }
 
 // A run whose text holds both scripts, cut where the script changes (ADR 0039) — or null when
@@ -7010,11 +7031,11 @@ function withInvisiblesJoined(pieces) {
 
 // A run Word writes right to left (repair.py's _right_to_left says why: B-08).
 function rightToLeft(rprInner) {
-  const m = /<w:rtl(?:\s[^>]*)?\/?>/.exec(rprInner);
-  return m !== null && !saysOff(m[0]);
+  const own = childrenOf(rprInner).find(([name]) => name === "w:rtl");
+  return own !== undefined && !saysOff(own[1]);
 }
 
-function splitRun(start, inner, font, counts, thaiLanguage) {
+function splitRun(inner, font, counts, thaiLanguage) {
   const m = RE_SIMPLE_INNER.exec(inner);
   if (m === null || m[3].indexOf("&#") !== -1) return null;
   const [, rprRaw] = m;
@@ -7022,14 +7043,20 @@ function splitRun(start, inner, font, counts, thaiLanguage) {
   const text = unescapeXml(m[3]);
   if (!RE_PRESERVE.test(topen)) {
     if (text !== text.replace(/^[ \t\n\r]+|[ \t\n\r]+$/g, "")) return null; // space an application drops at the ends; cut, it would be kept
-    // a space at a cut is inside the text, and only xml:space keeps it there
+    // a space at a cut is inside the text, and only xml:space keeps it there: said once, in place of
+    // the `default` the element may say, which is what saying nothing says
+    topen = topen.replace(new RegExp("[ \\t\\r\\n]xml:space" + VALUE), "");
     topen = topen.slice(0, -1).replace(/\s+$/, "") + ' xml:space="preserve">';
   }
   const pieces = withInvisiblesJoined(scriptRuns(text, "", "", thaiLanguage));
   if (pieces.length < 2) return null;
-  const rprInner = rprRaw === undefined ? "" : rprRaw.slice(rprRaw.indexOf(">") + 1, -"</w:rPr>".length);
+  // each piece has the list under its own start tag, which may declare a prefix its elements use
+  const rpr = rprRaw === undefined ? null : RE_RUN_RPR.exec(rprRaw);
+  const none = rpr === null || rpr[1];
+  const rprStart = none ? "<w:rPr>" : rpr[0];
+  const rprInner = none ? "" : rprRaw.slice(rprStart.length, -"</w:rPr>".length);
   if (rightToLeft(rprInner)) return null;
-  let out = "";
+  const out = [];
   for (const [complexScript, piece] of pieces) {
     // the Thai language on Thai alone (B-09)
     const [newBody, two, five, marked, unmarked] = fixRpr(rprInner, font, complexScript, thaiLanguage && Array.from(piece).some(isThai));
@@ -7037,77 +7064,139 @@ function splitRun(start, inner, font, counts, thaiLanguage) {
     counts["5"] = (counts["5"] || 0) + five;
     counts["thai-language"] = (counts["thai-language"] || 0) + marked;
     counts.unmarked = (counts.unmarked || 0) + unmarked;
-    out += start + (newBody ? "<w:rPr>" + newBody + "</w:rPr>" : "") + topen + esc(piece) + "</w:t></w:r>";
+    // a list that held nothing stays as it came; one that held the mark alone goes with it
+    const asItCame = unmarked || rprRaw === undefined ? "" : rprRaw;
+    out.push([newBody ? rprStart + newBody + "</w:rPr>" : asItCame, topen + esc(piece) + "</w:t>"]);
   }
   counts.split = (counts.split || 0) + 1;
   return out;
 }
 
+// A w:rPr as the checker compares two of them (30-check.js's canonical): its elements, each with its
+// attributes, however their tags are spelled.
+function shapeOf(rpr) {
+  const out = [];
+  for (const m of rpr.matchAll(RE_TAG)) {
+    if (!m[1]) {
+      const held = [...m[3].matchAll(RE_ATTRIBUTE)].filter((a) => !a[1].startsWith("xmlns"));
+      out.push(JSON.stringify([m[2], held.map((a) => a[1] + "=" + (a[2] !== undefined ? a[2] : a[3])).sort()]));
+    }
+    if (m[1] || m[4]) out.push("/"); // the element closes here
+  }
+  return out.join("\n");
+}
+
+// Whether two runs side by side, each given by its w:rPr and what follows it, are finding 4: both have
+// text of their own, and the properties of one are the properties of the other.
+function alike(one, other) {
+  return shapeOf(one[0]) === shapeOf(other[0]) &&
+    [one, other].every(([, rest]) => childrenOf(rest).some(([name]) => name === "w:t" || name === "w:delText"));
+}
+
+// A run as it came: its w:rPr, "" where it has none, and what follows it.
+function parted(inner) {
+  const rpr = RE_RUN_RPR.exec(inner);
+  let at = rpr === null ? 0 : rpr[0].length;
+  if (rpr !== null && !rpr[1]) [, at] = endOf(inner, at, "w:rPr");
+  return [inner.slice(0, at), inner.slice(at)];
+}
+
+// Every run marked where its text is complex script, every rPr's twins filled in — nested runs
+// included, and a run that holds both scripts cut where the script changes.
+//
+// A mark on text that is not complex script is no finding; two runs side by side with the same
+// properties are. Where taking the mark off a run, or cutting a marked one, would leave it the same
+// as the run beside it, the run stays marked and whole.
 function fixRuns(xml, font, counts, thaiLanguage, csAll) {
-  let out = "", pos = 0;
+  const runs = []; // those of this level: from where to where, and what each holds
   const re = new RegExp(RE_RUN_START.source, "g");
   for (let m = re.exec(xml); m !== null; m = re.exec(xml)) {
-    if (m.index < pos || m[1]) continue; // <w:r/> holds nothing to mark
-    const startEnd = m.index + m[0].length;
-    const [innerEnd, elementEnd] = endOf(xml, startEnd, "w:r");
-    const inner = xml.slice(startEnd, innerEnd);
-    const split = csAll ? null : splitRun(xml.slice(m.index, startEnd), inner, font, counts, thaiLanguage);
-    if (split !== null) {
-      out += xml.slice(pos, m.index) + split;
-      pos = elementEnd;
-      re.lastIndex = pos;
-      continue;
-    }
-    out += xml.slice(pos, startEnd) + fixRun(inner, font, counts, thaiLanguage, csAll);
-    pos = innerEnd;
-    re.lastIndex = pos;
+    if (m[1]) continue; // <w:r/> holds nothing to mark
+    const innerStart = m.index + m[0].length;
+    const [innerEnd, elementEnd] = endOf(xml, innerStart, "w:r");
+    runs.push([m.index, innerStart, innerEnd, elementEnd]);
+    re.lastIndex = elementEnd;
   }
+  if (!runs.length) return xml;
+  const written = (inner, asMarked) => {
+    const made = {};
+    const cut = csAll || asMarked ? null : splitRun(inner, font, made, thaiLanguage);
+    return [cut || [fixRun(inner, font, made, thaiLanguage, csAll, asMarked)], made];
+  };
+  const held = runs.map(([, innerStart, innerEnd]) => xml.slice(innerStart, innerEnd));
+  const now = held.map((inner) => written(inner, false));
+  const last = ([pieces]) => pieces[pieces.length - 1];
+  for (let i = 1; i < runs.length; i++) {
+    const off = [i, i - 1].find((j) => now[j][1].unmarked);
+    if (off !== undefined && !/[^ \t\r\n]/.test(xml.slice(runs[i - 1][3], runs[i][0])) &&
+        alike(last(now[i - 1]), now[i][0][0]) && !alike(parted(held[i - 1]), parted(held[i]))) {
+      const kept = written(held[off], true);
+      const [one, other] = off === i ? [now[i - 1], kept] : [kept, now[i]];
+      if (!alike(last(one), other[0][0])) now[off] = kept;
+    }
+  }
+  let out = "", pos = 0;
+  runs.forEach(([start, innerStart, innerEnd, end], i) => {
+    const [pieces, made] = now[i];
+    out += xml.slice(pos, start);
+    for (const [rpr, rest] of pieces) { // the runs inside it now, once: this one is decided
+      out += xml.slice(start, innerStart) + rpr + fixRuns(rest, font, made, thaiLanguage, csAll) + xml.slice(innerEnd, end);
+    }
+    pos = end;
+    for (const [key, n] of Object.entries(made)) counts[key] = (counts[key] || 0) + n;
+  });
   return out + xml.slice(pos);
 }
 
-function fixRun(inner, font, counts, thaiLanguage, csAll) {
-  const hasText = RE_T_START.test(inner);
+// The w:rPr of a run as it is written, and what follows it in the run, as it came.
+function fixRun(inner, font, counts, thaiLanguage, csAll, asMarked) {
+  const hasText = ownText(inner).length > 0;
   const mark = csAll ? true : hasText && Array.from(runText(inner)).some(isComplex);
-  const rpr = new RegExp("^<w:rPr" + ATTRS + "(\\/?)>").exec(inner);
-  let body, restFrom, head = "";
+  const rpr = RE_RUN_RPR.exec(inner);
+  let start = "<w:rPr>", body, end = "</w:rPr>", restFrom;
   if (rpr !== null && rpr[1]) {
+    start = rpr[0].slice(0, -2) + ">";
     body = "";
     restFrom = rpr[0].length;
   } else if (rpr !== null) {
     const [bodyEnd, elementEnd] = endOf(inner, rpr[0].length, "w:rPr");
-    body = inner.slice(rpr[0].length, bodyEnd);
+    [start] = rpr;
+    body = inner.slice(start.length, bodyEnd);
+    end = inner.slice(bodyEnd, elementEnd);
     restFrom = elementEnd;
   } else if (mark) {
     body = "";
     restFrom = 0;
   } else {
-    return fixRuns(inner, font, counts, thaiLanguage, csAll); // nothing of ours here; look deeper
+    return ["", inner]; // nothing of ours here
   }
-  const markHere = rightToLeft(body) ? null : mark; // its complex-script properties are in use already (B-08)
+  // its complex-script properties are in use already (B-08), or the mark is to stay
+  const markHere = rightToLeft(body) || (asMarked && !mark) ? null : mark;
   const thai = thaiLanguage && Array.from(runText(inner)).some(isThai); // the Thai language on Thai alone (B-09)
   const [newBody, two, five, marked, unmarked] = fixRpr(body, font, hasText ? markHere : null, thai);
   counts["2"] = (counts["2"] || 0) + two;
   counts["5"] = (counts["5"] || 0) + five;
   counts["thai-language"] = (counts["thai-language"] || 0) + marked;
   counts.unmarked = (counts.unmarked || 0) + unmarked;
-  if (newBody) head = "<w:rPr>" + newBody + "</w:rPr>";
-  else if (rpr !== null) head = inner.slice(0, restFrom);
-  return head + fixRuns(inner.slice(restFrom), font, counts, thaiLanguage, csAll);
+  if (newBody) return [start + newBody + end, inner.slice(restFrom)];
+  // a list that held nothing stays as it came; one that held the mark alone goes with it
+  return [unmarked ? "" : inner.slice(0, restFrom), inner.slice(restFrom)];
 }
 
 // The w:rPr that is a child of this element — a paragraph mark's, a numbering level's — given
 // its twins. It formats no run's text, so no marker is written into it or taken out.
 function fixOwnRpr(inner, font) {
+  let at = 0;
   for (const [name, raw] of childrenOf(inner)) {
-    if (name !== "w:rPr") continue;
+    if (name !== "w:rPr") {
+      at += raw.length;
+      continue;
+    }
     const start = new RegExp("^<w:rPr" + ATTRS + "(\\/?)>").exec(raw);
     if (start[1]) return [inner, 0];
-    const [newBody, , five] = fixRpr(raw.slice(start[0].length, raw.length - "</w:rPr>".length), font, null, false);
-    if (!five) return [inner, 0];
-    // the first w:rPr in this text is this one: what stands before it in a w:pPr or a w:lvl
-    // holds none
-    const at = inner.indexOf(raw);
-    return [inner.slice(0, at) + start[0] + newBody + "</w:rPr>" + inner.slice(at + raw.length), five];
+    const [bodyEnd] = endOf(raw, start[0].length, "w:rPr");
+    const [newBody, , five] = fixRpr(raw.slice(start[0].length, bodyEnd), font, null, false);
+    return five ? [inner.slice(0, at) + start[0] + newBody + inner.slice(at + bodyEnd), five] : [inner, 0];
   }
   return [inner, 0];
 }
@@ -7172,10 +7261,10 @@ function fixNumbering(xml, font) {
     const [innerEnd] = endOf(xml, startEnd, "w:lvl");
     let level = xml.slice(startEnd, innerEnd);
     if ([...level.matchAll(opening("w:numFmt"))].some((f) => tagAttrs(f[0]).get("w:val") === "bullet")) {
-      const fonts = new RegExp("<w:rFonts" + ATTRS + "\\/>").exec(level);
-      if (fonts !== null && fonts[0].includes('"Symbol"')) {
-        level = level.slice(0, fonts.index) + fonts[0].split('"Symbol"').join('"' + font + '"')
-          + level.slice(fonts.index + fonts[0].length);
+      const fonts = opening("w:rFonts", "").exec(level); // its start tag, however the element closes
+      const put = fonts === null ? null : fonts[0].replace(/(=[ \t\r\n]*)(?:"Symbol"|'Symbol')/g, (_, sign) => sign + '"' + font + '"');
+      if (fonts !== null && put !== fonts[0]) {
+        level = level.slice(0, fonts.index) + put + level.slice(fonts.index + fonts[0].length);
         five += 1;
       }
     }
@@ -7263,11 +7352,16 @@ function isXmlPart(name) {
   return name.startsWith("word/") && asciiLower(name).endsWith(".xml");
 }
 
-// A comment, a CDATA section or a processing instruction past the declaration: text that reads
-// like tags and is not. Word writes none of them; a part that holds one is left as it came
-// rather than edited around them.
+// the one `<?` that opens no processing instruction, after a byte-order mark or none: Word for the
+// web writes one before every part
+const RE_DECLARATION = /^\uFEFF?<\?xml[ \t\r\n][\s\S]*?\?>/;
+
+// A comment, a CDATA section or a processing instruction, wherever it stands: text that reads like
+// tags and is not. Word writes none of them; a part that holds one is left as it came rather than
+// edited around them.
 function holdsWhatIsNotMarkup(xml) {
-  return xml.includes("<!--") || xml.includes("<![CDATA[") || xml.indexOf("<?", 2) !== -1;
+  const declared = RE_DECLARATION.exec(xml);
+  return xml.includes("<!--") || xml.includes("<![CDATA[") || xml.indexOf("<?", declared === null ? 0 : declared[0].length) !== -1;
 }
 
 // The first part that writes WordprocessingML under a prefix other than `w`, or binds `w` to
@@ -7296,7 +7390,8 @@ function repairParts(allParts, findings, font, thaiLanguage, csAll) {
   const mine = new Set([...roles.text, styles, numbering, settings].filter((n) => n !== null));
   const ours = (n) => isXmlPart(n) || mine.has(n);
   const left = [...allParts.keys()].filter((n) => ours(n) && holdsWhatIsNotMarkup(fromUtf8(allParts.get(n)))).sort(byCodePoints);
-  const parts = new Map([...allParts].filter(([n]) => ours(n) && !left.includes(n)));
+  const outOfReach = new Set(left); // a set, here and in nodeRepair: a list searched per part is quadratic (D-13)
+  const parts = new Map([...allParts].filter(([n]) => ours(n) && !outOfReach.has(n)));
   const codes = new Set(findings.map((f) => f.code));
   const replace = new Map();
   const repaired = {};
@@ -7339,7 +7434,7 @@ function repairParts(allParts, findings, font, thaiLanguage, csAll) {
   // not a finding, so nothing in `codes` would ask for this pass, and taking it off is the
   // repair (ADR 0039). Asked to mark every run instead, this is the work it always was.
   if (codes.has("2") || codes.has("5") || thaiLanguage || !csAll) {
-    const [csFont, csName, why] = complexScriptFont(parts, font);
+    const [csFont, csName, why] = complexScriptFont(allParts, font); // the document's: a part left names its fonts too
     const text = new Set(roles.text); // a set: a search of a list per part was quadratic (D-13)
     for (const [name, bytes] of parts) {
       if (!text.has(name)) continue;
@@ -8731,7 +8826,8 @@ function nodeRepair(argv) {
     }
   }
   const [replace, repaired, chosen, leftNames] = repairParts(parts, before.findings, font, thaiLanguage, csAll);
-  const left = leftNames.filter((name) => before.findings.some((f) => f.part === quoted(name))).map((name) => ({ code: "left",
+  const named = new Set(before.findings.map((f) => f.part));
+  const left = leftNames.filter((name) => named.has(quoted(name))).map((name) => ({ code: "left",
     message: quoted(name) + " holds a comment, a CDATA section or a processing instruction; it is left as it came, and its findings with it" }));
   if (!replace.size && !before.findings.length) {
     // a clean file is an answer, not a fault: nothing to repair, so nothing is written
@@ -8756,6 +8852,11 @@ function nodeRepair(argv) {
     // what is wrong in a part left as it came may well be what this version repairs elsewhere
     result.error = (left.length ? "nothing was repaired: each part the warnings name is left as it came"
       : "nothing here is a repair this version makes") + "; the findings say what is wrong";
+    process.stdout.write(pyDumps(result) + "\n");
+    return 2;
+  }
+  if (ents.length > MAX_ENTRIES) {
+    result.error = "the package holds " + ents.length + " entries; this version writes " + MAX_ENTRIES + " at most, so nothing was written";
     process.stdout.write(pyDumps(result) + "\n");
     return 2;
   }
