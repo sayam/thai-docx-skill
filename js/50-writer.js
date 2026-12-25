@@ -364,7 +364,23 @@ class Writer {
     return this.runs(node.s, this.runProps(node, bold), context[0], context[1], proofless);
   }
 
-  inlines(nodes, bold) {
+  // The inlines with texts side by side that are written alike as one text, since they are one run
+  // (cause 4; writer.py's written_alike says which the reader cannot know).
+  writtenAlike(nodes, bold) {
+    const groups = [];
+    let last = null;
+    for (const n of nodes) {
+      const how = n.t === "text"
+        ? JSON.stringify([this.runProps(n, bold), n.link || null, n.title || null, Boolean(n.code || n.no_proof)]) : null;
+      if (how !== null && how === last) groups[groups.length - 1].push(n);
+      else groups.push([n]);
+      last = how;
+    }
+    return groups.map((g) => (g.length === 1 ? g[0] : { ...g[0], s: g.map((n) => n.s).join("") }));
+  }
+
+  inlines(given, bold) {
+    const nodes = this.writtenAlike(given, bold);
     // each text node's nearest letters outside it in the paragraph (writer.py says why: B-04)
     const context = nodes.map(() => ["", ""]);
     let last = "";
@@ -563,6 +579,7 @@ class Writer {
       return [[{ ...inlines[0], s: item.number + " " + inlines[0].s }, ...inlines.slice(1)], "", ""];
     }
     const text = brk ? item.number : item.number + " ";
+    if (!inlines.length && !brk) return [[{ t: "text", s: text }], "", ""]; // a heading of no words: its number is the whole of it, one run
     return [inlines, "", this.runs(text) + brk];
   }
 

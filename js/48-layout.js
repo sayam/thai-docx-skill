@@ -289,6 +289,20 @@ function imageOnly(b) {
     b.inlines.every((n) => n.t === "image" || (n.t === "text" && !stripChars(n.s, " \t")));
 }
 
+// A quotation of a comment or of link definitions alone: no paragraph of the document comes of it.
+function writesNothing(b) {
+  return b.t === "quote" && b.blocks.every(writesNothing);
+}
+
+// Every inline the blocks hold, however deep: a paragraph's, a cell's, an item's, a quotation's.
+function* inlinesIn(blocks) {
+  for (const b of blocks) {
+    yield* b.inlines || [];
+    for (const row of b.rows || []) for (const cell of row) yield* cell;
+    for (const inner of [b.blocks || [], ...(b.items || [])]) yield* inlinesIn(inner);
+  }
+}
+
 // The top-level blocks as ADR 0021 arranges them → [items, the region of each section,
 // warnings]. No region comment: no sections, and captions numbered through the document.
 function layout(doc, opts) {
@@ -328,6 +342,7 @@ function layout(doc, opts) {
       pending = b.name;
       return;
     }
+    if (writesNothing(b)) return; // a section that held it alone would have no paragraph to end in
     const heading1 = b.t === "heading" && b.level === 1;
     const item = { block: b, region: pending === null ? region : pending };
     if (sectioned && hasContent && (pending !== null || heading1)) {
@@ -356,13 +371,6 @@ function layout(doc, opts) {
       const number = headingNumber(b.level, sub, sectioned ? region : "chapters", sectioned, chapter, appendix, opts);
       if (number !== null && !opts.auto_numbering) held.more("numbers", number);
       if (number !== null) item.number = number;
-    }
-    for (const n of b.inlines || []) {
-      // FONT_SPACES is every space the input takes: a text of nothing else tells a reader nothing
-      if (n.t === "image" && !stripChars(n.alt, FONT_SPACES)) {
-        warnings.push("line " + b.line + ": the image '" + quotedPath(n.src)
-          + "' has no text between the brackets of ![]; a reader who cannot see it is told nothing");
-      }
     }
     if (b.t === "heading") {
       if (b.level > lastLevel + 1 && lastLevel) {
@@ -408,6 +416,13 @@ function layout(doc, opts) {
     }
     items.push(item);
   });
+  for (const n of inlinesIn([...blocks, ...doc.footnoteOrder.flatMap((label) => doc.footnotes.get(label))])) {
+    // FONT_SPACES is every space the input takes: a text of nothing else tells a reader nothing
+    if (n.t === "image" && !stripChars(n.alt, FONT_SPACES)) {
+      warnings.push("line " + n.line + ": the image '" + quotedPath(n.src)
+        + "' has no text between the brackets of ![]; a reader who cannot see it is told nothing");
+    }
+  }
   return [items, regions, warnings];
 }
 

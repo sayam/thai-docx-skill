@@ -185,6 +185,34 @@ def test_the_examples_to_copy_lose_no_space_at_the_end_of_a_line():
         assert any(kept in paragraph for paragraph in reads(example)), kept
 
 
+def test_a_reference_in_a_footnotes_own_text_is_said_to_stop_the_build():
+    """GitHub shows one, and a .docx has no place for it, so each page that says what a footnote is
+    or what stops the build says so."""
+    for page, times in (("markdown", 1), ("specs", 2), ("limits", 1)):
+        assert " ".join(REF[page].split()).count("in a footnote's own text") == times, page
+
+
+def test_what_text_typed_elsewhere_may_turn_into_is_said_and_is_so():
+    """The paragraph for whoever makes Markdown from a report typed elsewhere left out what such a
+    report holds most: dashes under a title, a paragraph set in by spaces, a note that opens with an
+    asterisk. Each became another block with no warning, and `1)` came out as `1.`. Every shape the
+    page names is read here, and is what the page says."""
+    from thai_docx import markdown as md
+    page = " ".join(REF["markdown"].split("**Markdown made from text that already exists**", 1)[1].split("\n\n", 1)[0].split())
+    for said, text, blocks in (
+            ("a paragraph that opens with `1.` or `1)` and a space is a list, written `1.` either way", "1) ก\n2) ข", [("list", ["1.\tก", "2.\tข"])]),
+            ("`#`, `>`, `-`, `+` or `*` at the start of a line opens a heading, a quotation or a list", "* ก\n\n# ข\n\n> ค",
+             [("list", ["ก"]), ("heading", ["ข"]), ("quote", ["ค"])]),
+            ("a line of `---` or `===` just under a line of text makes that line a heading", "ก\n---\n\nข\n====",
+             [("heading", ["ก"]), ("heading", ["ข"])]),
+            ("four spaces or a tab before a paragraph, after a blank line, make it code", "ก\n\n    ข\n\nค\n\n\tง\n\nจ\n    ฉ",
+             [("paragraph", ["ก"]), ("code", ["ข"]), ("paragraph", ["ค"]), ("code", ["ง"]), ("paragraph", ["จฉ"])]),
+            ("A backslash before the character (`1\\.`, `\\*`, `\\<`) keeps it text", "1\\. ก\n\n\\* ข\n\nค \\<ง>",
+             [("paragraph", ["1. ก"]), ("paragraph", ["* ข"]), ("paragraph", ["ค <ง>"])])):
+        assert said in page, said
+        assert [(b["t"], md.plain_text([b], numbers_are_text=True)) for b in md.parse(text).blocks] == blocks, text
+
+
 def test_a_line_numbered_in_thai_is_said_to_be_text():
     """A line that opens with `๑.` is no list item (ADR 0015: a marker's digits are ASCII), and the
     line under it joins it, as two Thai characters do. Thai text typed elsewhere is numbered so, and

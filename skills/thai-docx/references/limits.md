@@ -261,7 +261,8 @@ cannot see — a zero-width character, a soft hyphen, a direction mark or any ot
 character, or a noncharacter — but for U+200C and U+200D between two letters of a complex script
 other than Thai, which is how Persian and Devanagari spell, and which Thai never needs; a link to anything but `http`, `https` or `mailto` (a link with no
 scheme, `#top` or `other.docx`, is written as before); nesting past 100 deep; a footnote defined and never
-referenced, or defined twice; an image that is missing, is not PNG or JPEG by its bytes, is truncated, has no width or height, is
+referenced, or defined twice; a reference to a footnote in a footnote's own text, for a .docx holds
+none inside another; an image that is missing, is not PNG or JPEG by its bytes, is truncated, has no width or height, is
 remote (a URL; a drive path such as `C:\…` is a path, and read as one), is wider or taller than
 20,000 pixels, is larger than 32 MiB, or lies outside the
 Markdown's own directory unless `--allow-dir` names one — through at most 40 symbolic links; a

@@ -297,7 +297,8 @@ def _read(s: dict, value: str):
             raise refused
         if s["key"] == "font" and not value.strip(FONT_SPACES):  # spaces alone name no font
             raise refused
-        return value
+        # its Thai marks in the order the Markdown's are read in (ADR 0015); a font is found by its name as given
+        return value if s["key"] == "font" else md.nfc_thai(value)
     if how[0] in ("choice", "position"):
         if value not in how[1]:
             raise refused

@@ -25,6 +25,7 @@ import pytest
 import parity
 from test_markdown import (FENCES, HTML_OPENERS, LINKS_ON_PICTURES, LINKS_TO_ONE_ADDRESS, NUMBERED_UNDER_TEXT, REFUSED_BY_NAME,
                            WHERE_A_REFERENCE_IS_READ, fenced, titles_of)
+from test_markdown import AFTER_DEFINITIONS, AROUND_A_REFERENCE, DOT_APART_CASES, EQUATIONS, MARKED_LABELS, NOTES_IN_NOTES
 from thai_docx import markdown as md
 from thai_docx.check import FONT_SPACES
 
@@ -235,6 +236,45 @@ def test_the_reading_catches_each_old_form_put_back(tmp_path):
         assert _asked(tmp_path / name) == [], (name, text)
 
 
+# --- a list as long as the document makes it ------------------------------------------
+
+# a call that takes any number of arguments and is given the members of a list as them, `push(...lines)`;
+# not a spread within an array or an object, `[...a, ...b]`, which an engine reads one member at a
+# time, nor a function of two parameters given a list of two
+SPREAD_INTO_A_CALL = re.compile(r"\.(?:push|unshift|splice|concat|max|min|fromCharCode|fromCodePoint)"
+                                r"\((?:[^()\[\]{}]|\[[^\[\]]*\]|\([^()]*\))*?\.\.\.")
+
+
+def _spreads(source: str) -> list[int]:
+    code = re.sub(r"^[ \t]*//.*$", "", source, flags=re.M)
+    return [code.count("\n", 0, m.end()) + 1 for m in SPREAD_INTO_A_CALL.finditer(code)]
+
+
+def test_no_call_is_given_a_lists_members_as_its_arguments():
+    """The arguments of a call go on the engine's stack, 125,000 of them in Node and fewer in another
+    engine, and Python's `extend` has no such limit: a document of 130,000 lines was built by the one
+    and stopped the other. The members are pushed one by one, by `extend` in js/00-base.js."""
+    for planted in ("out.push(...lines);", "out.push(marker + lines[0], ...lines.slice(1));", "const top = Math.max(0, ...widths);",
+                    "out.push(\n  first(a),\n  ...rest\n);"):
+        assert _spreads("let a;\n" + planted) != [], planted
+    for safe in ("const all = new Set([...a, ...b]);", "out.push([\"a\", { ...tags }, 1]);", "const f = (found, ...rest) => rest;",
+                 "s.replace(RE, (found, ...rest) => rest);", "if (pair.length === 2) read(...pair);", "// out.push(...lines);"):
+        assert _spreads(safe) == [], safe
+    found = {path.name: at for path in sorted((ROOT / "js").glob("*.js")) if (at := _spreads(path.read_text(encoding="utf-8")))}
+    assert found == {}
+
+
+def test_a_document_of_more_lines_than_a_call_takes_arguments_is_read_the_same():
+    """A code block under an item's own words in a quotation, and one alone in an item, reach each of
+    the calls the text went through as arguments; a paragraph of addresses, the one in the reading."""
+    lines = 130_000
+    texts = ["> - ก\n>\n>   ```\n" + ">   a\n" * lines + ">   ```\n", "- ```\n" + "  a\n" * lines + "  ```\n", "a@b.co " * (lines // 2)]
+    js = parity.run_js({"op": "text", "texts": texts})
+    py = [md.plain_text(md.parse(text).blocks) for text in texts]
+    assert [len(paragraphs) for paragraphs in py] == [lines + 1, lines + 1, 1]
+    _same(py, js, [text[:40] for text in texts])
+
+
 # --- Markdown, build, check --------------------------------------------------------
 
 
@@ -378,7 +418,8 @@ def test_a_soft_break_after_a_dot_is_read_the_same():
     """ADR 0043: the generated corpus rarely puts a Thai dot before a line break, so the cases of
     the rule are put to both implementations here."""
     texts = ["พ.\nศ. 2569", "ปี พ.ศ.\n๒๕๖๙", "**พ**.\nศ.", "ครับ.\nต่อไป", "พ.ศ.\n2569", "Mr.\nสมชาย",
-             "สวัสดี,\nชาวโลก", "ก..\nข", "_พ_.\nศ.", "พ.\n**ศ**.", "พ.  \nศ.", "พ.<!-- x -->\nศ.", "𝐀.\nศ."]
+             "สวัสดี,\nชาวโลก", "ก..\nข", "_พ_.\nศ.", "พ.\n**ศ**.", "พ.  \nศ.", "พ.<!-- x -->\nศ.", "𝐀.\nศ.",
+             *(text for text, _ in DOT_APART_CASES)]
     js = parity.run_js({"op": "ast", "texts": texts})
     py = [parity.py_ast(t) for t in texts]
     _same(py, js, texts)
@@ -392,6 +433,45 @@ def test_the_fences_of_the_front_matter_are_read_the_same():
     py = [parity.py_ast(t) for t in texts]
     _same(py, js, texts)
     assert [read["front_matter"] == [["title", "ก"]] for read in js] == [fences for *_, fences in FENCES]
+
+
+def test_an_equation_ends_at_the_same_place():
+    """The generated corpus writes no `$$`, so each equation is put to both here, with a heading
+    under it, and one left open, which runs to the end as a fence does."""
+    texts = [text + "\n\n# ข" for text, _ in [*EQUATIONS, ("$$\nx", []), (" $$\n\tx\n\t$$ ก", [])]]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    py = [parity.py_ast(t) for t in texts]
+    _same(py, js, texts)
+    assert [read["blocks"][-1]["t"] for read in js] == ["heading"] * len(EQUATIONS) + ["code", "heading"]
+
+
+def test_what_stands_after_link_definitions_is_named_by_the_same_line():
+    """A refusal, a warning and the line of the block itself, for each shape; the generated corpus
+    writes a definition as a paragraph of its own more often than at the head of one."""
+    texts = [text.replace("@", put) for text, _ in AFTER_DEFINITIONS for put in ("<span>", "$y$", "")]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    py = [parity.py_ast(t) for t in texts]
+    _same(py, js, texts)
+    assert [read.get("line") for read in js[::3]] == [line for _, line in AFTER_DEFINITIONS]
+
+
+def test_a_footnote_whose_label_holds_marks_is_read_the_same():
+    """Both stopped as on a defect of their own: the marks of the label were paired after the label
+    was taken out of the text."""
+    texts = [around.format(label) + "\n\n[^" + label + "]: ง" for around in AROUND_A_REFERENCE for label in MARKED_LABELS]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    py = [parity.py_ast(t) for t in texts]
+    _same(py, js, texts)
+    assert {len(read.get("footnotes", ())) for read in js} == {1}
+
+
+def test_a_reference_in_the_text_of_a_footnote_is_refused_the_same():
+    """The same words at the same line, wherever in the note the reference stands."""
+    texts = [text for text, *_ in NOTES_IN_NOTES]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    py = [parity.py_ast(t) for t in texts]
+    _same(py, js, texts)
+    assert [read.get("line") for read in js] == [line for _, line, *_ in NOTES_IN_NOTES]
 
 
 def test_a_named_reference_to_a_refused_character_is_refused_the_same():

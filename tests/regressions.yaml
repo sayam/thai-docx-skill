@@ -2330,3 +2330,113 @@
   found_by: outside-review
   test:
     - tests/test_what_a_command_takes.py::test_a_path_no_system_opens_is_not_looked_up
+
+- id: V35-95
+  what: "an equation closed at the end of its last line, or with words after its closing `$$`, and a line of text that opens with `$$$`, made the rest of the document one block of code — no heading, list or table after it — in a file answered `ok`"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_an_equation_ends_where_it_is_closed_and_the_document_goes_on
+    - tests/test_js_parity.py::test_an_equation_ends_at_the_same_place
+
+- id: V35-96
+  what: "a reference to a footnote in a footnote's own text was written as a reference inside `word/footnotes.xml`: LibreOffice does not open the file, `build` and `check` answered `ok`, and a note that only a note referred to was on no page"
+  class: C1, C2
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_a_reference_in_the_text_of_a_footnote_stops_with_its_line
+    - tests/test_js_parity.py::test_a_reference_in_the_text_of_a_footnote_is_refused_the_same
+    - tests/test_build_writes_what_it_was_given.py::test_where_this_reading_and_githubs_differ_the_build_stops_at_the_line
+    - tests/test_the_docs_say_what_the_skill_does.py::test_a_reference_in_a_footnotes_own_text_is_said_to_stop_the_build
+
+- id: V35-97
+  what: "bold in part of a table's header cell, a link with no destination among other words, a link beside its own bare address and a numbered heading with no words were each two runs of one formatting side by side, so the build refused its own file with exit 1, a defect of the skill, for Markdown that is valid"
+  class: C0, C1
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_text_that_is_written_alike_is_one_run_whatever_it_was_in_the_markdown
+    - tests/test_build_writes_what_it_was_given.py::test_text_that_is_written_apart_stays_apart
+
+- id: V35-98
+  what: "a paragraph, heading, bullet, quotation or cell that holds only a footnote's mark was passed over as empty when the build read its own file back, so a file written right was refused with exit 1, a defect of the skill"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_paragraph_that_holds_only_the_mark_of_a_footnote_is_built
+
+- id: V35-99
+  what: "a footnote label with a pair of emphasis marks in it (`[^__init__]`, `[^*a*]`) stopped both implementations with an exception, exit 1, a defect of the skill, where cmark-gfm reads a footnote"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_the_marks_in_a_footnotes_label_open_and_close_nothing
+    - tests/test_oracle.py::test_a_footnote_whose_label_holds_marks_is_read_as_github_reads_it
+    - tests/test_js_parity.py::test_a_footnote_whose_label_holds_marks_is_read_the_same
+
+- id: V35-100
+  what: "the JavaScript passed the members of a list as the arguments of a call in thirteen places, so a block of more than about 125,000 lines, or 65,000 addresses in one paragraph, stopped it with exit 1, a defect of the skill, where the Python built the file"
+  class: C0, C1
+  found_by: outside-review
+  test:
+    - tests/test_js_parity.py::test_no_call_is_given_a_lists_members_as_its_arguments
+    - tests/test_js_parity.py::test_a_document_of_more_lines_than_a_call_takes_arguments_is_read_the_same
+
+- id: V35-101
+  what: "a caption's or a heading's label given by a flag with a tone mark typed before the vowel under its letter was written as typed and compared in NFC, so the build refused its own file with exit 1, a defect of the skill, and a header or footer spelled a word otherwise than the text did"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_text_given_by_a_flag_is_put_in_its_normal_form_as_the_markdowns_is
+
+- id: V35-102
+  what: "the build compared the Markdown's text in NFC with its file's text as written, so a tone mark before the vowel under its letter, written as character references or across a line break or bold, made it refuse its own file with exit 1, a defect of the skill"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_marks_that_meet_out_of_order_only_in_the_document_are_no_difference
+
+- id: V35-103
+  what: "a refusal or a warning about text after link definitions at the head of a paragraph, or of an underlined heading, named the line of the definitions, not its own"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_what_stands_after_link_definitions_is_named_by_its_own_line
+    - tests/test_markdown.py::test_a_block_after_link_definitions_begins_where_its_text_does
+    - tests/test_js_parity.py::test_what_stands_after_link_definitions_is_named_by_the_same_line
+
+- id: V35-104
+  what: "a picture with nothing between the brackets of `![]` in a list, a quotation, a table's cell or a footnote was written with an empty description and no warning, though three pages promise one, and one on a later line of a paragraph was named by the paragraph's first"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_picture_with_no_text_is_named_wherever_it_stands
+
+- id: V35-105
+  what: "in a message of 20,000 to 40,000 characters a `thai-docx grill` across the 20,000th was read by neither of the two parts, with no warning, and in a longer one too a request cut there was read as another, `from thesis-v2` as `from thesis`"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_grill_reads_a_phrase_across_the_place_a_long_message_is_cut
+    - tests/test_build_writes_what_it_was_given.py::test_grill_reads_a_request_whole_where_a_long_message_is_cut
+
+- id: V35-106
+  what: "no test held that a dot closing Thai is not read across a picture, a hard break, a footnote's mark or another soft break (ADR 0043): a build that looked past a picture, and so wrote no space after the dot, passed every test in both implementations"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_a_dot_parted_from_thai_by_a_picture_or_a_break_keeps_its_space
+    - tests/test_js_parity.py::test_a_soft_break_after_a_dot_is_read_the_same
+
+- id: V35-107
+  what: "the page on Markdown made from text typed elsewhere did not say that `*` at the start of a line opens a list, that dashes under a line make it a heading, that four spaces before a paragraph make it code, or that a list typed `1)` is written `1.`: each changes the document with no warning"
+  class: C1, C2
+  found_by: outside-review
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_what_text_typed_elsewhere_may_turn_into_is_said_and_is_so
+
+- id: V35-108
+  what: "a region that held only a quotation of a comment or of link definitions became a section with no paragraph: the Python stopped with exit 1, a defect of the skill, and the JavaScript wrote a body that begins with `w:sectPr` and answered `ok`"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_quotation_that_holds_nothing_leaves_nothing_in_the_document

@@ -201,8 +201,7 @@ const reOrderedListMarker = /^([0-9]{1,9})([.)])/;
 const reAtxHeadingMarker = /^#{1,6}(?:[ \t]+|$)/;
 const reCodeFence = /^`{3,}(?!`)(?![\s\S]*`)|^~{3,}/; // all the backticks: not tried again with one fewer each time
 const reClosingCodeFence = /^(?:`{3,}|~{3,})(?=[ \t]*$)/;
-const reMathFence = /^\$\$/;
-const reClosingMathFence = /^\$\$[ \t]*$/;
+const reMathFence = /^\$\$(?!\$)/; // `$$$` is text: no equation is opened by three
 const reSetextHeadingLine = /^(?:=+|-+)[ \t]*$/;
 const reFootnoteDef = /^\[\^([^\] ]+)\]:/;
 const reTask = /^\[([ xX])\][ \t]+/;
@@ -400,6 +399,22 @@ class BlockParser {
   }
 
   addLine() {
+    const closer = this.tip.math ? this.line.indexOf("$$", this.offset) : -1;
+    if (closer !== -1) {
+      // an equation ends at the first `$$` after the one that opened it, wherever that stands on
+      // its line, as parseMath reads one within a line; words after it are a paragraph
+      const line = this.line;
+      this.line = rstripChars(line.slice(0, closer), " \t");
+      if (this.offset < this.line.length) this.addLine();
+      this.finalize(this.tip, this.lineNumber);
+      this.line = line;
+      this.advanceOffset(closer + 2 - this.offset, false);
+      if (reNonSpace.test(line.slice(this.offset))) {
+        this.addChild("paragraph");
+        this.addLine();
+      }
+      return;
+    }
     if (this.partiallyConsumedTab) {
       this.offset += 1;
       const charsToTab = 4 - (this.column % 4);
@@ -612,18 +627,10 @@ const CONTINUE = {
     const ln = p.line;
     const indent = p.indent;
     if (c.isFenced) {
-      let closing;
-      let lengthOk;
       if (indent <= 3) {
-        const rest = ln.slice(p.nextNonspace);
-        if (c.math) {
-          closing = reClosingMathFence.exec(rest);
-          lengthOk = closing !== null;
-        } else {
-          closing = peekCh(ln, p.nextNonspace) === c.fenceChar ? reClosingCodeFence.exec(rest) : null;
-          lengthOk = closing !== null && closing[0].length >= c.fenceLength;
-        }
-        if (closing !== null && lengthOk) {
+        const rest = ln.slice(p.nextNonspace); // an equation has no fenceChar: addLine sees where it ends
+        const closing = peekCh(ln, p.nextNonspace) === c.fenceChar ? reClosingCodeFence.exec(rest) : null;
+        if (closing !== null && closing[0].length >= c.fenceLength) {
           p.lastLineLength = p.offset + indent + closing[0].length;
           p.finalize(c, p.lineNumber);
           return 2;
@@ -677,6 +684,7 @@ function takeReferences(p, b) {
     at += pos;
   }
   b.lines = b.lines.slice(dropped);
+  b.line += dropped; // the paragraph begins where what is left of it does, and is named by that line
   b.stringContent = content.slice(at);
   return at > 0 && !reNonSpace.test(b.stringContent);
 }
@@ -780,7 +788,8 @@ function startFencedCode(p) {
 
 function startMathFence(p) {
   if (!p.indented && reMathFence.test(p.line.slice(p.nextNonspace))) {
-    const rest = p.line.slice(p.nextNonspace + 2);
+    const closer = p.line.indexOf("$$", p.nextNonspace + 2);
+    if (closer !== -1 && reNonSpace.test(p.line.slice(closer + 2))) return 0; // words after `$$…$$` on its line: it stands in a line of text, where parseMath reads it
     p.closeUnmatchedBlocks();
     const c = p.addChild("code_block");
     c.isFenced = true;
@@ -789,13 +798,6 @@ function startMathFence(p) {
     p.warnings.push("line " + p.lineNumber + ": display math kept as literal LaTeX; typeset math is not written by this skill");
     p.advanceNextNonspace();
     p.advanceOffset(2, false);
-    const stripped = rstripChars(rest, " \t");
-    if (stripped.endsWith("$$") && stripWs(stripped).length > 2) {
-      c.stringContent = stripWs(stripped.slice(0, -2)) + "\n";
-      p.advanceOffset(p.line.length - p.offset, false);
-      p.finalize(c, p.lineNumber);
-      return 2;
-    }
     return 2;
   }
   return 0;
@@ -908,12 +910,15 @@ function startSetextHeading(p, container) {
       p.closeUnmatchedBlocks();
       let content = container.stringContent; // read as takeReferences reads it
       let at = 0;
+      let dropped = 0;
       while (peekCh(content, at) === "[") {
-        const pos = new InlineParser(p, container.line).parseReference(content, p.refmap, at);
+        const pos = new InlineParser(p, container.line + dropped).parseReference(content, p.refmap, at);
         if (!pos) break;
+        dropped += countChar(content, "\n", at, at + pos);
         at += pos;
       }
-      container.lines = container.lines.slice(countChar(content, "\n", 0, at));
+      container.lines = container.lines.slice(dropped);
+      container.line += dropped;
       content = content.slice(at);
       if (reNonSpace.test(content)) {
         const heading = new Node("heading", container.line);
@@ -1504,6 +1509,9 @@ class InlineParser {
     if (defined !== undefined) {
       const node = new Node("footnote_ref");
       node.label = defined.label; // the definition's, as written: one footnote, one name
+      node.line = this.lineAt(startpos);
+      // the marks in the label are paired, and so done with, while they still stand in the block
+      this.processEmphasis(opener.previousDelimiter);
       let tmp = opener.node.next;
       while (tmp !== null) {
         const nxt = tmp.next;
@@ -1511,7 +1519,6 @@ class InlineParser {
         tmp = nxt;
       }
       block.appendChild(node);
-      this.processEmphasis(opener.previousDelimiter);
       this.removeBracket();
       if (isImage) opener.node.literal = "!";
       else opener.node.unlink();
@@ -1863,7 +1870,7 @@ function splitEmails(s) {
 function splitAutolinks(s, entities) {
   const pieces = [];
   for (const [text, url] of splitUrls(s, entities || new Map())) {
-    if (url === null) pieces.push(...splitEmails(text));
+    if (url === null) extend(pieces, splitEmails(text));
     else pieces.push([text, url]);
   }
   return pieces;
@@ -1924,6 +1931,7 @@ class MdDocument {
     this.frontMatterLines = new Map(); // key -> the line it was last given on
     this.warnings = [];
     this.pending = new Map();
+    this.inNote = null; // the footnote whose text is being read
   }
 }
 
@@ -2071,6 +2079,11 @@ function toInlines(bp, block, doc) {
         }
         out.push(["image", n.destination, plainOf(n), n.title || "", n.line]);
       } else if (t === "footnote_ref") {
+        if (doc.inNote !== null) {
+          // LibreOffice opens no file that holds one, whichever note it names
+          throw new Unsupported(n.line, "footnote [^" + quoted(doc.inNote) + "] refers to footnote [^" + quoted(n.label) + "] in its own text;" +
+            " a .docx cannot hold a footnote inside a footnote: say in words which note is meant");
+        }
         if (!doc.footnotes.has(n.label)) {
           doc.footnoteOrder.push(n.label);
           doc.footnotes.set(n.label, []);
@@ -2242,7 +2255,10 @@ function toBlocks(bp, node, doc) {
       const rows = child.rows.map((row) => row.map((cell) => toInlines(bp, cell, doc)));
       out.push({ t: "table", aligns: child.aligns, rows, line: child.line });
     } else if (t === "footnote_def") {
+      const outer = doc.inNote; // one may be defined within another's quotation
+      doc.inNote = child.label;
       doc.pending.set(child.label, toBlocks(bp, child, doc));
+      doc.inNote = outer;
     }
   }
   if (node.type === "document") {
@@ -2268,8 +2284,8 @@ function plainText(blocks, numbersAreText, thai) {
   for (const b of blocks) {
     const t = b.t;
     if (t === "paragraph" || t === "heading") out.push(inlineText(b.inlines));
-    else if (t === "code") out.push(...(b.lines.length ? b.lines : [""]));
-    else if (t === "quote") out.push(...plainText(b.blocks, numbersAreText, thai));
+    else if (t === "code") extend(out, b.lines.length ? b.lines : [""]);
+    else if (t === "quote") extend(out, plainText(b.blocks, numbersAreText, thai));
     else if (t === "list") {
       for (let n = 0; n < b.items.length; n++) {
         const item = b.items[n];
@@ -2281,12 +2297,12 @@ function plainText(blocks, numbersAreText, thai) {
         }
         if (!item.length || item[0].t !== "paragraph") {
           out.push(marker);
-          out.push(...plainText(item, numbersAreText, thai));
+          extend(out, plainText(item, numbersAreText, thai));
           continue;
         }
         const lines = plainText(item, numbersAreText, thai);
-        if (lines.length) out.push(marker + lines[0], ...lines.slice(1));
-        else out.push(marker);
+        out.push(marker + (lines.length ? lines[0] : ""));
+        extend(out, lines.slice(1));
       }
     } else if (t === "table") {
       for (const row of b.rows) for (const cell of row) out.push(inlineText(cell));

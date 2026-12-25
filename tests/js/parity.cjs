@@ -3,6 +3,7 @@
 // The JavaScript implementation, driven the way tests/test_js_parity.py drives the
 // Python one, so the two can be compared. Reads one JSON request on stdin:
 //   {"op": "ast",   "texts": [...]}
+//   {"op": "text",  "texts": [...]}
 //   {"op": "build", "cases": [{"text", "args", "images": {src: base64}}]}
 //   {"op": "check", "packages": [base64, ...]}
 //   {"op": "cli",   "runs": [[argument, ...], ...]}
@@ -31,6 +32,15 @@ const req = JSON.parse(fs.readFileSync(0, "utf8"));
 let out;
 if (req.op === "ast") {
   out = req.texts.map(astOf);
+} else if (req.op === "text") {
+  // the text of each paragraph, as the build expects it of the package
+  out = req.texts.map((text) => {
+    try {
+      return T.plainText(T.parseMarkdown(text).blocks);
+    } catch (e) {
+      return { crash: String(e && e.stack).slice(0, 300) };
+    }
+  });
 } else if (req.op === "build") {
   out = req.cases.map((c) => {
     try {

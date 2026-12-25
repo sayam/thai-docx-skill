@@ -252,8 +252,7 @@ re_ordered_list_marker = re.compile("^([0-9]{1,9})([.)])")
 re_atx_heading_marker = re.compile("^#{1,6}(?:[ \\t]+|$)")
 re_code_fence = re.compile("^`{3,}(?!`)(?![\\s\\S]*`)|^~{3,}")  # all the backticks: not tried again with one fewer each time
 re_closing_code_fence = re.compile("^(?:`{3,}|~{3,})(?=[ \\t]*$)")
-re_math_fence = re.compile("^\\$\\$")
-re_closing_math_fence = re.compile("^\\$\\$[ \\t]*$")
+re_math_fence = re.compile("^\\$\\$(?!\\$)")  # `$$$` is text: no equation is opened by three
 re_setext_heading_line = re.compile("^(?:=+|-+)[ \\t]*$")
 re_footnote_def = re.compile("^\\[\\^([^\\] ]+)\\]:")
 re_task = re.compile("^\\[([ xX])\\][ \\t]+")
@@ -463,6 +462,20 @@ class BlockParser:
     # -- tree --
 
     def add_line(self) -> None:
+        closer = self.line.find("$$", self.offset) if self.tip.math else -1
+        if closer != -1:
+            # an equation ends at the first `$$` after the one that opened it, wherever that stands on
+            # its line, as parse_math reads one within a line; words after it are a paragraph
+            line, self.line = self.line, self.line[:closer].rstrip(" \t")
+            if self.offset < len(self.line):
+                self.add_line()
+            self.finalize(self.tip, self.line_number)
+            self.line = line
+            self.advance_offset(closer + 2 - self.offset, False)
+            if re_non_space.search(line[self.offset:]):
+                self.add_child("paragraph")
+                self.add_line()
+            return
         if self.partially_consumed_tab:
             self.offset += 1
             chars_to_tab = 4 - (self.column % 4)
@@ -680,16 +693,10 @@ def _continue_code_block(p, c):
     ln = p.line
     indent = p.indent
     if c.is_fenced:
-        closing = None
         if indent <= 3:
-            rest = ln[p.next_nonspace:]
-            if c.math:
-                closing = re_closing_math_fence.match(rest)
-                length_ok = closing is not None
-            else:
-                closing = re_closing_code_fence.match(rest) if _peek(ln, p.next_nonspace) == c.fence_char else None
-                length_ok = closing is not None and len(closing.group(0)) >= c.fence_length
-            if closing is not None and length_ok:
+            rest = ln[p.next_nonspace:]  # an equation has no fence_char: add_line sees where it ends
+            closing = re_closing_code_fence.match(rest) if _peek(ln, p.next_nonspace) == c.fence_char else None
+            if closing is not None and len(closing.group(0)) >= c.fence_length:
                 p.last_line_length = p.offset + indent + len(closing.group(0))
                 p.finalize(c, p.line_number)
                 return 2
@@ -764,6 +771,7 @@ def _take_references(p, b) -> bool:
         dropped += content.count("\n", at, at + pos)
         at += pos
     b.lines = b.lines[dropped:]
+    b.line += dropped  # the paragraph begins where what is left of it does, and is named by that line
     b.string_content = content[at:]
     return at > 0 and not re_non_space.search(b.string_content)
 
@@ -880,7 +888,9 @@ def _start_fenced_code(p, container):
 
 def _start_math_fence(p, container):
     if not p.indented and re_math_fence.match(p.line[p.next_nonspace:]):
-        rest = p.line[p.next_nonspace + 2:]
+        closer = p.line.find("$$", p.next_nonspace + 2)
+        if closer != -1 and re_non_space.search(p.line[closer + 2:]):
+            return 0  # words after `$$…$$` on its line: it stands in a line of text, where parse_math reads it
         p.close_unmatched_blocks()
         c = p.add_child("code_block")
         c.is_fenced = True
@@ -889,13 +899,6 @@ def _start_math_fence(p, container):
         p.warnings.append(f"line {p.line_number}: display math kept as literal LaTeX; typeset math is not written by this skill")
         p.advance_next_nonspace()
         p.advance_offset(2, False)
-        stripped = rest.rstrip(" \t")
-        if stripped.endswith("$$") and len(strip_ws(stripped)) > 2:
-            # $$ ... $$ on one line
-            c.string_content = strip_ws(stripped[:-2]) + "\n"
-            p.advance_offset(len(p.line) - p.offset, False)
-            p.finalize(c, p.line_number)
-            return 2
         return 2
     return 0
 
@@ -1012,13 +1015,15 @@ def _start_setext_heading(p, container):
         m = re_setext_heading_line.match(p.line[p.next_nonspace:])
         if m:
             p.close_unmatched_blocks()
-            content, at = container.string_content, 0  # read as _take_references reads it
+            content, at, dropped = container.string_content, 0, 0  # read as _take_references reads it
             while _peek(content, at) == "[":
-                pos = InlineParser(p, container.line).parse_reference(content, p.refmap, at)
+                pos = InlineParser(p, container.line + dropped).parse_reference(content, p.refmap, at)
                 if not pos:
                     break
+                dropped += content.count("\n", at, at + pos)
                 at += pos
-            container.lines = container.lines[content.count("\n", 0, at):]
+            container.lines = container.lines[dropped:]
+            container.line += dropped
             content = content[at:]
             if re_non_space.search(content):
                 heading = Node("heading", container.line)
@@ -1631,13 +1636,15 @@ class InlineParser:
         if defined is not None:
             node = Node("footnote_ref")
             node.label = defined.label  # the definition's, as written: one footnote, one name
+            node.line = self.line_at(startpos)
+            # the marks in the label are paired, and so done with, while they still stand in the block
+            self.process_emphasis(opener.previous_delimiter)
             tmp = opener.node.next
             while tmp is not None:
                 nxt = tmp.next
                 tmp.unlink()
                 tmp = nxt
             block.append_child(node)
-            self.process_emphasis(opener.previous_delimiter)
             self.remove_bracket()
             if is_image:
                 opener.node.literal = "!"
@@ -2037,6 +2044,7 @@ class Document:
         self.front_matter_lines: dict[str, int] = {}  # key -> the line it was last given on
         self.warnings: list[str] = []
         self.pending: dict[str, list[dict]] = {}
+        self.in_note: str | None = None  # the footnote whose text is being read
 
 
 def parse(text: str) -> Document:
@@ -2185,6 +2193,10 @@ def _inlines(bp: BlockParser, block: Node, doc: Document) -> list[dict]:
                                        + "' is not written, only the picture; it led to '" + quoted_address(link) + "'")
                 out.append(("image", n.destination, _plain(n), n.title or "", n.line))
             elif t == "footnote_ref":
+                if doc.in_note is not None:
+                    # LibreOffice opens no file that holds one, whichever note it names
+                    raise Unsupported(n.line, f"footnote [^{quoted(doc.in_note)}] refers to footnote [^{quoted(n.label)}] in its own text;"
+                                      " a .docx cannot hold a footnote inside a footnote: say in words which note is meant")
                 if n.label not in doc.footnotes:
                     doc.footnote_order.append(n.label)
                     doc.footnotes[n.label] = []  # filled after the body, in reference order
@@ -2370,7 +2382,9 @@ def _blocks(bp: BlockParser, node: Node, doc: Document) -> list[dict]:
             out.append({"t": "table", "aligns": child.aligns, "rows": rows, "line": child.line})
         elif t == "footnote_def":
             # footnote bodies are collected; their references may come later
+            outer, doc.in_note = doc.in_note, child.label  # one may be defined within another's quotation
             doc.pending[child.label] = _blocks(bp, child, doc)
+            doc.in_note = outer
     if node.type == "document":
         for label in doc.footnote_order:
             doc.footnotes[label] = doc.pending[label]

@@ -176,7 +176,8 @@ function readSetting(s, value) {
     for (const c of value) if (how[2].includes(c) || forbiddenChar(c) !== null) bad = true;
     if (s.key === "font" && fontStripped([...value]).length === 0) bad = true; // spaces alone name no font
     if (bad) throw refused();
-    return value;
+    // its Thai marks in the order the Markdown's are read in (ADR 0015); a font is found by its name as given
+    return s.key === "font" ? value : nfcThai(value);
   }
   if (how[0] === "choice" || how[0] === "position") {
     if (!how[1].includes(value)) throw refused();

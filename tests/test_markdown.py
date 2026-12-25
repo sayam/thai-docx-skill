@@ -67,6 +67,20 @@ def test_a_dot_closing_thai_in_another_run_still_joins():
     assert "".join(n[0] for n in inl("**พ**.\nศ.") if len(n) == 3) == "พ.ศ."
 
 
+# the Thai character must stand just before the dot in the text: nothing that is not text is looked past
+DOT_APART_CASES = [
+    ("ก![ข](p.png).\nค", [("ก", "", None), ("image",), (". ค", "", None)]),
+    ("ก  \n.\nค", [("ก", "", None), ("hardbreak",), (". ค", "", None)]),
+    ("ก[^1].\nค\n\n[^1]: ง", [("ก", "", None), ("footnote_ref",), (". ค", "", None)]),
+    ("ก\n.\nค", [("ก . ค", "", None)]),
+]
+
+
+@pytest.mark.parametrize("text,expected", DOT_APART_CASES)
+def test_a_dot_parted_from_thai_by_a_picture_or_a_break_keeps_its_space(text, expected):
+    assert inl(text) == expected
+
+
 @pytest.mark.parametrize("text", ["ก  \nข", "ก\\\nข", "ก<br>ข", "ก<br/>ข"])
 def test_hard_breaks(text):
     assert inl(text) == [("ก", "", None), ("hardbreak",), ("ข", "", None)]
@@ -434,6 +448,60 @@ def test_math_is_literal_code_with_a_warning_and_currency_is_not():
     assert [w.split(":")[0] for w in doc.warnings] == ["line 1", "line 3"]
 
 
+# link definitions at the head of a paragraph or of an underlined heading, and the line `@` is on after them
+AFTER_DEFINITIONS = [
+    ("[a]: /1\nก [a] @", 2),
+    ("[a]: /1\n[b]: /2 \"ข\"\n[c]:\n/3\nก\nข @ [a] [b] [c]", 6),
+    ("[a]: /1\n[b]: /2\nก @ [a] [b]\n===", 3),
+    ("ก\n\n[a]: /1\nข\n@ [a]\n---", 5),
+    ("- ก\n\n  [a]: /1\n  ข @ [a]", 4),
+    ("> [a]: /1\n> ก [a] @\n> ---", 2),
+    ("ก[^1]\n\n[^1]: [a]: /1\n    ข @ [a]", 4),
+]
+
+
+@pytest.mark.parametrize("text,line", AFTER_DEFINITIONS)
+def test_what_stands_after_link_definitions_is_named_by_its_own_line(text, line):
+    with pytest.raises(md.Unsupported) as e:
+        md.parse(text.replace("@", "<span>"))
+    assert e.value.line == line
+    assert [w.split(":")[0] for w in md.parse(text.replace("@", "$y$")).warnings] == [f"line {line}"]
+
+
+def test_a_block_after_link_definitions_begins_where_its_text_does():
+    doc = md.parse("[a]: /1\n[b]: /2\nก\n===\n\n[c]: /3\nข")
+    assert [(b["t"], b["line"]) for b in doc.blocks] == [("heading", 3), ("paragraph", 7)]
+    assert [w.split(" is never")[0] for w in doc.warnings] == [
+        "line 1: the link definition [a]", "line 2: the link definition [b]", "line 6: the link definition [c]"]
+
+
+# an equation on lines of its own, and the blocks it is read as: it ends at the first `$$` after the
+# one that opened it, wherever that stands on its line, and words after it are text
+EQUATIONS = [
+    ("$$x^2$$", [("code", ["x^2"])]),
+    ("$$\nx^2\n$$", [("code", ["x^2"])]),
+    ("$$\\begin{aligned}\na &= b \\\\\n  c &= d\n\\end{aligned}$$", [("code", ["\\begin{aligned}", "a &= b \\\\", "  c &= d", "\\end{aligned}"])]),
+    ("ดังนี้\n$$\n  x = 1 $$", [("paragraph", ["ดังนี้"]), ("code", ["  x = 1"])]),
+    ("$$\nx = 1\n$$ (1)", [("code", ["x = 1"]), ("paragraph", ["(1)"])]),
+    ("$$\nx\n    = 1$$, เมื่อ\nx เป็นจำนวนเต็ม", [("code", ["x", "    = 1"]), ("paragraph", [", เมื่อ x เป็นจำนวนเต็ม"])]),
+    ("$$\nx = 1\n$$ - ข้อความ", [("code", ["x = 1"]), ("paragraph", ["- ข้อความ"])]),
+    ("$$ $$", [("code", [""])]),
+    ("พื้นที่คือ\n$$x^2$$ ตารางหน่วย", [("paragraph", ["พื้นที่คือ x^2 ตารางหน่วย"])]),
+    ("$$a$$ และ $$b$$", [("paragraph", ["a และ b"])]),
+    ("$$$ ราคาแพงมาก", [("paragraph", ["$$$ ราคาแพงมาก"])]),
+    ("> $$\n> x$$ ต่อ", [("quote", ["x", "ต่อ"])]),
+    ("- $$x$$ คือพื้นที่\n- $$\n  y$$\n- ข้อสาม", [("list", ["x คือพื้นที่", "", "y", "ข้อสาม"])]),
+    ("| ก | ข |\n|---|---|\n$$x$$ | 1\n2 | 3", [("table", ["ก", "ข", "x", "1", "2", "3"])]),
+]
+
+
+@pytest.mark.parametrize("text,blocks", EQUATIONS)
+def test_an_equation_ends_where_it_is_closed_and_the_document_goes_on(text, blocks):
+    after = [("heading", ["หัวข้อถัดไป"]), ("paragraph", ["เนื้อหา"])]
+    read = [(b["t"], md.plain_text([b])) for b in md.parse(text + "\n\n# หัวข้อถัดไป\n\nเนื้อหา").blocks]
+    assert read == blocks + after
+
+
 def test_footnote_reference_and_definition():
     doc = md.parse("a[^n] b\n\n[^n]: note **x**\n    more\n")
     assert doc.blocks[0]["inlines"][1] == {"t": "footnote_ref", "label": "n", "id": 1}
@@ -448,6 +516,45 @@ def test_undefined_footnote_is_text_and_duplicates_stop():
     with pytest.raises(md.Unsupported, match="never referenced") as e:
         md.parse("a\n\n[^x]: never used")
     assert e.value.line == 3
+
+
+# a footnote's label is a name and not text: the marks in it open nothing and close nothing, wherever
+# the reference stands, as cmark-gfm reads it (tests/test_oracle.py holds each pair to it)
+MARKED_LABELS = ("*a*", "_a_", "**a**", "~~a~~", "__init__", "x*y*z", "*a", "a_b_c", "***ก***", "_a*b_c*", "a`b")
+AROUND_A_REFERENCE = ("ก[^{}] ข", "**ก [^{}] ข** ค", "*ก [^{}] ข* ค*", "*[^{}] ก", "~~ก[^{}]~~ *ข*", "![^{}] ก", "[ก [^{}]](/u) _ข_")
+
+
+@pytest.mark.parametrize("label", MARKED_LABELS)
+def test_the_marks_in_a_footnotes_label_open_and_close_nothing(label):
+    for around in AROUND_A_REFERENCE:
+        text = around.format(label) + "\n\n[^" + label + "]: ง"
+        assert inl(text) == inl(around.format("n") + "\n\n[^n]: ง"), text
+        assert md.parse(text).footnote_order == [label], text
+
+
+# a reference in the text of a footnote: its line, the footnote it stands in and the one it names
+NOTES_IN_NOTES = [
+    ("ก[^a]\n\n[^a]: ดู [^a]", 3, "a", "a"),
+    ("ก[^a]\n\n[^a]: ดู [^b]\n\n[^b]: ข", 3, "a", "b"),
+    ("ก[^1] ข[^2]\n\n[^1]: สมชาย ใจดี, 2560\n\n[^2]: ดูเชิงอรรถ\n[^1] ประกอบ", 6, "2", "1"),
+    ("ก\n\n[^a]: ดู [^b]\n\n[^b]: ดู [^a]", 3, "a", "b"),
+    ("ก[^a] ข[^b]\n\n[^a]: ค\n\n    - ง\n    - **ดู [^B]**\n\n[^b]: จ", 6, "a", "b"),
+    ("ก[^a]\n\n[^a]: ค\n\n    | ง |\n    |---|\n    | ดู[^b] |\n\n[^b]: จ", 7, "a", "b"),
+    ("ก[^a] ข[^b]\n\n[^a]: ค\n\n    > [^b]: ง\n\n    ดู ![^b]", 7, "a", "b"),
+]
+
+
+@pytest.mark.parametrize("text,line,note,named", NOTES_IN_NOTES)
+def test_a_reference_in_the_text_of_a_footnote_stops_with_its_line(text, line, note, named):
+    with pytest.raises(md.Unsupported) as e:
+        md.parse(text)
+    assert (e.value.line, e.value.what) == (line, f"footnote [^{note}] refers to footnote [^{named}] in its own text; a .docx cannot"
+                                            " hold a footnote inside a footnote: say in words which note is meant")
+
+
+def test_what_only_looks_like_a_reference_in_a_footnote_is_its_text():
+    doc = md.parse("ก[^a] ข[^b]\n\n[^a]: `[^b]` \\[^b] [^c]\n\n    ค\n\n[^b]: ง")
+    assert md.plain_text(doc.footnotes["a"]) == ["[^b] [^b] [^c]", "ค"] and doc.footnote_order == ["a", "b"]
 
 
 # --- decisions the reference implementations settled (ADR 0015) ---

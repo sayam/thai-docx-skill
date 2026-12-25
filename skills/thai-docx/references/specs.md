@@ -76,7 +76,7 @@ That block builds with no warning. Everything below says what else is possible.
 | code | three backticks, or four spaces |
 | table | `\| … \|` with `---`, `---:` or `:---:` for alignment |
 | rule | `---` |
-| footnote | `[^name]` where it is read, `[^name]: text` anywhere |
+| footnote | `[^name]` where it is read, but not in a footnote's own text; `[^name]: text` anywhere |
 | image | `![alt](file.png)` — PNG or JPEG, in the Markdown's folder or below it; a name that holds a space goes in angle brackets, `![alt](<my picture.png>)` |
 
 ## Inline
@@ -128,6 +128,7 @@ It stops rather than writes a file it is unsure of, and names the line — for a
 - a character a reader cannot see: a zero-width character, a soft hyphen, a direction mark, any
   other format character, a noncharacter — but for U+200C and U+200D between two letters of a
   complex script other than Thai;
+- a reference to a footnote in a footnote's own text;
 - blocks or inline formatting nested more than 100 deep;
 - a footnote defined but never referenced, or defined twice; a table row with more cells than its
   header; region comments out of order or twice;

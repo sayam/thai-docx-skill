@@ -17,6 +17,7 @@ import shutil
 import pytest
 
 import oracle
+from test_markdown import AROUND_A_REFERENCE, MARKED_LABELS
 from thai_docx import markdown as md
 
 CORE_DOCS = 1500
@@ -100,6 +101,15 @@ def test_a_link_label_is_as_long_as_the_markdown_page_says_to_each_reader():
         assert paragraphs(lambda text: oracle.ours_canon(md.parse(text), core=True), ours) == [1, 2], letter
         assert paragraphs(lambda text: oracle.cm_canon_many([text])[0], commonmark_js) == [1, 2], letter
         assert paragraphs(oracle.gfm_canon, github) == [1, 2], letter
+
+
+def test_a_footnote_whose_label_holds_marks_is_read_as_github_reads_it():
+    """The generated corpus labels its footnotes with letters and digits, so labels with pairs of
+    marks in them are put to cmark-gfm here, in every place a reference may stand."""
+    for around in AROUND_A_REFERENCE:
+        for label in MARKED_LABELS:
+            text = around.format(label) + "\n\n[^" + label + "]: ง\n"
+            assert oracle.ours_canon(md.parse(text)) == oracle.gfm_canon(text), text
 
 
 @pytest.mark.parametrize("text,checked", [("- [ ] a", False), ("- [x] a", True), ("- [X] a", True), ("- [ ] a [x]", False)])
