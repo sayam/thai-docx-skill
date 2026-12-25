@@ -309,14 +309,27 @@ function profileValidate(data, where) {
   return data;
 }
 
-// Where a name is looked for, first match winning (ADR 0024, 0040).
+// The user's home as Python's expanduser("~") gives it, or null where the system gives none: Node
+// throws there, and Python hands back the `~` it was given, as it does where HOME is `~` itself. An
+// empty HOME is the root in Python.
+function profileHome() {
+  let home;
+  try {
+    home = require("os").homedir();
+  } catch {
+    return null;
+  }
+  return /^~\/*$/.test(home) ? null : home || "/";
+}
+
+// Where a name is looked for, first match winning (ADR 0024, 0040); no home, no such place.
 function profileDirectories() {
   const path = require("path");
-  const os = require("os");
   const skill = path.resolve(__dirname, "..");
+  const home = profileHome();
   return [
     ["project", path.join(path.resolve("."), PROFILE_DIR, "profiles")],
-    ["home", path.join(os.homedir(), PROFILE_DIR, "profiles")],
+    ...(home === null ? [] : [["home", path.join(home, PROFILE_DIR, "profiles")]]),
     ["skill", path.join(skill, "profiles")],
   ];
 }
@@ -344,6 +357,15 @@ function profilePathString(p) {
   if (path.sep !== "/") return p;
   const root = p.startsWith("//") && !p.startsWith("///") ? "//" : p.startsWith("/") ? "/" : "";
   return root + p.split("/").filter((x) => x !== "" && x !== ".").join("/") || ".";
+}
+
+// The name of a profile's file without its last extension, whatever that is, as pathlib's stem
+// gives it in Python: a file with no id is named by it, and so is what `export` writes. A dot that
+// begins the name or ends it begins no extension.
+function profileStem(p) {
+  const name = require("path").basename(p);
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && dot < name.length - 1 ? name.slice(0, dot) : name;
 }
 
 function profileFind(name) {
@@ -398,8 +420,9 @@ function profileIsFile(p) {
 // The whole file or none of it: written beside the target, then put in its place, so a
 // write that fails leaves the profile that was there as it was. `given` is the file the profile
 // was read from, or null: one that stands where the writer first writes, which it clears, is
-// refused. Only the two profile folders are made when missing (ADR 0040); `export` writes where
-// it is told (`./NAME.json` when told nothing), or nowhere.
+// refused. The folders a profile is kept in are made when missing, and so is a home that is not
+// there yet, with the folders above it (ADR 0040); `export` makes none: it writes where it is told
+// (`./NAME.json` when told nothing), or nowhere.
 function profileWrite(profile, p, given, makeFolder = true) {
   const fs = require("fs");
   const path = require("path");
@@ -409,17 +432,18 @@ function profileWrite(profile, p, given, makeFolder = true) {
     throw new ProfileError("cannot write " + p + ": it is first written as " + partial +
       ", which is the profile file given; give the new one another name");
   }
-  // the folder itself, never one a link points to (profiles.py says why)
-  if (makeFolder) {
-    for (const folder of [path.dirname(path.dirname(p)), path.dirname(p)]) {
-      const link = fs.lstatSync(folder, { throwIfNoEntry: false }); // not there yet: made below
-      if (link !== undefined && link.isSymbolicLink()) throw new ProfileError("cannot write " + p + ": " + folder + " is a link; a profile is written into the folder itself, never through a link");
-    }
-  }
   try {
-    if (makeFolder) fs.mkdirSync(path.dirname(p), { recursive: true });
+    if (makeFolder) {
+      // the folder itself, never one a link points to, nor one that may not be looked at (profiles.py says why)
+      for (const folder of [path.dirname(path.dirname(p)), path.dirname(p)]) {
+        const link = fs.lstatSync(folder, { throwIfNoEntry: false }); // not there yet: made below
+        if (link !== undefined && link.isSymbolicLink()) throw new ProfileError("cannot write " + p + ": " + folder + " is a link; a profile is written into the folder itself, never through a link");
+      }
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+    }
     writeWhole(fs, p, data); // never through a link planted as NAME.json.partial
   } catch (e) {
+    if (e instanceof ProfileError) throw e;
     throw new ProfileError("cannot write " + p + ": " + osError(e, "cannot be written"));
   }
 }
@@ -431,24 +455,26 @@ function plainFileName(fileName) {
   return plain ? fileName : "FILE.json";
 }
 
+// The place a profile of this name is written to, and its file there: the user's home, or the
+// project where that is asked for or there is no home.
 function profileTarget(name, project) {
   const path = require("path");
   profileCheckName(name);
-  const where = project ? "project" : "home";
-  const directory = profileDirectories().find(([w]) => w === where)[1];
-  return path.join(directory, name + ".json");
+  const places = new Map(profileDirectories());
+  const where = project || !places.has("home") ? "project" : "home";
+  return [where, path.join(places.get(where), name + ".json")];
 }
 
-// Every profile found, in search order; a name found twice says which one a build uses. What a
-// row shows, an agent reads — listing() in thai_docx/profiles.py says what: a stem that is not a
-// name is not read and is shown through quoted() with an error; a title through quoted(); at most
-// PROFILE_LISTED rows of each place, in the order of the names' code points, the rest counted.
+// Every profile found, in search order; a name found twice says which one a build uses: the one
+// profileFind finds. What a row shows, an agent reads — listing() in thai_docx/profiles.py says
+// what: a stem that is not a name is not read and is shown through quoted() with an error; a title
+// through quoted(); at most PROFILE_LISTED rows of each place, in the order of the names' code
+// points, the rest counted.
 function profileListing() {
   const fs = require("fs");
   const path = require("path");
   const out = [];
   const omitted = [];
-  const seen = new Set();
   for (const [where, directory] of profileDirectories()) {
     let names;
     try {
@@ -478,8 +504,12 @@ function profileListing() {
         if (!(e instanceof ProfileError)) throw e;
         row = { name, where, path: p, error: e.what };
       }
-      row.used = !seen.has(name);
-      seen.add(name);
+      try {
+        row.used = profileFind(name)[1] === p;
+      } catch (e) {
+        if (!(e instanceof ProfileError)) throw e;
+        row.used = false; // a folder of that name, or a link to nothing, and no profile behind it
+      }
       out.push(row);
     }
   }
@@ -582,7 +612,7 @@ function profileRun(argv) {
     const [where, p] = profileFind(rest[0]);
     const data = profileRead(p);
     const [opts] = parseArgs(profileAsFlags(data.settings).concat(["in.md", "out.docx"]));
-    return { ok: true, name: path.basename(p, ".json"), where, path: p, settings: data.settings,
+    return { ok: true, name: profileStem(p), where, path: p, settings: data.settings,
       resolved: settingsJson(opts), sha256: profileDigest(data.settings) };
   }
   if (command === "save" && rest.length) {
@@ -604,25 +634,25 @@ function profileRun(argv) {
       throw new ProfileError(e.what);
     }
     let profile = { schema: PROFILE_SCHEMA, id: name, settings: profileSettingsOf(opts) };
-    const p = profileTarget(name, project);
+    const [where, p] = profileTarget(name, project);
     const existed = profileIsFile(p);
     // saved over the very file it starts from, it keeps what its owner wrote about it (profiles.py says why)
     if (given !== null && sameFile(require("fs"), given, p)) profile = { ...data, ...profile };
     profileWrite(profile, p, given);
-    return profileReplacing({ ok: true, name, where: project ? "project" : "home", path: p, replaced: existed,
+    return profileReplacing({ ok: true, name, where, path: p, replaced: existed,
       settings: profile.settings, sha256: profileDigest(profile.settings) });
   }
   if (command === "export" && rest.length >= 1 && rest.length <= 2) {
     const [, p] = profileFind(rest[0]);
     const data = profileRead(p);
-    const name = path.basename(p, ".json");
+    const name = profileStem(p);
     const out = rest.length === 2 ? profilePathString(rest[1]) : name + ".json";
     profileWrite(data, out, p, false);
     return { ok: true, name, path: out, sha256: profileDigest(data.settings),
       share: "send this file; the other side runs `thai_docx profile import " + plainFileName(path.basename(out)) + "`" };
   }
   if (command === "import" && rest.length) {
-    const source = rest[0];
+    const source = profilePathString(rest[0]);
     rest = rest.slice(1);
     const project = rest.includes("--project");
     rest = rest.filter((a) => a !== "--project");
@@ -631,12 +661,12 @@ function profileRun(argv) {
     if (rest.length) throw new ProfileError(PROFILE_USAGE);
     if (name !== null) profileCheckName(name); // a name the user typed is judged before the file is read
     const data = profileRead(source);
-    if (name === null) name = String(data.id === undefined || data.id === null ? path.basename(source, ".json") : data.id);
+    if (name === null) name = String(data.id === undefined || data.id === null ? profileStem(source) : data.id);
     data.id = name; // profileTarget judges the name
-    const p = profileTarget(name, project);
+    const [where, p] = profileTarget(name, project);
     const existed = profileIsFile(p);
     profileWrite(data, p, source);
-    return profileReplacing({ ok: true, name, where: project ? "project" : "home", path: p, replaced: existed,
+    return profileReplacing({ ok: true, name, where, path: p, replaced: existed,
       settings: data.settings, sha256: profileDigest(data.settings) });
   }
   throw new ProfileError(PROFILE_USAGE);
@@ -644,13 +674,12 @@ function profileRun(argv) {
 
 // `--profile NAME` → the profile's flags before the rest, and what to report.
 function profileExpand(argv) {
-  const path = require("path");
   const [withoutDefaults, reset] = profileTakeDefaults(argv.slice());
   const [rest, name] = profileTakeFlag(withoutDefaults, "--profile");
   if (name === null) return [rest, null, new Set()];
   const [where, p] = profileFind(name);
   const data = profileRead(p);
-  const used = { name: path.basename(p, ".json"), where, path: p, sha256: profileDigest(data.settings) };
+  const used = { name: profileStem(p), where, path: p, sha256: profileDigest(data.settings) };
   const given = profileWithout(data.settings, reset);
   // the profile's settings no flag typed after it names (profiles.py's expand says why: B-15)
   const typed = new Set(SETTINGS.filter((s) => rest.some((a) => a === s.flag || a.startsWith(s.flag + "="))).map((s) => s.key));

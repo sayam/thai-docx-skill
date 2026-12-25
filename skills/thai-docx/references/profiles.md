@@ -52,7 +52,8 @@ to those 31, and names, under `--font`, the name given and the name it wrote.
 - **Building:** a build that used a profile reports it under `"profile"`; say the name, and
   read the settings from `"settings"` as always.
 - **No home directory** (a chat app's container): the saved file is at the `"path"` printed
-  — give it to the user to keep, and say to attach it next time.
+  — give it to the user to keep, and say to attach it next time. Where the system names no home at
+  all, that path is in the working folder, and `"where"` is `"project"`.
 
 ## The rules
 
@@ -63,10 +64,11 @@ to those 31, and names, under `--font`, the name given and the name it wrote.
   when offering it. `profile save NAME --from thesis` starts a user's own from it, and
   `examples/README.md` says which parts of a document a profile holds and which belong to the
   Markdown itself.
-- **`save` and `import` write** to `~/.thai-docx/profiles/` — with `--project`, to
-  `./.thai-docx/profiles/`. Nowhere else; a name is a name, never a path: letters — Thai among
-  them, with its marks — digits, `-` and `_`, 1 to 64 of them, never starting with `-`. A file is
-  written whole or not at all: a save that fails leaves the profile that was there as it was.
+- **`save` and `import` write** to `~/.thai-docx/profiles/` — with `--project`, or where the system
+  names no home, to `./.thai-docx/profiles/`. Nowhere else; a name is a name, never a path:
+  letters — Thai among them, with its marks — digits, `-` and `_`, 1 to 64 of them, never starting
+  with `-`. A file is written whole or not at all: a save that fails leaves the profile that was
+  there as it was.
   It is written as `NAME.json.partial` first, so `save`, `import` and `export` refuse to make a
   profile from the file that stands there (exit 2): give the new one another name. A profile saved
   over itself, `save NAME --from NAME`, keeps the title, description, version, source and maintainer

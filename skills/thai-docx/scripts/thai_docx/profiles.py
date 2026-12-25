@@ -186,14 +186,14 @@ def validate(data, where: str) -> dict:
 
 
 def directories(skill: pathlib.Path | None = None) -> list[tuple[str, pathlib.Path]]:
-    """Where a name is looked for, first match winning (ADR 0024, 0040)."""
+    """Where a name is looked for, first match winning (ADR 0024, 0040). Where the system gives no
+    home — a container whose user has none — there is no such place."""
     skill = skill or pathlib.Path(__file__).resolve().parent.parent.parent
+    places = [("project", pathlib.Path(".").resolve() / DIR_NAME / "profiles")]
     home = os.path.expanduser("~")
-    return [
-        ("project", pathlib.Path(".").resolve() / DIR_NAME / "profiles"),
-        ("home", pathlib.Path(home) / DIR_NAME / "profiles"),
-        ("skill", skill / "profiles"),
-    ]
+    if home != "~":  # handed back as it was given: no home, and as a path a folder named ~ right here
+        places.append(("home", pathlib.Path(home) / DIR_NAME / "profiles"))
+    return [*places, ("skill", skill / "profiles")]
 
 
 def is_path(name: str) -> bool:
@@ -220,7 +220,10 @@ def find(name: str) -> tuple[str, pathlib.Path]:
     check_name(name)
     for where, directory in directories():
         path = directory / (name + ".json")
-        if path.is_file():
+        # os.path asks what is there, here and below, and not pathlib: what the system will not look
+        # at — a name longer than a file's may be, a home the user may not enter — is not there, as
+        # Node has it, where Path.is_file raises
+        if os.path.isfile(path):
             return where, path
     raise ProfileError("no profile named '" + name + "'; `thai_docx profile list` shows the ones there are")
 
@@ -275,34 +278,36 @@ def write(profile: dict, path: pathlib.Path, given: pathlib.Path | None, make_fo
     """The whole file or none of it: written beside the target, then put in its place, so
     a write that fails leaves the profile that was there as it was. `given` is the file the
     profile was read from, where it was: one that stands where the writer first writes, which it
-    clears, is refused. Only the two profile folders are made when missing (ADR 0040); `export`
-    writes where it is told (`./NAME.json` when told nothing), or nowhere."""
+    clears, is refused. The folders a profile is kept in are made when missing, and so is a home
+    that is not there yet, with the folders above it (ADR 0040); `export` makes none: it writes
+    where it is told (`./NAME.json` when told nothing), or nowhere."""
     data = canonical(profile).encode("utf-8")
     partial = str(path) + package.PARTIAL
     if given is not None and package.same_file(str(given), partial):
         raise ProfileError("cannot write " + str(path) + ": it is first written as " + partial
                            + ", which is the profile file given; give the new one another name")
-    if make_folder:
-        # the folder itself, never one a link points to: a link planted as .thai-docx or as
-        # profiles took the file elsewhere, where write_whole's own guard does not look
-        # (the reviews of 0.3.1)
-        for folder in (path.parent.parent, path.parent):
-            if folder.is_symlink():
-                raise ProfileError("cannot write " + str(path) + ": " + str(folder)
-                                   + " is a link; a profile is written into the folder itself, never through a link")
     try:
         if make_folder:
+            # the folder itself, never one a link points to: a link planted as .thai-docx or as
+            # profiles took the file elsewhere, where write_whole's own guard does not look
+            # (the reviews of 0.3.1). One that may not be looked at cannot be written to either
+            for folder in (path.parent.parent, path.parent):
+                if folder.is_symlink():
+                    raise ProfileError("cannot write " + str(path) + ": " + str(folder)
+                                       + " is a link; a profile is written into the folder itself, never through a link")
             path.parent.mkdir(parents=True, exist_ok=True)
         package.write_whole(str(path), data)  # never through a link planted as NAME.json.partial
     except OSError as exc:
         raise ProfileError("cannot write " + str(path) + ": " + package.os_error(exc, "cannot be written")) from None
 
 
-def target(name: str, project: bool) -> pathlib.Path:
+def target(name: str, project: bool) -> tuple[str, pathlib.Path]:
+    """The place a profile of this name is written to, and its file there: the user's home, or the
+    project where that is asked for or there is no home."""
     check_name(name)
-    where = "project" if project else "home"
-    directory = dict(directories())[where]
-    return directory / (name + ".json")
+    places = dict(directories())
+    where = "project" if project or "home" not in places else "home"
+    return where, places[where] / (name + ".json")
 
 
 def as_utf8_reads(name: str) -> str:
@@ -315,16 +320,17 @@ def as_utf8_reads(name: str) -> str:
 
 
 def listing() -> tuple[list[dict], list[dict]]:
-    """Every profile found, in search order; a name found twice says which one a build uses.
+    """Every profile found, in search order; a name found twice says which one a build uses: the one
+    `find` finds.
 
     What a row shows, an agent reads (ADR 0040 §8, the review of 0.3.3): a file whose stem is not
     a name is not read, and its row shows the stem through `quoted` with an error, since no command
     takes that name; a title is shown through `quoted`. At most LISTED rows of each place, in the
     order of the names' code points — the same order in both implementations — and how many were
     left out, unread, under `omitted`."""
-    out, omitted, seen = [], [], set()
+    out, omitted = [], []
     for where, directory in directories():
-        names = sorted((as_utf8_reads(p.name) for p in directory.glob("*.json")), key=lambda n: n.encode("utf-8")) if directory.is_dir() else []
+        names = sorted((as_utf8_reads(p.name) for p in directory.glob("*.json")), key=lambda n: n.encode("utf-8")) if os.path.isdir(directory) else []
         if len(names) > LISTED:
             omitted.append({"where": where, "count": len(names) - LISTED})
         for file_name in names[:LISTED]:
@@ -343,8 +349,10 @@ def listing() -> tuple[list[dict], list[dict]]:
                 row = {"name": name, "where": where, "path": str(path), "title": title, "settings": len(data["settings"])}
             except ProfileError as exc:
                 row = {"name": name, "where": where, "path": str(path), "error": exc.what}
-            row["used"] = name not in seen
-            seen.add(name)
+            try:
+                row["used"] = find(name)[1] == path
+            except ProfileError:  # a folder of that name, or a link to nothing, and no profile behind it
+                row["used"] = False
             out.append(row)
     return out, omitted
 
@@ -418,7 +426,7 @@ def _replacing(result: dict) -> dict:
         warnings.append("replaced the profile " + result["name"] + " that was there before")
     places = [where for where, _directory in directories()]
     for where, directory in directories()[places.index(result["where"]) + 1:]:
-        if (directory / (result["name"] + ".json")).is_file():
+        if os.path.isfile(directory / (result["name"] + ".json")):
             result["shadows"] = where
             warnings.append("the profile " + result["name"] + " that " + HIDDEN[where] + " is now hidden by this one:"
                             " --profile " + result["name"] + " and grill from " + result["name"] + " use this one")
@@ -454,15 +462,15 @@ def run(argv: list[str]) -> dict:
         except b.BuildError as exc:
             raise ProfileError(exc.what) from None
         profile = {"schema": SCHEMA, "id": name, "settings": settings_of(opts)}
-        path = target(name, project)
-        existed = path.is_file()
+        where, path = target(name, project)
+        existed = os.path.isfile(path)
         if given is not None and package.same_file(str(given), str(path)):
             # saved over the very file it starts from: the title, description, version, source and
             # maintainer in it are its owner's words and stay. Anywhere else it is another profile,
             # which they do not describe
             profile = {**data, **profile}
         write(profile, path, given)
-        return _replacing({"ok": True, "name": name, "where": "project" if project else "home", "path": str(path),
+        return _replacing({"ok": True, "name": name, "where": where, "path": str(path),
                            "replaced": existed, "settings": profile["settings"], "sha256": digest(profile["settings"])})
     if command == "export" and 1 <= len(rest) <= 2:
         data, _where, path = load(rest[0])
@@ -481,10 +489,10 @@ def run(argv: list[str]) -> dict:
         data = read(pathlib.Path(source))
         name = name or str(data.get("id") or pathlib.Path(source).stem)  # target() judges it
         data["id"] = name
-        path = target(name, project)
-        existed = path.is_file()
+        where, path = target(name, project)
+        existed = os.path.isfile(path)
         write(data, path, pathlib.Path(source))
-        return _replacing({"ok": True, "name": name, "where": "project" if project else "home", "path": str(path),
+        return _replacing({"ok": True, "name": name, "where": where, "path": str(path),
                            "replaced": existed, "settings": data["settings"], "sha256": digest(data["settings"])})
     raise ProfileError(USAGE)
 

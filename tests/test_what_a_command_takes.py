@@ -557,6 +557,64 @@ def test_a_profile_name_is_letters_digits_dash_and_underscore(tmp_path):
     assert not (tmp_path / "pwned").exists()
 
 
+@pytest.mark.skipif(not POSIX, reason="a file name of at most 255 bytes, as POSIX systems take one")
+def test_a_profile_name_longer_than_a_file_name_may_be_names_no_profile(tmp_path):
+    """A name is at most 64 characters, and 63 that take four bytes each are more than a file system
+    takes for `NAME.json`. The system refuses to look, which Python's `Path.is_file` hands on as an
+    error of its own: exit 1, "a defect", where Node said no such profile is there."""
+    name, given = "\U00020000" * 64, '{"schema": 1, "settings": {"size": 14}}'
+    not_there = "no profile named '" + name + "'; `thai_docx profile list` shows the ones there are"
+    (tmp_path / "in.md").write_text("ก\n", encoding="utf-8")
+    (tmp_path / "given.json").write_text(given, encoding="utf-8")
+    home, project = (base / ".thai-docx" / "profiles" for base in (tmp_path / "home", tmp_path))
+
+    def plant():
+        for folder in (home, project):
+            folder.mkdir(parents=True, exist_ok=True)
+
+    for args in (["profile", "show", name], ["profile", "export", name], ["profile", "save", "mine", "--from", name],
+                 ["build", "in.md", "out.docx", "--profile", name], ["grill", "--said", "thai-docx grill from " + name]):
+        code, result = both(args, tmp_path, setup=plant)
+        assert (code, result["error"]) == (2, not_there), (args[:2], result)
+    for args in (["profile", "save", name, "--size", "14"], ["profile", "import", "given.json", "--name", name]):
+        for flags, folder in (([], home), (["--project"], project)):
+            code, result = both(args + flags, tmp_path, setup=plant)
+            assert (code, result["error"]) == (2, f"cannot write {folder / name}.json: cannot be written"), (args[:2], flags, result)
+
+
+@pytest.mark.skipif(not POSIX, reason="permissions and names as POSIX systems hold them")
+def test_a_home_that_cannot_be_looked_into_holds_no_profile_and_stops_no_command(tmp_path):
+    """`HOME` may name a folder the user may not enter — root's, kept for another user of a container —
+    or one no file system can hold. Python stopped every command that looks for a profile there in
+    exit 1, "a defect": for the one the skill ships, and under `--project`. Both stopped `profile
+    save` there. Nothing can be found in such a home, and nothing written: that is what is said."""
+    shut = tmp_path / "shut"
+    (shut / "me" / ".thai-docx" / "profiles").mkdir(parents=True)
+    (tmp_path / "in.md").write_text("ก\n", encoding="utf-8")
+    homes = [(tmp_path / ("h" * 300), "cannot be written")]
+    if os.geteuid() != 0:  # root enters any folder
+        homes.append((shut / "me", "Permission denied"))
+    shut.chmod(0)
+    try:
+        for home, why in homes:
+            env = {"HOME": str(home), "USERPROFILE": str(home)}
+
+            def plant():
+                shutil.rmtree(tmp_path / ".thai-docx", ignore_errors=True)
+            code, result = both(["profile", "list"], tmp_path, env=env, setup=plant)
+            assert code == 0 and [r["where"] for r in result["profiles"]] == ["skill"], result
+            for args in (["build", "in.md", "out.docx", "--profile", "thesis"], ["grill", "--said", "thai-docx grill from thesis"],
+                         ["profile", "export", "thesis", "sent.json"], ["profile", "save", "mine", "--size", "14", "--project"],
+                         ["profile", "import", "sent.json", "--name", "mine", "--project"]):
+                code, result = both(args, tmp_path, env=env, setup=plant)
+                assert code == 0, (args, result)
+            for args in (["profile", "save", "mine", "--size", "14"], ["profile", "import", "sent.json", "--name", "mine"]):
+                code, result = both(args, tmp_path, env=env, setup=plant)
+                assert (code, result["error"]) == (2, f"cannot write {home}/.thai-docx/profiles/mine.json: {why}"), (args, result)
+    finally:
+        shut.chmod(0o700)
+
+
 def test_grill_never_hands_back_a_word_a_shell_would_read(tmp_path):
     for said in ("thai-docx grill save to x$(touch${IFS}pwned)", "thai-docx grill from ./a$(b).json",
                  "thai-docx grill from x`id`"):
@@ -785,6 +843,65 @@ def test_a_profile_that_hides_another_of_its_name_says_so(tmp_path):
     assert code == 0 and "shadows" not in result and "warnings" not in result, result
 
 
+def test_where_the_system_gives_no_home_a_profile_is_kept_in_the_project(tmp_path):
+    """A container may run as a user no file names, with HOME not set, and then there is no home to
+    find. Python's `expanduser` hands back the `~` it was given, and a folder of that name was made
+    in the working directory; Node's `homedir` throws, and every command that looks for a profile
+    ended in exit 1, "a defect", for the profile the skill ships and under `--project` too. A name
+    is looked for in the project and the skill then, and saved in the project, and the answer says
+    so. Each platform's own call is made to answer as it does there."""
+    work, scripts = tmp_path / "work", PY[1].rpartition(os.sep)[0]
+    (tmp_path / "no-home.js").write_text('require("os").homedir = () => { throw new Error("no home"); };\n', encoding="utf-8")
+    python = ("import os, sys; sys.path.insert(0, sys.argv[1]); from thai_docx import __main__; os.path.expanduser = lambda path: path;"
+              " sys.stdout.reconfigure(encoding='utf-8'); sys.exit(__main__.main(sys.argv[2:]))")
+    said = []
+    for cli in ([PY[0], "-B", "-c", python, scripts], ["node", "-r", str(tmp_path / "no-home.js"), JS[1]]):
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir()
+        (work / "in.md").write_text("ก\n", encoding="utf-8")
+        said.append([one(cli, args, work) for args in (
+            ["build", "in.md", "a.docx", "--profile", "thesis"],  # the one the skill ships
+            ["grill", "--said", "thai-docx grill from thesis"],
+            ["profile", "save", "mine", "--size", "14"],
+            ["profile", "save", "mine", "--size", "15", "--project"],
+            ["profile", "export", "mine", "sent.json"],
+            ["profile", "import", "sent.json", "--name", "thesis"],
+            ["build", "in.md", "b.docx", "--profile", "mine"],
+            ["profile", "list"])])
+        made = {str(p.relative_to(work)) for p in work.rglob("*") if p.is_file()}
+        assert made == {"in.md", "a.docx", "b.docx", "sent.json", ".thai-docx/profiles/mine.json", ".thai-docx/profiles/thesis.json"}, cli[0]
+    assert said[0] == said[1] and [code for code, _ in said[0]] == [0] * 8, said
+    built, asked, saved, again, _, imported, mine, listed = [answer for _, answer in said[0]]
+    assert (built["profile"]["where"], asked["start"]["where"]) == ("skill", "skill")
+    kept = str(work / ".thai-docx" / "profiles") + os.sep
+    assert [(a["where"], a["path"], a["replaced"]) for a in (saved, again, imported)] == [
+        ("project", kept + "mine.json", False), ("project", kept + "mine.json", True), ("project", kept + "thesis.json", False)]
+    assert imported["shadows"] == "skill" and mine["profile"]["where"] == "project" and mine["settings"]["size_pt"] == 15
+    assert [(r["name"], r["where"], r["used"]) for r in listed["profiles"]] == [
+        ("mine", "project", True), ("thesis", "project", True), ("thesis", "skill", False)]
+
+
+@pytest.mark.skipif(not POSIX, reason="HOME as POSIX reads it")
+def test_a_home_that_is_empty_or_a_tilde_is_the_same_place_in_both(tmp_path):
+    """`HOME` may be set and name no folder. Set to `~` itself, it is no home to either. Empty, it is
+    the root in Python; Node hands the empty text back, and the project's own folder was listed as
+    the home's too, and saved to under that name."""
+    folder = tmp_path / ".thai-docx" / "profiles"
+
+    def plant():
+        shutil.rmtree(folder, ignore_errors=True)  # what one saves is not there for the other
+        folder.mkdir(parents=True)
+        (folder / "mine.json").write_text('{"schema": 1, "settings": {}}', encoding="utf-8")
+
+    for home in ("", "~", "~/"):
+        code, result = both(["profile", "list"], tmp_path, env={"HOME": home}, setup=plant)
+        assert code == 0 and [r["where"] for r in result["profiles"] if r["name"] == "mine"] == ["project"], (home, result)
+    for home in ("~", "~/"):
+        code, result = both(["profile", "save", "other"], tmp_path, env={"HOME": home}, setup=plant)
+        assert (code, result["where"], result["path"]) == (0, "project", str(folder / "other.json")), (home, result)
+        assert not (tmp_path / "~").exists(), home
+
+
 def test_allow_dir_never_opens_the_whole_machine(tmp_path):
     """`--allow-dir /` widened the picture limit to every file there is, and `--allow-dir ''`
     to the working directory, which nobody named. The link to / goes when the test does, pass or
@@ -855,8 +972,8 @@ def test_a_profile_never_names_a_folder_a_picture_may_come_from(tmp_path):
 
 
 def test_profile_export_writes_where_it_is_told_and_makes_no_folder(tmp_path):
-    """`export PATH` made every missing folder above PATH; only the two profile folders are the
-    skill's to make (ADR 0040)."""
+    """`export PATH` made every missing folder above PATH; the only folders the skill makes are those
+    a profile is kept in (ADR 0040 §3)."""
     def saved():
         one(PY, ["profile", "save", "mine", "--size", "15"], tmp_path)
     code, result = both(["profile", "export", "mine", "a/b/c/mine.json"], tmp_path, setup=saved)
@@ -865,6 +982,69 @@ def test_profile_export_writes_where_it_is_told_and_makes_no_folder(tmp_path):
     for path in ("mine.json", "./mine.json"):  # and both name the file the same way
         code, result = both(["profile", "export", "mine", path], tmp_path, setup=saved)
         assert code == 0 and result["path"] == "mine.json" and (tmp_path / "mine.json").is_file(), result
+
+
+def test_a_profile_saved_makes_the_folders_the_record_says_and_no_other(tmp_path):
+    """ADR 0040 §3 said `profile save` and `import` make two folders, `.thai-docx` and `profiles`, and
+    both made every folder above them as well, where `HOME` names one that is not there: a
+    container's first run needs it. The record says so now, and this holds the two together."""
+    home = tmp_path / "no" / "such" / "home"
+    (tmp_path / "given.json").write_text('{"schema": 1, "settings": {"size": 14}}', encoding="utf-8")
+    for args in (["profile", "save", "mine", "--size", "14"], ["profile", "import", "given.json", "--name", "mine"]):
+        for flags, top, folder in (([], "no", home), (["--project"], ".thai-docx", tmp_path)):
+            for cli in (PY, JS):
+                shutil.rmtree(tmp_path / top, ignore_errors=True)
+                before = set(tmp_path.rglob("*"))
+                code, result = one(cli, args + flags, tmp_path, env={"HOME": str(home), "USERPROFILE": str(home)})
+                kept = folder / ".thai-docx" / "profiles" / "mine.json"
+                assert (code, result.get("path")) == (0, str(kept)), (cli[0], args, result)
+                assert set(tmp_path.rglob("*")) - before == {kept, *(p for p in kept.parents if tmp_path in p.parents)} - before, (cli[0], args)
+            shutil.rmtree(tmp_path / top)
+    record = next((ROOT / "docs" / "adr").glob("0040-*.md")).read_text(encoding="utf-8")
+    third = " ".join(w for w in record.split("\n3. **Writes** only:", 1)[1].split("\n4. **Reads**", 1)[0].split() if w != ">")
+    assert "`profile save` and `import` make the home directory too, and the folders above it" in third
+    assert "`export` still makes none" in third
+
+
+def test_a_profile_in_a_file_of_any_extension_is_the_same_name_in_both(tmp_path):
+    """A profile that carries no id is named by its file. The JavaScript took off `.json` alone, in
+    lower case, where the Python takes off the last extension, whatever it is: `profile import
+    house.txt` saved `house` in one and was refused in the other, and `profile export` wrote
+    `house.json` or `house.txt.json`. Both take the name Python's pathlib gives (ADR 0008), print a
+    path as it writes one, and make the same files."""
+    work = tmp_path / "work"
+
+    def answer(*args: str) -> tuple[int, dict, list[str]]:
+        """What both say, and every file each has made."""
+        answers = []
+        for cli in (PY, JS):
+            shutil.rmtree(work, ignore_errors=True)
+            (work / "sub").mkdir(parents=True)
+            for name in ("house.txt", "house.JSON", "house", "v1.2.json", ".json", "sub/house.txt"):
+                (work / name).write_text('{"schema": 1, "settings": {"size": 14}}', encoding="utf-8")
+            (work / "in.md").write_text("ก\n", encoding="utf-8")
+            there = set(work.rglob("*"))
+            code, result = one(cli, list(args), work)
+            answers.append((code, result, sorted(str(p.relative_to(work)) for p in set(work.rglob("*")) - there if p.is_file())))
+        assert answers[0] == answers[1], (args, answers)
+        return answers[0]
+
+    saved = "home/.thai-docx/profiles/house.json"
+    for given in ("house.txt", "house.JSON", "house", "sub/house.txt", "./sub//house.txt"):
+        code, result, made = answer("profile", "import", given)
+        assert (code, made) == (0, [saved]) and (result["name"], result["path"]) == ("house", str(work / saved)), (given, result, made)
+    for given, stem in (("v1.2.json", "v1.2"), (".json", ".json")):
+        code, result, made = answer("profile", "import", given)
+        assert (code, made, result["error"]) == (2, [], "profile name '" + stem + "' is not a name; use letters, digits, - or _"), result
+    code, result, made = answer("profile", "import", "./sub//nope.JSON")
+    assert (code, made, result["error"]) == (2, [], "cannot read sub/nope.JSON: No such file or directory"), result
+    code, result, _made = answer("profile", "show", "./sub/house.txt")
+    assert (code, result["name"], result["path"]) == (0, "house", "sub/house.txt"), result
+    code, result, made = answer("profile", "export", "sub/house.txt")
+    assert (code, result["name"], result["path"], made) == (0, "house", "house.json", ["house.json"]), result
+    assert result["share"].endswith("`thai_docx profile import house.json`"), result
+    code, result, _made = answer("build", "in.md", "out.docx", "--profile", "sub/house.txt")
+    assert (code, result["profile"]["name"], result["profile"]["path"]) == (0, "house", "sub/house.txt"), result
 
 
 def test_an_entry_encrypted_anywhere_in_the_package_is_refused(tmp_path):
@@ -1422,6 +1602,47 @@ def test_profile_list_shows_a_name_and_a_title_as_names_from_a_file_are_shown(tm
     assert rows["fine"]["used"] is True and rows["fine"]["settings"] == 1
     from_the_files = json.dumps([[r["name"], r["path"], r.get("title")] for r in result["profiles"]], ensure_ascii=False)
     assert not set(";`|<>$") & set(from_the_files), "nothing a shell reads, in anything a file supplied"
+
+
+@pytest.mark.skipif(not POSIX, reason="links and FIFOs as POSIX makes them")
+def test_profile_list_marks_as_used_the_profile_a_build_uses(tmp_path):
+    """`profile list` says which of two profiles of one name a build takes, and counted a folder, a
+    FIFO or a link to nothing named `mine.json` as one: it was marked used, with its error, and the
+    profile a build passes on to further down was not. A file that cannot be read is another
+    matter: the build stops at it, so it is the one used."""
+    (tmp_path / "in.md").write_text("ก\n", encoding="utf-8")
+    near, far = tmp_path / ".thai-docx" / "profiles", tmp_path / "home" / ".thai-docx" / "profiles"
+    entries = {  # what stands nearer: how it is made, and whether a build takes it
+        "a folder": (lambda p: p.mkdir(), False), "a link to nothing": (lambda p: p.symlink_to("gone.json"), False),
+        "a pipe": (lambda p: os.mkfifo(p), False), "a file that is no profile": (lambda p: p.write_text("{not json", encoding="utf-8"), True),
+        "a link to a profile": (lambda p: p.symlink_to(near / "other.json"), True)}
+    for said, (make, taken) in entries.items():
+        def plant(make=make):
+            for folder in (near, far):
+                shutil.rmtree(folder, ignore_errors=True)
+                folder.mkdir(parents=True)
+                (folder / "other.json").write_text('{"schema": 1, "settings": {}}', encoding="utf-8")
+            (far / "mine.json").write_text('{"schema": 1, "settings": {"size": 14}}', encoding="utf-8")
+            make(near / "mine.json")
+        code, result = both(["profile", "list"], tmp_path, setup=plant)
+        rows = [(r["where"], r["used"]) for r in result["profiles"] if r["name"] == "mine"]
+        assert code == 0 and rows == [("project", taken), ("home", not taken)], (said, rows)
+        assert [(r["where"], r["used"]) for r in result["profiles"] if r["name"] == "other"] == [("project", True), ("home", False)], said
+        code, result = both(["build", "in.md", "out.docx", "--profile", "mine"], tmp_path, setup=plant)
+        used = "project" if str(near) in result.get("error", "") else result["profile"]["where"]
+        assert used == ("project" if taken else "home"), (said, result)
+
+    def many():  # the nearer one is past the hundred that are listed, and is the one taken all the same
+        for folder in (near, far):
+            shutil.rmtree(folder, ignore_errors=True)
+            folder.mkdir(parents=True)
+        for name in [f"a{i:03d}" for i in range(100)] + ["mine"]:
+            (near / (name + ".json")).write_text('{"schema": 1, "settings": {}}', encoding="utf-8")
+        (far / "mine.json").write_text('{"schema": 1, "settings": {}}', encoding="utf-8")
+    code, result = both(["profile", "list"], tmp_path, setup=many)
+    assert result["omitted"] == [{"where": "project", "count": 1}], result
+    assert [(r["where"], r["used"]) for r in result["profiles"] if r["name"] == "mine"] == [("home", False)]
+    assert both(["profile", "show", "mine"], tmp_path, setup=many)[1]["where"] == "project"
 
 
 def test_profile_list_shows_at_most_a_hundred_rows_of_a_place_and_counts_the_rest(tmp_path):
