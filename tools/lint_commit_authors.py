@@ -94,7 +94,7 @@ def commits_in_range(rev_range: str) -> list[tuple[str, str, str, str]]:
     answer for in time, is a RuntimeError that says so: no verdict on anybody's commits."""
     try:
         out = subprocess.run(  # the range comes from CI or the developer, never from a commit
-            ["git", "log", "--no-merges", f"--format={LOG_FORMAT}", rev_range],
+            ["git", "log", "--no-merges", f"--format={LOG_FORMAT}", "--end-of-options", rev_range],
             capture_output=True,
             check=True,
             timeout=LOCAL_TIMEOUT_SECONDS,

@@ -9,13 +9,14 @@ under it, passed every gate green. `tools/mutants.yaml` writes each showing down
 list to its shape before that run reads it, holds the two workflows to running it, and plants on
 a small tree
 each defect the runner must name: a mutant that survives, a change found nowhere or twice, one that
-does not compile, a test that is not there or did not run, a test that does not end, a control
-that is not there, a file git does not track.
+does not compile, a test that is not there or did not run, a test that does not end, one that fails
+without the change, a control that is not there, a file git does not track or outside the tree.
 """
 
 from __future__ import annotations
 
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -72,6 +73,7 @@ def tree(tmp_path: pathlib.Path) -> pathlib.Path:
         "import json, pathlib\nimport pytest\nfrom pkg import limits\n\n"
         "def test_cap():\n    assert limits.CAP == 40\n\n"
         "def test_other():\n    assert limits.OTHER == 1\n\n"
+        "def test_red():\n    assert limits.CAP == 41\n\n"
         "def test_data():\n    assert json.loads((pathlib.Path(__file__).parent.parent / 'pkg' / 'data.json').read_text())['cap'] == 40\n\n"
         "def test_skipped():\n    pytest.skip('not here')\n\n"
         "def test_ends():\n    import time\n    time.sleep(0 if limits.CAP == 40 else 60)\n",
@@ -139,6 +141,40 @@ def test_each_defect_of_a_row_or_of_the_runner_is_named(tmp_path):
     assert (root / "pkg" / "limits.py").read_text(encoding="utf-8") == "CAP = 40\nOTHER = 1\nOTHER = 1\n"
     status = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True, check=True).stdout
     assert status.splitlines() and all(line.startswith(("A  ", "?? ")) for line in status.splitlines()), status
+
+
+def test_a_test_that_fails_without_the_change_kills_nothing(tmp_path, monkeypatch):
+    """A test that asks git about the copy, which is no repository, or wants a file git does not
+    track, fails there whatever the row changes, and every row naming it read `killed`. The tests of
+    a row run on a copy without the change too, once for each set of tests, and must pass there."""
+    root = tree(tmp_path)
+    run, tested = subprocess.run, []
+    monkeypatch.setattr(subprocess, "run", lambda args, **kw: (tested.append(args[-1]) if "pytest" in args else None, run(args, **kw))[1])
+    outcomes = rm.run(root, [row("red-before", test="tests/test_limits.py::test_red"), row("killed"), row("killed-too", replace="CAP = 4")],
+                      say=lambda line: None)
+    assert [(o.id, o.status) for o in outcomes] == [("red-before", "broken"), ("killed", "killed"), ("killed-too", "killed")]
+    assert outcomes[0].why.startswith("the test fails without the change, and would call any mutant killed:") and "1 failed" in outcomes[0].why
+    assert sorted(node.split("::")[1] for node in tested) == ["test_cap"] * 3 + ["test_red"], "each set of tests is run unchanged once"
+
+
+def test_an_exit_of_pytest_other_than_1_is_no_kill(tmp_path):
+    """A change that keeps the test's module from being read stops pytest before the test (exit 2 to
+    5): nothing was tested, so nothing was killed."""
+    outcomes = rm.run(tree(tmp_path), [row("no-module", replace="import nothing_there")], say=lambda line: None)
+    assert [(o.id, o.status) for o in outcomes] == [("no-module", "broken")]
+    assert re.match(r"pytest exit [2-5]:\n", outcomes[0].why) and "nothing_there" in outcomes[0].why, outcomes[0].why
+
+
+def test_a_row_that_leads_out_of_the_tree_is_refused_and_changes_nothing(tmp_path):
+    """The change is made in the copy and nowhere else: a `file` that is a path of its own, or climbs
+    out by `..`, is the same file from the copy as from the tree, and was changed and left so."""
+    root = tree(tmp_path)
+    outside = tmp_path / "outside.py"
+    outside.write_text("CAP = 40\n", encoding="utf-8")
+    listed = [row("a-path-of-its-own", file=outside.as_posix()), row("climbs-out", file="../" * 40 + outside.as_posix().lstrip("/"))]
+    outcomes = rm.run(root, listed, say=lambda line: None)
+    assert outside.read_text(encoding="utf-8") == "CAP = 40\n"
+    assert [(o.status, o.why) for o in outcomes] == [("broken", f"{one['file']} leads out of the tree") for one in listed]
 
 
 def test_a_row_that_runs_past_its_limit_is_stopped_and_named(tmp_path, monkeypatch):

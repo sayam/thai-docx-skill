@@ -103,6 +103,93 @@ before two applications were read; the exception and what is owed are in
   three; on the old words one run of three rewrote the file and built it — a sample, three runs
   to a cell (the same record;
   `tests/test_build_writes_what_it_was_given.py::test_where_this_reading_and_githubs_differ_the_build_stops_at_the_line`).
+- `tools/package_skill.py --tag` refuses a release whose changelog heading has no day, and one the
+  README does not describe. The day was read from the first heading that had one, so a newest
+  heading without its day was held to the day of the release before it, which a `CITATION.cff`
+  nobody had moved names too, and the tag passed; and the README's Status — "Version 0.3.4, whose
+  build writes …" and the reading record it links — was read by nothing. The day is now the newest
+  heading's own, the Status opens with the version tagged and links that version's reading record
+  first, and what is to be corrected is said line by line: a pushed tag cannot be moved
+  (`tests/test_package_skill.py::test_a_release_whose_heading_names_no_day_is_refused`,
+  `tests/test_package_skill.py::test_a_release_the_readme_does_not_describe_is_refused`).
+- Each command that decides a gate a job holds is held to: run whole, by a step that can fail, on
+  every push and pull request. The gate index names the job, and the checks saw that the job was
+  there: with the pytest step of `gates.yml` marked `continue-on-error`, the scans followed by
+  `|| true`, ruff's step gone, OSV given `--version`, CodeQL left with one language, no pull
+  request running the gates, or the coverage floor at 0, every check stayed green. The workflows
+  did all of it already and are unchanged
+  (`tests/test_workflows_are_hardened.py::test_every_step_that_decides_a_gate_runs_whole_and_can_fail`,
+  `tests/test_workflows_are_hardened.py::test_each_way_a_step_stops_deciding_its_gate_is_named`).
+- Every workflow is read whichever extension it has, and none pastes an event's text into a script.
+  The tests that hold the workflows to least privilege read `*.yml`, and the platform runs
+  `*.yaml` too: a workflow on `pull_request_target` with `write-all` passed as `extra.yaml` and
+  failed as `extra.yml`. A `${{ … }}` in a `run:` is refused but for an earlier step's output, and
+  so is `workflow_run`, which runs with the token `pull_request_target` has. No workflow here did
+  any of it
+  (`tests/test_workflows_are_hardened.py::test_a_workflow_is_read_whatever_its_extension`,
+  `tests/test_workflows_are_hardened.py::test_each_fault_is_found_on_a_planted_workflow`).
+- The index of the decision records says of each record what the record's own head says: its title,
+  the day it was decided, its status and what superseded it. Which record is in force is read from
+  the index's last column, by a reader and by the test that lets no live page cite a superseded
+  one, and nothing held that column to the records: a page could cite as a rule a record another
+  had replaced, still `accepted` there, with every check green. All 43 rows were right
+  (`tests/test_rules.py::test_the_index_says_of_each_record_what_its_own_head_says`).
+- `tools/run_mutants.py` runs a row's tests on the unchanged copy first, and a row whose tests do
+  not pass there is broken. A test that fails in the copy for a reason of its own — it asks git
+  about a folder that is no repository — was counted as a kill of whatever the row changed, a
+  reworded comment too. No row of the list was one. And that any exit of pytest but 1 is no kill,
+  which the runner always said, has a test that fails when it is not so
+  (`tests/test_mutants.py::test_a_test_that_fails_without_the_change_kills_nothing`,
+  `tests/test_mutants.py::test_an_exit_of_pytest_other_than_1_is_no_kill`).
+- A row of `tools/mutants.yaml` whose `file` leads out of the tree is broken before anything runs.
+  The runner makes each change in a copy; a path of its own, or one that climbs out by `..`, is the
+  same file from the copy as from the tree, and was changed in place and left so. No row does it
+  (`tests/test_mutants.py::test_a_row_that_leads_out_of_the_tree_is_refused_and_changes_nothing`).
+- The archive attached to a release is held to what lets a reader rebuild it. `SECURITY.md` says that
+  packing the tag again gives the same SHA-256, since entries are stored, in path order, with
+  fixed dates and modes; the tests compared two runs on one machine, which agree whatever is
+  written, so an entry dated or moded as its file is, or deflated by the library, left them green.
+  Each is read from an archive of planted files, and the whole of it from its SHA-256. The archive
+  did all of it already, and its bytes are unchanged
+  (`tests/test_package_skill.py::test_the_archive_holds_nothing_of_the_machine_that_packed_it`).
+- Each shape the credit checks read since V35-09 has a test that fails without it. A `:shortcode:`
+  before the verb, a line ended by a bare CR and a session link behind a `Key:` were read and held
+  by nothing, and the three ledger rows of that change had no mutant, which every row has had since
+  0.3.3
+  (`tests/test_credit_lines.py::test_a_credit_is_refused_by_its_shape_whatever_the_tool_is_called`,
+  `tests/test_credit_lines.py::test_a_bare_carriage_return_ends_a_line`).
+- Two answers of the release tools are held by a test: `tools/oracle_set.py` exits 1 when a document
+  of the set did not build, and `tools/package_skill.py --tag` refuses a release whose day is
+  missing from the changelog and from `CITATION.cff` both, which agree with each other. Either
+  could be taken out with the suite green
+  (`tests/test_oracle_set.py::test_a_variant_that_did_not_build_fails_the_command`,
+  `tests/test_package_skill.py::test_two_days_that_are_both_missing_do_not_agree`).
+- `tools/lint_pr_body.py` says "cannot read …" and exits 2 for a description it cannot read, as
+  `tools/lint_credit_lines.py` does. A file that is not there or is not UTF-8 ended in a trace and
+  exit 1, the code of a refused line; and a refused line holding a byte that is no text is named,
+  where printing it ended in a trace
+  (`tests/test_pr_body.py::test_a_description_that_cannot_be_read_is_no_verdict`).
+- `tools/render_libreoffice.py` exits 1 when LibreOffice did not write a page's PDF or no document
+  matched `--match`, and says which. It printed `FAIL` and exited 0, ended in a trace where
+  `pdftoppm` is installed, and answered a mistyped pattern with silence, so the pages a release is
+  read on could be missing and the command look done
+  (`tests/test_oracle_set.py::test_a_page_that_was_not_exported_fails_the_command`).
+- Whatever a tool of this project imports is pinned, and every source under `tools/` opens with its
+  licence lines, as the gate index says. The first test knew two modules by name, so a tool
+  importing a third that nothing installs passed; the second read `*.py`, so a shell script
+  with no licence line passed. Every import of every tool is read from its source now, and every
+  file that is not data. No tool did either
+  (`tests/test_release_is_bound_to_its_tag.py::test_a_tool_that_imports_what_nothing_pins_is_named`,
+  `tests/test_licensing.py::test_a_tool_that_is_not_python_says_whose_it_is_too`).
+- The release packer stops at a link git tracks under `skills/thai-docx/`. It read each tracked
+  name through the link, so one that led out of the folder would have put another file into the
+  archive a release attests. The skill holds no link, and the archive's bytes are unchanged
+  (`tests/test_package_skill.py::test_a_link_git_tracks_is_not_packed_as_what_it_points_at`).
+- `tools/lint_commit_authors.py` and `tools/lint_credit_lines.py` give no verdict on a `--range`
+  that git reads as an option. `--range=--output=FILE` had `git log` write to the file and print
+  nothing, and each check passed a history it had not read; it is refused as any range that is none
+  (`tests/test_commit_authors.py::test_a_range_that_reads_as_an_option_is_no_verdict`,
+  `tests/test_credit_lines.py::test_a_range_that_reads_as_an_option_is_no_verdict`).
 
 ### Security
 

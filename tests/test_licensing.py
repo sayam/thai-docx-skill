@@ -23,6 +23,13 @@ PORTS = {"js/40-markdown.js", "skills/thai-docx/scripts/thai_docx/markdown.py"}
 BUNDLE = ROOT / "skills" / "thai-docx" / "scripts" / "thai_docx.js"
 
 
+def own_tools(tools: pathlib.Path, installed: set[str]) -> list[pathlib.Path]:
+    """This project's sources under tools/, in whatever language: all but what verifiable-gates
+    installed, a list of data, the licences and what an editor or an interpreter leaves there."""
+    return sorted(p for p in tools.rglob("*") if p.is_file() and p.suffix not in (".json", ".yaml", ".pyc") and p.name != "LICENSE"
+                  and not p.name.startswith(".") and p.relative_to(tools.parent).as_posix() not in installed)
+
+
 def sources() -> list[pathlib.Path]:
     installed = set(json.loads((ROOT / "tools" / "installed.json").read_text(encoding="utf-8"))["files"])
     groups = [
@@ -30,7 +37,7 @@ def sources() -> list[pathlib.Path]:
         sorted((ROOT / "skills" / "thai-docx" / "scripts" / "thai_docx").glob("*.py")),
         sorted(p for p in (ROOT / "tests").rglob("*.py") if "node_modules" not in p.parts),
         sorted((ROOT / "tests" / "js").glob("*.cjs")),
-        sorted(p for p in (ROOT / "tools").glob("*.py") if p.relative_to(ROOT).as_posix() not in installed),
+        own_tools(ROOT / "tools", installed),
     ]
     assert all(groups), "a group of source files came back empty; the globs no longer match the tree"
     return [p for group in groups for p in group]
@@ -38,7 +45,7 @@ def sources() -> list[pathlib.Path]:
 
 def spdx_head(path: pathlib.Path) -> list[str]:
     """The SPDX tags in the comment lines a file opens with, after a shebang if it has one."""
-    prefix = "# " if path.suffix == ".py" else "// "
+    prefix = "// " if path.suffix in (".js", ".cjs", ".mjs") else "# "
     lines = path.read_text(encoding="utf-8").splitlines()
     if lines and lines[0].startswith("#!"):
         lines = lines[1:]
@@ -65,6 +72,17 @@ def test_every_source_file_opens_with_its_copyright_and_licence():
         if not head_is_right(spdx_head(path), name in PORTS):
             wrong[name] = spdx_head(path)
     assert not wrong, f"these files do not open with their SPDX lines: {wrong}"
+
+
+def test_a_tool_that_is_not_python_says_whose_it_is_too(tmp_path):
+    tools = tmp_path / "tools"
+    (tools / "checks").mkdir(parents=True)
+    for name in ("a.py", "b.sh", "c.mjs", "list.yaml", "installed.json", "LICENSE", ".a.py.swp", "gates_doctor.py", "checks/scan.py"):
+        (tools / name).write_text("x\n", encoding="utf-8")
+    assert [p.name for p in own_tools(tools, {"tools/gates_doctor.py", "tools/checks/scan.py"})] == ["a.py", "b.sh", "c.mjs"]
+    for name, mark in (("b.sh", "# "), ("c.mjs", "// ")):
+        (tools / name).write_text(f"#!/usr/bin/env x\n{mark}SPDX-FileCopyrightText: 2026 A Contributor\n{mark}{MIT}\n", encoding="utf-8")
+        assert head_is_right(spdx_head(tools / name), port=False), name
 
 
 def test_a_contributor_names_themself():

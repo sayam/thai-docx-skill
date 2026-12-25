@@ -62,7 +62,7 @@ gates:
     severity: blocking
     enforced_by: {job: tests, tests: [tests/test_credit_lines.py]}
   - id: workflows-are-least-privilege-and-bounded
-    title: Every workflow grants contents read and nothing more at the top, every job has a timeout-minutes, a job's own permissions are named scopes, every checkout keeps no token, and no workflow runs on pull_request_target — each shown on a planted workflow
+    title: Every workflow, whichever extension it has, grants contents read and nothing more at the top, every job has a timeout-minutes, a job's own permissions are named scopes, every checkout keeps no token, no script is handed an event's text, and no workflow runs on pull_request_target or workflow_run; and each command that decides a gate a job holds is run whole, on every push and pull request, by a step that can fail — each shown on a planted workflow
     kind: test
     severity: blocking
     enforced_by: {job: tests, tests: [tests/test_workflows_are_hardened.py]}
@@ -126,7 +126,7 @@ gates:
     severity: blocking
     enforced_by: {job: release-check}
   - id: skill-archive-is-the-skill
-    title: The archive a user downloads holds exactly skills/thai-docx — the same names and the same bytes the installers copy — gives the same bytes on every run, states one version in SKILL.md, the Python package and the JavaScript file, and states it in a front matter that survives being sorted, flattened and unquoted as an installer rewrites it (ADR 0012, 0018)
+    title: The archive a user downloads holds exactly skills/thai-docx — the same names and the same bytes the installers copy — gives the same bytes on every run and on any machine, its entries stored with one date and one mode, states one version in SKILL.md, the Python package and the JavaScript file, and states it in a front matter that survives being sorted, flattened and unquoted as an installer rewrites it (ADR 0012, 0018)
     kind: test
     severity: blocking
     enforced_by: {job: tests, tests: [tests/test_package_skill.py]}
@@ -219,7 +219,7 @@ gates:
     severity: blocking
     enforced_by: {job: tests}
   - id: mutant-list-proven-two-way
-    title: Every row of the mutant list names a file there is, a change found in it exactly once, a test there is and a control there is; and the runner names a mutant that survives, a change found nowhere or twice, one that does not compile, a test that is not there, did not run or did not end, and a control that is not there, each on a planted tree; and the tests job and release-check each run the list after the coverage report, and no other job of the two workflows does
+    title: Every row of the mutant list names a file there is, a change found in it exactly once, a test there is and a control there is; and the runner names a mutant that survives, a change found nowhere or twice, one that does not compile, a test that is not there, did not run, did not end or fails without the change, a control that is not there and a file outside the tree, each on a planted tree; and the tests job and release-check each run the list after the coverage report, and no other job of the two workflows does
     kind: test
     severity: blocking
     enforced_by: {job: tests, tests: [tests/test_mutants.py]}
@@ -275,7 +275,7 @@ gates:
     severity: blocking
     enforced_by: {job: tests, tests: [tests/test_adr_amendments.py]}
   - id: live-pages-cite-the-record-in-force
-    title: The rules page is one text — Thai the rule, the English below it marked a translation — every link on it reaches a file, each rule traces to a record the index marks accepted, the pages that decide send a reader there, and no live page of this project cites a record the index marks superseded unless it names the record in force on the same line; a dated measurement in the references is the date of a record, the tag is refused until the reading record of its version names every golden's sha256, and the sentences of records found stale in 0.2.0 carry their Later line (docs/rules.md, ADR 0001, 0041)
+    title: The rules page is one text — Thai the rule, the English below it marked a translation — every link on it reaches a file, each rule traces to a record the index marks accepted, the index gives each record the title, the day and the status its own head gives, the pages that decide send a reader there, and no live page of this project cites a record the index marks superseded unless it names the record in force on the same line; a dated measurement in the references is the date of a record, the tag is refused until the reading record of its version names every golden's sha256, and the sentences of records found stale in 0.2.0 carry their Later line (docs/rules.md, ADR 0001, 0041)
     kind: test
     severity: blocking
     enforced_by: {job: tests, tests: [tests/test_rules.py]}

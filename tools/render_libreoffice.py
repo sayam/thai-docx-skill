@@ -6,7 +6,8 @@
 
 For the release reading (ADR 0012): the items of CHECKLIST.md marked `page` can be read on these
 as well as in the application; the items marked `open` cannot. Writes DIR/render/<name>.pdf and
-DIR/render/<name>-<page>.png (the PNGs only where `pdftoppm` is installed).
+DIR/render/<name>-<page>.png (the PNGs only where `pdftoppm` is installed). Exit 1 when a document
+was not exported, or none matched.
 
 LibreOffice is `soffice` on the PATH, else the flatpak `org.libreoffice.LibreOffice`, else what
 THAI_DOCX_SOFFICE names. It runs with a profile of its own under DIR/render/.profile, whose default
@@ -60,18 +61,21 @@ def profile(render: pathlib.Path) -> pathlib.Path:
 
 
 def render(directory: pathlib.Path, dpi: int = 150, match: str = "*.docx") -> list[pathlib.Path]:
+    """The PDF of each document that matches, whether LibreOffice wrote it or not."""
+    documents = sorted(directory.glob(match))
+    if not documents:
+        return []
     command = soffice()
     if command is None:
         raise SystemExit("LibreOffice was not found: install it, or name it in THAI_DOCX_SOFFICE")
     out = directory / "render"
     out.mkdir(exist_ok=True)
     home = profile(out)
-    documents = sorted(directory.glob(match))
     subprocess.run([*command, "-env:UserInstallation=" + home.resolve().as_uri(), "--headless", "--convert-to", "pdf",
                     "--outdir", str(out.resolve()), *[str(d.resolve()) for d in documents]], check=True, capture_output=True)
     pdfs = [out / (d.stem + ".pdf") for d in documents]
     if shutil.which("pdftoppm"):
-        for pdf in pdfs:
+        for pdf in filter(pathlib.Path.is_file, pdfs):
             subprocess.run(["pdftoppm", "-r", str(dpi), "-png", str(pdf), str(out / pdf.stem)], check=True)
     return pdfs
 
@@ -89,9 +93,12 @@ def main(argv: list[str]) -> int:
     if len(rest) != 1 or rest[0].startswith("-") or not pathlib.Path(rest[0]).is_dir():
         print(__doc__.split("\n\n")[1].strip())
         return 2
-    for pdf in render(pathlib.Path(rest[0]), dpi, match):
+    pdfs = render(pathlib.Path(rest[0]), dpi, match)
+    for pdf in pdfs:
         print(("ok   " if pdf.is_file() else "FAIL ") + str(pdf))
-    return 0
+    if not pdfs:
+        print(f"no document in {rest[0]} matches {match}", file=sys.stderr)
+    return 0 if pdfs and all(pdf.is_file() for pdf in pdfs) else 1
 
 
 if __name__ == "__main__":

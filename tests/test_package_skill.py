@@ -6,12 +6,16 @@ nothing else, the same bytes on every run, and one version everywhere it is stat
 
 from __future__ import annotations
 
+import hashlib
+import os
 import pathlib
 import re
 import shutil
 import subprocess
 import sys
 import zipfile
+
+import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TOOL = [sys.executable, str(ROOT / "tools" / "package_skill.py")]
@@ -49,6 +53,36 @@ def test_archive_is_the_same_bytes_on_every_run(tmp_path, monkeypatch):
     (copy / "scripts" / "stray.pyc").write_bytes(b"\0")
     package_skill.pack(tmp_path / "d.zip")
     assert (tmp_path / "c.zip").read_bytes() == (tmp_path / "d.zip").read_bytes() == (tmp_path / "a.zip").read_bytes()
+
+
+def _a_skill_of_its_own(tmp_path, monkeypatch, files: dict[str, bytes]) -> pathlib.Path:
+    """A skill directory of these files in a repository that tracks them, and the packer reading it."""
+    skill = tmp_path / "repo" / "skills" / "thai-docx"
+    for name, data in files.items():
+        (skill / name).parent.mkdir(parents=True, exist_ok=True)
+        (skill / name).write_bytes(data)
+    for command in (["git", "init", "-q"], ["git", "add", "-A"]):
+        subprocess.run(command, cwd=tmp_path / "repo", check=True, capture_output=True)
+    monkeypatch.setattr(package_skill, "ROOT", tmp_path / "repo")
+    monkeypatch.setattr(package_skill, "SKILL", skill)
+    return skill
+
+
+def test_the_archive_holds_nothing_of_the_machine_that_packed_it(tmp_path, monkeypatch):
+    """SECURITY.md has a reader pack the tag again and compare the SHA-256 with the attached archive's:
+    "entries are stored, in path order, with fixed dates and modes". Two runs on one machine agree
+    whatever is written, so what would differ on another — a file's own date, its mode, what a
+    version of zlib makes of it — is read here from the archive, and the whole of it from its hash."""
+    skill = _a_skill_of_its_own(tmp_path, monkeypatch, {"scripts/run.py": b"print()\n" * 40, "SKILL.md": b"tracked\n"})
+    os.utime(skill / "SKILL.md", (10**9, 10**9))
+    (skill / "scripts" / "run.py").chmod(0o755)
+    package_skill.pack(tmp_path / "a.zip")
+    entries = zipfile.ZipFile(tmp_path / "a.zip").infolist()
+    assert [entry.filename for entry in entries] == ["thai-docx/SKILL.md", "thai-docx/scripts/run.py"]
+    assert {entry.compress_type for entry in entries} == {zipfile.ZIP_STORED}
+    assert {entry.date_time for entry in entries} == {(1980, 1, 1, 0, 0, 0)}
+    assert {(entry.create_system, entry.external_attr) for entry in entries} == {(3, 0o644 << 16)}
+    assert hashlib.sha256((tmp_path / "a.zip").read_bytes()).hexdigest() == "ff1f8610519c362415741cb73ca5df282f7b2ca2eadb869e8e4034f6062b9e02"
 
 
 def test_every_stated_version_is_the_same():
@@ -124,6 +158,70 @@ def test_the_tag_check_reads_the_release_the_thai_prompt_page_names(tmp_path, mo
     page.write_text(text.replace(f"thai-docx-{newest}.zip", "thai-docx-0.1.9.zip"), encoding="utf-8")
     assert package_skill.install_page_versions()["PROMPT.th.md"] == "0.1.9"
     assert package_skill.main(["--tag", "v" + newest]) == 1
+
+
+def _pages_at_the_tag(tmp_path, monkeypatch) -> tuple[pathlib.Path, str]:
+    """A root that holds the pages the tag check reads, as this tree has them, and the release they name."""
+    newest = package_skill.versions()["CHANGELOG.md newest release"]
+    root = tmp_path / "root"
+    for name in ["CHANGELOG.md", "CITATION.cff", *package_skill.INSTALL_PAGES]:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / name, root / name)
+    monkeypatch.setattr(package_skill, "ROOT", root)
+    monkeypatch.setattr(package_skill, "unread_goldens", lambda version: [])
+    return root, newest
+
+
+def test_a_release_whose_heading_names_no_day_is_refused(tmp_path, monkeypatch, capsys):
+    """The changelog's day was read from the first heading that had one, so a newest release still
+    without its day was held to the day of the release before it — the one a CITATION.cff nobody
+    moved names too — and the tag passed. The day is the newest heading's own or it is missing, and
+    the refusal says what to write: a pushed tag cannot be moved."""
+    root, newest = _pages_at_the_tag(tmp_path, monkeypatch)
+    assert package_skill.main(["--tag", "v" + newest]) == 0 and capsys.readouterr().err == ""
+    changelog, cff = ((root / name).read_text(encoding="utf-8") for name in ("CHANGELOG.md", "CITATION.cff"))
+    (_newest, day), (_before, day_before) = re.findall(r"^## \[(\d[^\]]*)\] - (\S+)$", changelog, re.M)[:2]
+    (root / "CITATION.cff").write_text(cff.replace(day, day_before), encoding="utf-8")
+    for undated in (f"## [{newest}]", f"## [{newest}] - soon"):
+        (root / "CHANGELOG.md").write_text(changelog.replace(f"## [{newest}] - {day}", undated, 1), encoding="utf-8")
+        assert package_skill.main(["--tag", "v" + newest]) == 1, undated
+        said = capsys.readouterr()
+        assert '"ok": false' in said.out and f"`## [{newest}] - YYYY-MM-DD`" in said.err and "CITATION.cff" in said.err, said.err
+        assert package_skill.dates() == {"CHANGELOG.md newest release date": "(missing)", "CITATION.cff date-released": day_before}, undated
+
+
+def test_two_days_that_are_both_missing_do_not_agree(tmp_path, monkeypatch, capsys):
+    """A day in neither place is one answer twice, and not a day."""
+    root, newest = _pages_at_the_tag(tmp_path, monkeypatch)
+    for name, day, none in (("CHANGELOG.md", rf"^(## \[{re.escape(newest)}\]) - \S+$", r"\1"), ("CITATION.cff", r"^date-released: .*\n", "")):
+        text = (root / name).read_text(encoding="utf-8")
+        assert re.search(day, text, re.M), name
+        (root / name).write_text(re.sub(day, none, text, count=1, flags=re.M), encoding="utf-8")
+    assert set(package_skill.dates().values()) == {"(missing)"}
+    assert package_skill.main(["--tag", "v" + newest]) == 1 and "the day of the release" in capsys.readouterr().err
+
+
+def test_a_release_the_readme_does_not_describe_is_refused(tmp_path, monkeypatch, capsys):
+    """README's Status says which release a reader has in front of them, what its build writes and
+    where its reading is recorded. It is written by hand at each release and the tag check did not
+    read it, so a release could go out under the sentence of the one before. Its first words name
+    the version tagged, and so does the first reading record it links; the records of releases
+    before it, which it links after, are history."""
+    root, newest = _pages_at_the_tag(tmp_path, monkeypatch)
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    for old, new, words, record in ((f"\nVersion {newest},", "\nVersion 0.1.9,", "0.1.9", newest),
+                                    (f"\nVersion {newest},", f"\nVersion {newest}-dev,", f"{newest}-dev", newest),
+                                    (f"\nVersion {newest},", "\nThis release,", "(missing)", newest),
+                                    (f"-what-v{newest}-was-read-in.md", "-what-v0.1.9-was-read-in.md", newest, "0.1.9"),
+                                    ("\n## Status\n", "\n## State\n", "(missing)", "(missing)")):
+        assert old in readme, old
+        (root / "README.md").write_text(readme.replace(old, new, 1), encoding="utf-8")
+        assert package_skill.main(["--tag", "v" + newest]) == 1, new
+        said = capsys.readouterr().err.splitlines()
+        assert said and all("README.md Status" in line and f"the tag is {newest}" in line for line in said), said
+        assert list(package_skill.readme_status().values()) == [words, record], new
+    (root / "README.md").write_text(readme, encoding="utf-8")
+    assert package_skill.main(["--tag", "v" + newest]) == 0 and capsys.readouterr().err == ""
 
 
 def test_tag_check_refuses_a_version_nobody_states():
@@ -232,6 +330,20 @@ def test_only_what_git_tracks_is_packed(tmp_path, monkeypatch):
     monkeypatch.setattr(package_skill, "SKILL", skill)
     assert [p.relative_to(skill).as_posix() for p in package_skill.files()] == ["SKILL.md", "scripts/run.py"]
 
+
+
+def test_a_link_git_tracks_is_not_packed_as_what_it_points_at(tmp_path, monkeypatch):
+    """Git tracks a link as a link, and reading one gives the file at its other end: a link out of the
+    skill's folder would put a file from outside it, tracked by nothing, into the archive, where the
+    installers copy the link. The skill has none; one that gets in stops the packer."""
+    skill = _a_skill_of_its_own(tmp_path, monkeypatch, {"SKILL.md": b"tracked\n", "assets/ooxml.json": b"{}\n"})
+    (tmp_path / "outside.txt").write_text("not the skill\n", encoding="utf-8")
+    (skill / "assets" / "notes.json").symlink_to("../../../../outside.txt")
+    assert (skill / "assets" / "notes.json").read_text(encoding="utf-8") == "not the skill\n"
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path / "repo", check=True)
+    with pytest.raises(SystemExit, match="skills/thai-docx/assets/notes.json is not a file of its own"):
+        package_skill.pack(tmp_path / "a.zip")
+    assert not (tmp_path / "a.zip").exists()
 
 
 def test_the_skill_is_packed_as_it_is_committed_on_any_checkout():

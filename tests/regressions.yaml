@@ -1702,3 +1702,111 @@
   found_by: outside-review
   test:
     - tests/test_build.py::test_the_heading_above_the_contents_is_their_title_not_an_entry
+
+- id: V35-53
+  what: "`package_skill.py --tag` passed a release whose changelog heading had no day, by reading the day of the release before it, and one whose README Status still described the release before"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_package_skill.py::test_a_release_whose_heading_names_no_day_is_refused
+    - tests/test_package_skill.py::test_a_release_the_readme_does_not_describe_is_refused
+
+- id: V35-54
+  what: "a gate held by a job was held by the job's name: its deciding step could go, be given another command, `|| true` or `continue-on-error`, or run on no pull request, and the coverage floor could be 0, with the doctor and the suite green"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_workflows_are_hardened.py::test_every_step_that_decides_a_gate_runs_whole_and_can_fail
+    - tests/test_workflows_are_hardened.py::test_each_way_a_step_stops_deciding_its_gate_is_named
+
+- id: V35-55
+  what: "the tests that hold the workflows read `*.yml` alone, so a workflow named `.yaml` could run on `pull_request_target` with a token that writes and no check would say so, and an event's text in a `run:` was looked for in one workflow of five"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_workflows_are_hardened.py::test_a_workflow_is_read_whatever_its_extension
+    - tests/test_workflows_are_hardened.py::test_each_fault_is_found_on_a_planted_workflow
+
+- id: V35-56
+  what: "the status column of the decision index, which decides the record a live page may cite, was held to no record: a superseded record left `accepted` there passed the doctor and the suite"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_rules.py::test_the_index_says_of_each_record_what_its_own_head_says
+    - tests/test_rules.py::test_a_row_that_does_not_say_what_its_record_says_is_named
+
+- id: V35-57
+  what: "the mutant runner counted a test that fails on the unchanged copy too as a kill, so a row naming a test that asks git showed nothing and passed, and no test held that an exit of pytest other than 1 is no kill"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_mutants.py::test_a_test_that_fails_without_the_change_kills_nothing
+    - tests/test_mutants.py::test_an_exit_of_pytest_other_than_1_is_no_kill
+
+- id: V35-58
+  what: "a row of the mutant list whose file is outside the tree had the runner change that file in place, not in its copy, and leave it changed"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_mutants.py::test_a_row_that_leads_out_of_the_tree_is_refused_and_changes_nothing
+
+- id: V35-59
+  what: "SECURITY.md promises that packing a tag again gives the attached archive's SHA-256, and no test held the stored entries, the fixed date or the fixed mode it rests on: each could be taken out of the packer with the suite green"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_package_skill.py::test_the_archive_holds_nothing_of_the_machine_that_packed_it
+
+- id: V35-60
+  what: "a `:shortcode:` before a credit's verb, a credit behind a bare CR and a session link behind a `Key:`, all refused since V35-09, were held by no test, and V35-09, V35-10 and V35-11 had no mutant, so each could pass again with every check green"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_credit_lines.py::test_a_credit_is_refused_by_its_shape_whatever_the_tool_is_called
+    - tests/test_credit_lines.py::test_a_bare_carriage_return_ends_a_line
+
+- id: V35-61
+  what: "no test held that the set a release is read from exits 1 when a document of it did not build, nor that a release day missing from both places that state it is refused"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_oracle_set.py::test_a_variant_that_did_not_build_fails_the_command
+    - tests/test_package_skill.py::test_two_days_that_are_both_missing_do_not_agree
+
+- id: V35-62
+  what: "the description checker answered a file it could not read, and a refused line holding a byte that is no text, with a trace and exit 1, the code that says a line was refused"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_pr_body.py::test_a_description_that_cannot_be_read_is_no_verdict
+
+- id: V35-63
+  what: "the tool that exports the pages a release is read on exited 0 when a PDF was not written and when no document matched its pattern"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_oracle_set.py::test_a_page_that_was_not_exported_fails_the_command
+
+- id: V35-64
+  what: "the gate index said that what the tools import is pinned and that every tool names its licence, where the tests knew two modules by name and read the tools written in Python"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_release_is_bound_to_its_tag.py::test_what_the_tools_import_the_requirements_pin
+    - tests/test_release_is_bound_to_its_tag.py::test_a_tool_that_imports_what_nothing_pins_is_named
+    - tests/test_licensing.py::test_a_tool_that_is_not_python_says_whose_it_is_too
+
+- id: V35-65
+  what: "the release packer read a tracked symbolic link as the file at its other end, so a link out of the skill's folder would have put a file from outside it into the archive"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_package_skill.py::test_a_link_git_tracks_is_not_packed_as_what_it_points_at
+
+- id: V35-66
+  what: "the author check and the credit check handed `--range` to `git log` as an option when it opened with `-`, so `--range=--output=FILE` passed every commit with none read"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_commit_authors.py::test_a_range_that_reads_as_an_option_is_no_verdict
+    - tests/test_credit_lines.py::test_a_range_that_reads_as_an_option_is_no_verdict

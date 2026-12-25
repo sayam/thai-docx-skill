@@ -112,6 +112,20 @@ def test_the_command_reads_the_environment_or_a_file_and_says_which_line(tmp_pat
     assert nothing.returncode == 2 and "set PR_BODY or pass --file" in nothing.stderr, "silence is not a pass"
 
 
+def test_a_description_that_cannot_be_read_is_no_verdict(tmp_path):
+    """Exit 1 says a line was refused. A file that is not there, is a folder or is not UTF-8 was not
+    read, and is answered as the credit-line checker answers it; and a line is named whatever bytes
+    it holds, since the environment hands on bytes that are no text."""
+    latin = tmp_path / "latin.md"
+    latin.write_bytes(b"caf\xe9\n")
+    for path in (tmp_path / "missing.md", tmp_path, latin):
+        done = _run(["--file", str(path)], None)
+        assert done.returncode == 2 and done.stdout == "", done
+        assert done.stderr.startswith(f"cannot read {path}: ") and "Traceback" not in done.stderr, done.stderr
+    red = _run([], "Generated with Tool\udcff")
+    assert red.returncode == 1 and red.stderr == "" and "description line 1 credits Tool\\udcff" in red.stdout, red
+
+
 def test_the_workflow_hands_the_description_over_as_data_and_runs_again_on_an_edit():
     text = WORKFLOW.read_text(encoding="utf-8")
     code = "\n".join(line for line in text.split("\n") if not line.lstrip().startswith("#"))
