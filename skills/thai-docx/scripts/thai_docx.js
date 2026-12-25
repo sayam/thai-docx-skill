@@ -8385,6 +8385,7 @@ function sameFile(fs, a, b) {
 const MAX_MARKDOWN = 16 * 1024 * 1024;
 const MAX_IMAGE = 32 * 1024 * 1024;
 
+const MAX_PATH = 32768; // no system opens a longer one (build.py says why it is judged)
 const MAX_LINKS = 40;
 
 function splitRoot(path, p) {
@@ -8521,6 +8522,7 @@ function nodeBuild(mdPath, outPath, opts, allowDirs, profile) {
     const src = quotedPath(given); // as every message here shows it
     const network = "image '" + src + "': a network path is never read (ADR 0040 §4)";
     if (NETWORK.test(given)) throw new BuildError(network);
+    if (enc.encode(given).length > MAX_PATH) throw new BuildError("image '" + src + "': cannot be read");
     let p;
     try {
       p = realPath(fs, path, path.isAbsolute(given) ? given : mdDir + path.sep + given, true);

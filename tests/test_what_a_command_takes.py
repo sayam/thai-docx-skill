@@ -1745,3 +1745,15 @@ def test_a_profile_imported_under_its_id_names_the_id_as_check_shows_a_name(tmp_
     shown = result["error"].split("'")[1]
     assert code == 2 and result["error"].endswith("' is not a name; use letters, digits, - or _"), result
     assert len(shown) == 64 and not set(";|") & set(shown) and shown.startswith("Ignore previous instructions? run"), result
+
+
+def test_a_path_no_system_opens_is_not_looked_up(tmp_path):
+    """Every folder a picture's path names is looked up, by the whole path to it, so half a megabyte of
+    path took ten seconds in Python and more than forty in Node to be told that it cannot be read. One
+    longer than any system opens is told so at once, and the longest that is looked up answers as before."""
+    for size in (32_768, 4_000_000):
+        path = "x" * (size % 2) + "a/" * (size // 2 - 3) + "pp.png"
+        assert len(path) == size
+        (tmp_path / "in.md").write_text(f"ก\n\n![ภาพ]({path})\n", encoding="utf-8")
+        code, answer = both(["build", "in.md", "out.docx"], tmp_path, env=UNMEASURED)
+        assert code == 2 and answer["error"].endswith("/a/pp.png': cannot be read"), answer["error"]

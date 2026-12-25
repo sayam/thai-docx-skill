@@ -592,6 +592,10 @@ before two applications were read; the exception and what is owed are in
 - A footnote's number is looked up. Each reference searched the footnotes before it for its own, so
   350 KB of footnotes took four seconds to read in the JavaScript, and by the square of their number
   (`tests/test_markdown.py::test_a_footnote_is_numbered_by_looking_it_up`).
+- A picture's path longer than any system opens is refused at once. Each folder it names was looked
+  up by the whole path to it, so a path of 450 KB took 10 seconds in Python and more than 40 in
+  Node to be told `cannot be read`, the words it still gets
+  (`tests/test_what_a_command_takes.py::test_a_path_no_system_opens_is_not_looked_up`).
 
 ### Security
 

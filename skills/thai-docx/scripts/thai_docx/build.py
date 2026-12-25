@@ -142,6 +142,9 @@ def build_text(text: str, opts: dict, read_image) -> tuple[dict, bytes | None]:
     return result, data
 
 
+# no system opens a longer one — Windows stops at 32,767 characters, the others far before — and every
+# folder it names would be looked up, each by the whole path to it
+MAX_PATH = 32_768
 MAX_LINKS = 40
 # Read no further than this: a package is at most 64 MiB, and no Markdown a
 # package could hold, nor one picture in it, comes near these.
@@ -232,6 +235,8 @@ def image_reader(md_dir: str, allow_dirs: list[str], at_root: bool = False, out_
         network = "image '" + src + "': a network path is never read (ADR 0040 §4)"
         if NETWORK.match(given):
             raise BuildError(network)  # judged as written: looking it up is what reaches the host
+        if len(given.encode("utf-8", "surrogatepass")) > MAX_PATH:
+            raise BuildError("image '" + src + "': cannot be read")
         try:
             path = real_path(given if os.path.isabs(given) else md_dir + os.sep + given, refuse_network=True)
         except NetworkPath:
