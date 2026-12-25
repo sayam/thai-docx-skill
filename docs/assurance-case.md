@@ -71,7 +71,7 @@ widen what the commands do: the limits of §2 hold whatever the arguments.
 | T3 zip bomb, zip tricks | .docx to `check` or `repair` | huge declared sizes, entries inflating past their size, overlapping records, zip64 | R7: part and total size caps (32 MiB / 64 MiB), at most 3,000,000 elements, stated zip reading rules |
 | T4 resource exhaustion by nesting | Markdown | 10,000 nested quotes or lists | R8: depth limit 100, refused with its line |
 | T5 arbitrary write / path traversal | profile name, output path | `profile save ../../.bashrc` | R2: a profile name is a name, never a path; writes only named files, never through a folder that is a link |
-| T6 code or setting injection | profile file | extra keys, huge file, non-JSON | R4: size cap, schema of the build's own flags |
+| T6 code or setting injection | profile file | extra keys, huge file, non-JSON, a setting's value that spells a flag | R4: size cap, schema of the build's own flags; each value is read as the value of its own setting before any flag is written from it, so no value is read as a flag — not `--allow-dir`, which would open to pictures a folder the user did not name (T1) |
 | T7 XML injection into the output | Markdown text, front matter | `</w:t><w:hyperlink…>` in text | escaping of every text and attribute; the checker and fidelity check refuse a package whose text differs |
 | T8 data exfiltration | any | network call, telemetry | R1: no network code; test over the JavaScript file's modules |
 | T9 identity leak | output | author = OS user | R6: properties only from front matter |

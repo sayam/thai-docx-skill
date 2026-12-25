@@ -10,6 +10,21 @@ of that version names each golden's sha256 on the golden's own line), and after 
 before two applications were read; the exception and what is owed are in
 [its record](https://github.com/sayam/thai-docx-skill/blob/main/docs/evidence/2026-09-24-what-v0.2.0-was-read-in.md). The rule is unchanged.
 
+## [Unreleased]
+
+### Security
+
+- A profile could name a folder that pictures may be read from, which a profile may never do (ADR 0028):
+  one setting's value could be read as a flag of its own, `--allow-dir` among them. A build with such a
+  profile, imported from someone or found in a project's own `.thai-docx` folder, put a PNG or JPEG from
+  outside the Markdown's folder into the document where the Markdown named one, with exit 0 and no word
+  of it in the answer. Every version from 0.1.0 to 0.3.4 does this, in both implementations. Each value of a
+  profile is now read as the value of its own setting before any flag is made of it, and a profile that holds
+  anything else is refused with exit 2, in that setting's own words, by every command that reads one: one
+  imported earlier too
+  (`tests/test_what_a_command_takes.py::test_a_profile_never_names_a_folder_a_picture_may_come_from`,
+  `tests/test_js_parity.py::test_text_in_a_profile_is_the_value_of_its_own_setting_or_refused_and_never_a_flag`).
+
 ## [0.3.4] - 2026-10-09
 
 No golden moves: a build writes the bytes 0.3.0 wrote, so what was read on them holds
