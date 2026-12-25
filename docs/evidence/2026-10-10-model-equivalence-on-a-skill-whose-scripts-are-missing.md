@@ -1,5 +1,7 @@
 # 2026-10-10 — model equivalence on a skill whose scripts are missing
 
+> **Later (2026-12-26):** the two sentences are released in 0.3.6; 0.3.5 was given to a security release.
+
 What this proves: the two sentences 0.3.5 changes in SKILL.md leave the build and the answer after
 a repair as they were — Haiku built `report.docx` with the skill three runs of three, and on the
 file of [the last record](2026-10-08-model-equivalence-on-the-warnings-a-repair-gives.md) that

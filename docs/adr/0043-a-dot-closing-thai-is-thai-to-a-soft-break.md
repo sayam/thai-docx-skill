@@ -13,6 +13,9 @@ one line and `ศ.` at the start of the next, became `พ. ศ.` in the document
 of 0023 joins a soft break only between two Thai characters, and `.` is not one. The fix moves
 the bytes a build writes, so it waited for 0.3.5, the version in which they move.
 
+> **Later (2026-12-26):** that version is 0.3.6. 0.3.5 was given to a security release in which no byte
+> moves.
+
 ## Decision
 
 Transformation 1 becomes: a soft line break with no rendered text before or after it in its
