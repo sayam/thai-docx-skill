@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import io
 import re
+import subprocess
 import time
 import zipfile
 from xml.etree import ElementTree as ET
@@ -26,7 +27,7 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from docx_fixture import REVISION, RUN_PROPS, good, pack, replaced, run
-from test_what_a_command_takes import _node, both  # noqa: F401  the fixture runs here too
+from test_what_a_command_takes import JS, PY, _node, both  # noqa: F401  the fixture runs here too
 from thai_docx import repair as rp
 from thai_docx.check import check
 
@@ -187,6 +188,54 @@ def test_a_part_holding_a_comment_or_cdata_is_left_as_it_came(tmp_path):
     assert "<w:noProof/>" not in part(tmp_path / "out.docx", "word/document.xml")
     assert any(w["code"] == "left" and w["message"].startswith("word/header1.xml") for w in result["warnings"])
     assert [(f["code"], f["part"]) for f in result["remaining"]] == [("3", "word/header1.xml")]
+
+
+LEFT = " holds a comment, a CDATA section or a processing instruction; it is left as it came, and its findings with it"
+NOT_REPAIRED = "nothing here is a repair this version makes; the findings say what is wrong"
+
+
+@pytest.mark.parametrize("runs", ["<!-- a tool wrote this -->" + BARE, "<?a-tool wrote this?>" + BARE,
+                                  BARE.replace("ข้อความไทย", "<![CDATA[ข้อความไทย]]>")],
+                         ids=["comment", "processing instruction", "CDATA"])
+def test_a_part_left_as_it_came_is_named_when_nothing_is_repaired(tmp_path, runs):
+    """A part left for what it holds is named by a `left` warning (references/repair.md) — unless
+    nothing else in the file was repaired: that answer dropped the warning, and said "nothing here
+    is a repair this version makes" of code 2, which it is. The answer is the same line from both."""
+    sound = replaced(good(), "word/styles.xml", '<w:szCs w:val="32"/><w:cs/>', '<w:szCs w:val="32"/>')  # nothing else to repair
+    body(tmp_path, runs, parts=sound)
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 2 and result["repaired"] == {} and not (tmp_path / "out.docx").exists(), result
+    assert [(f["code"], f["part"]) for f in result["remaining"]] == [("2", "word/document.xml")]
+    assert result.get("warnings") == [{"code": "left", "message": "word/document.xml" + LEFT}], result
+    assert result["error"] != NOT_REPAIRED and "the warnings name" in result["error"], result
+    lines = [subprocess.run(cli + ["repair", "in.docx", "out.docx"], cwd=tmp_path, capture_output=True, timeout=30).stdout for cli in (PY, JS)]
+    assert lines[0] == lines[1], lines
+    # the same run in a part that holds nothing but markup is repaired: what stopped it is what is said
+    body(tmp_path, BARE, parts=sound)
+    assert both(["repair", "in.docx", "out.docx"], tmp_path)[1]["repaired"] == {"2": 1}
+
+
+def test_only_a_part_with_findings_is_named_as_left(tmp_path):
+    """The words change only where a part with findings was left. A comment in a part with none is
+    not the reason nothing was repaired; and every part left is counted, past the twenty listed."""
+    body(tmp_path, run("ราย") + run("การ"))
+    split = both(["repair", "in.docx", "once.docx"], tmp_path)[1]
+    assert [f["code"] for f in split["remaining"]] == ["4"], split
+    header = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:hdr xmlns:w="' + W_URI + '"><w:p>%s</w:p>'
+              "<!-- a tool wrote this --></w:hdr>")
+    with zipfile.ZipFile(tmp_path / "once.docx") as z:
+        parts = {name: z.read(name) for name in z.namelist()}
+    for headers, inside in ((1, run("ก")), (21, run("ก", "<w:noProof/><w:cs/>"))):  # nothing wrong in it; a finding `3` in each
+        held = {"word/header%d.xml" % n: header % inside for n in range(1, headers + 1)}
+        (tmp_path / "in.docx").write_bytes(pack({**parts, **held}))
+        code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+        assert code == 2 and result["repaired"] == {} and not (tmp_path / "out.docx").exists(), result
+        if headers == 1:  # the split word is all there is, and it is never repaired
+            assert result["error"] == NOT_REPAIRED and "warnings" not in result, result
+            continue
+        assert "the warnings name" in result["error"], result
+        assert len(result["warnings"]) == 20 and result["warnings_omitted"] == [{"code": "left", "count": 1}], result
+        assert {w["message"] for w in result["warnings"]} <= {name + LEFT for name in held}
 
 
 def test_a_picture_is_left_byte_for_byte_whatever_its_bytes_spell(tmp_path):

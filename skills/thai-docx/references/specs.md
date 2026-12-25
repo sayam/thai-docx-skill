@@ -121,7 +121,7 @@ the same settings under a name ([profiles.md](profiles.md)).
 
 ## What stops the build
 
-It stops rather than writes a file it is unsure of, and names the line — for a picture, its path (exit 2):
+It stops rather than writes a file it is unsure of, and names the line — for a picture, its path too (exit 2):
 
 - an HTML tag that is not one of the five above, or one of them alone on its own line — rewrite it
   as Markdown; `<?…?>`, `<!DOCTYPE …>`, `<![CDATA[…]]>`; a comment never closed, or text after a

@@ -355,7 +355,8 @@ Which thai-docx profiles do I have, and what is in my-thesis?
    Export the profile my-thesis as a file
    ```
 
-2. You get `my-thesis.json`. Send it by email, chat or a shared drive.
+2. You get `my-thesis.json`. Send it by email, chat or a shared drive. A file of that name already
+   in your folder, such as one someone sent you, is replaced; to keep it, ask for another file name.
 
 **Use one you received**
 

@@ -11,6 +11,8 @@ A new file is written; the one given is never touched — an OUT that is IN, by 
 symbolic link or a hard link, is refused before anything is read, and so is one whose `.partial` is
 IN: the name OUT is written under first. Tell the user both paths.
 `--font NAME` takes what the build's `--font` takes, written after IN and OUT (not `--font=NAME`).
+OUT takes the place of any other file already there, without asking and with no word of it in the
+answer: give a name that is not taken.
 
 ## What this version repairs
 

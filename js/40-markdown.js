@@ -1039,10 +1039,17 @@ class InlineParser {
     this.lineStarts = [0];
   }
 
+  // The line `pos` is on, found by halves: it is asked for every picture and link, and a
+  // paragraph may run to thousands of lines.
   lineAt(pos) {
-    let n = 0;
-    for (let i = 0; i < this.lineStarts.length; i++) if (this.lineStarts[i] <= pos) n = i;
-    return this.baseLine + n;
+    let low = 0;
+    let high = this.lineStarts.length;
+    while (high - low > 1) {
+      const middle = Math.floor((low + high) / 2);
+      if (this.lineStarts[middle] <= pos) low = middle;
+      else high = middle;
+    }
+    return this.baseLine + low;
   }
 
   match(re) {
@@ -1437,6 +1444,7 @@ class InlineParser {
       const node = new Node(isImage ? "image" : "link");
       node.destination = dest;
       node.title = title || "";
+      if (isImage) node.line = this.lineAt(opener.index); // for the writer, where it refuses the picture
       let tmp = opener.node.next;
       while (tmp !== null) {
         const nxt = tmp.next;
@@ -2017,7 +2025,7 @@ function toInlines(bp, block, doc) {
           bp.warnings.push("line " + block.line + ": the link on the image '" + n.destination +
             "' is not written, only the picture; it led to " + link);
         }
-        out.push(["image", n.destination, plainOf(n), n.title || ""]);
+        out.push(["image", n.destination, plainOf(n), n.title || "", n.line]);
       } else if (t === "footnote_ref") {
         if (!doc.footnotes.has(n.label)) {
           doc.footnoteOrder.push(n.label);
@@ -2056,7 +2064,7 @@ function toInlines(bp, block, doc) {
     } else if (kind === "hard") {
       result.push({ t: "hardbreak" });
     } else if (kind === "image") {
-      result.push(item[3] ? { t: "image", src: item[1], alt: item[2], title: item[3] } : { t: "image", src: item[1], alt: item[2] });
+      result.push({ t: "image", src: item[1], alt: item[2], ...(item[3] ? { title: item[3] } : {}), line: item[4] });
     } else if (kind === "fn") {
       result.push({ t: "footnote_ref", label: item[1], id: item[2] });
     }

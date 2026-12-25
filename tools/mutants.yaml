@@ -1834,3 +1834,157 @@
     - tests/test_js_parity.py::test_html_openers_that_nothing_closes_are_read_in_a_moment_by_the_javascript
   holds:
     - V35-21
+
+- id: grill-keeps-the-setting-that-needs-one-it-takes-back
+  file: skills/thai-docx/scripts/thai_docx/grill.py
+  find: |-
+    if s.get("needs") in reset and s["key"] not in chosen and not _same(now[s["key"]], s["default"])]
+  replace: |-
+    if s.get("needs") in () and s["key"] not in chosen and not _same(now[s["key"]], s["default"])]
+  test:
+    - tests/test_grill.py::test_every_set_of_answers_gives_args_the_build_takes_and_they_make_the_answers_true
+  holds:
+    - V35-22
+
+- id: javascript-grill-keeps-the-setting-that-needs-one-it-takes-back
+  file: js/56-grill.js
+  find: |-
+    reset = reset.concat(SETTINGS.filter((s) => reset.includes(s.needs) && !has(chosen, s.key) && !grillSame(now[s.key], s.default))
+  replace: |-
+    reset = reset.concat(SETTINGS.filter((s) => [].includes(s.needs) && !has(chosen, s.key) && !grillSame(now[s.key], s.default))
+  test:
+    - tests/test_js_parity.py::test_every_set_of_answers_to_the_interview_is_a_command_both_take
+  holds:
+    - V35-22
+
+- id: grill-takes-back-a-setting-the-start-does-not-hold
+  file: skills/thai-docx/scripts/thai_docx/grill.py
+  find: |-
+    if s.get("needs") in reset and s["key"] not in chosen and not _same(now[s["key"]], s["default"])]
+  replace: |-
+    if s.get("needs") in reset and s["key"] not in chosen]
+  test:
+    - tests/test_grill.py::test_every_set_of_answers_gives_args_the_build_takes_and_they_make_the_answers_true
+  holds:
+    - V35-22
+
+- id: a-refused-picture-gives-no-line
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    raise md.Unsupported(n["line"], exc.what) from None
+  replace: |-
+    raise
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_picture_the_build_refuses_is_refused_at_its_line
+  holds:
+    - V35-23
+
+- id: javascript-a-refused-picture-gives-no-line
+  file: js/50-writer.js
+  find: |-
+    throw new Unsupported(n.line, e.what); // whatever the reason, refused at its line (writer.py)
+  replace: |-
+    throw e;
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_picture_the_build_refuses_is_refused_at_its_line
+  holds:
+    - V35-23
+
+- id: a-picture-takes-the-first-line-of-its-paragraph
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    node.line = self.line_at(opener.index)
+  replace: |-
+    node.line = self.base_line
+  test:
+    - tests/test_markdown.py::test_a_picture_carries_the_line_it_opens_on
+  holds:
+    - V35-23
+
+- id: repair-drops-the-left-warning-when-it-writes-nothing
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    result["warnings"], omitted = check_mod.listed(left)
+  replace: |-
+    omitted = []
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_part_left_as_it_came_is_named_when_nothing_is_repaired
+  holds:
+    - V35-24
+
+- id: javascript-repair-drops-the-left-warning-when-it-writes-nothing
+  file: js/90-entry.js
+  find: |-
+    if (left.length) {
+  replace: |-
+    if (false) {
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_part_left_as_it_came_is_named_when_nothing_is_repaired
+  holds:
+    - V35-24
+
+- id: repair-says-what-it-left-is-not-a-repair-it-makes
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    result["error"] = ("nothing was repaired: each part the warnings name is left as it came" if left
+  replace: |-
+    result["error"] = ("nothing was repaired: each part the warnings name is left as it came" if False
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_part_left_as_it_came_is_named_when_nothing_is_repaired
+  holds:
+    - V35-24
+
+- id: only-builds-overwrite-is-declared
+  file: skills/thai-docx/references/limits.md
+  find: |-
+    **`repair` and `profile export` overwrite the path they write too, without asking**
+  replace: |-
+    **`repair` overwrites the path it writes too, without asking**
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_every_command_that_replaces_a_file_is_said_to
+  holds:
+    - V35-25
+
+- id: the-way-back-from-a-hidden-profile-is-not-said
+  file: skills/thai-docx/references/profiles.md
+  find: |-
+    When the user wants the other back, no command
+  replace: |-
+    When the user wants the other back, a command
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_the_way_back_from_a_profile_that_hides_another_is_said
+  holds:
+    - V35-26
+
+- id: the-sandbox-page-does-not-say-there-is-no-grill
+  file: skills/thai-docx/references/sandbox.md
+  find: |-
+    no `grill`, no `repair`, no `profile`.
+  replace: |-
+    no `repair`, no `profile`.
+  test:
+    - tests/test_skill_md.py::test_the_sandbox_page_says_what_is_not_there_and_what_stands_in_for_it
+  holds:
+    - V35-27
+
+- id: the-profile-synopsis-does-not-say-what-its-command-is
+  file: skills/thai-docx/references/profiles.md
+  find: |-
+    `thai_docx` here stands for `python3 <skill>/scripts/thai_docx`, or `node <skill>/scripts/thai_docx.js`.
+  replace: |-
+    Each line is a command.
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_every_command_names_both_runtimes_and_the_skill_directory
+  holds:
+    - V35-28
+
+- id: the-profile-synopsis-names-a-command-there-is-not
+  file: skills/thai-docx/references/profiles.md
+  find: |-
+    thai_docx profile export NAME [OUT.json]
+  replace: |-
+    thai_docx profile write NAME [OUT.json]
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_the_profile_commands_run_with_their_names_filled_in
+  holds:
+    - V35-28

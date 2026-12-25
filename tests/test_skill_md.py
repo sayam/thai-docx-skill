@@ -262,6 +262,11 @@ def test_a_refusal_answers_as_skill_md_says(unpacked, tmp_path):
     done = _run([sys.executable, str(unpacked / "scripts" / "thai_docx"), "build", "report.md", "report.docx"], tmp_path)
     result = json.loads(done.stdout)
     assert done.returncode == 2 and "error" in result and result["line"] == 3
+    # "a picture that is missing is theirs to give. Tell them the line instead."
+    (tmp_path / "report.md").write_text("ข้อความ\n\nดูรูป\n![แผนภูมิ](chart.png)\n", encoding="utf-8")
+    done = _run([sys.executable, str(unpacked / "scripts" / "thai_docx"), "build", "report.md", "report.docx"], tmp_path)
+    result = json.loads(done.stdout)
+    assert done.returncode == 2 and "chart.png" in result["error"] and result["line"] == 4
     assert not (tmp_path / "report.docx").exists()
 
 
@@ -289,6 +294,45 @@ process.stdout.write(JSON.stringify(sandbox.out));
     out = json.loads(done.stdout or "{}")
     assert done.returncode == 0 and out.get("result", {}).get("ok") and out["n"] > 0, done.stdout + done.stderr
     assert out["report"]["ok"] and out["report"]["findings"] == []
+
+
+def test_the_sandbox_page_says_what_is_not_there_and_what_stands_in_for_it(tmp_path):
+    """SKILL.md teaches grill, repair and profiles, and a sandbox with no shell has none of them:
+    `ThaiDocx` builds and checks. An agent there was sent to a page that said nothing of the three.
+    What is there is read from the bundle, so an entry added later leaves the page to be put right;
+    and a profile's settings given as flags, as the page says, make the file `--profile` makes."""
+    if not shutil.which("node"):
+        if os.environ.get("CI"):
+            pytest.fail("Node.js is required in CI")
+        pytest.skip("Node.js is not installed")
+    command = [sys.executable, str(SKILL / "scripts" / "thai_docx")]
+    commands = set(re.findall(r"(?:thai_docx|\|) ([a-z]+)", json.loads(_run(command, tmp_path).stdout)["error"]))
+    markdown = (FIXTURES / "sample.md").read_text(encoding="utf-8").replace("![", "[")  # no picture to hand over
+    (tmp_path / "in.md").write_text(markdown, encoding="utf-8")
+    from_profile = json.loads(_run([*command, "build", "in.md", "out.docx", "--profile", "thesis"], tmp_path).stdout)
+    thesis = json.loads((SKILL / "profiles" / "thesis.json").read_text(encoding="utf-8"))["settings"]
+    driver = """
+const vm = require("vm"), fs = require("fs");
+const [bundle, markdown, runs] = process.argv.slice(1);
+const sandbox = vm.createContext({ TextEncoder, TextDecoder, markdown, runs: JSON.parse(runs) });
+vm.runInContext(fs.readFileSync(bundle, "utf8").replace(/^#!.*\\n/, ""), sandbox);
+process.stdout.write(vm.runInContext(
+  "JSON.stringify([Object.keys(ThaiDocx), runs.map((flags) => ThaiDocx.buildDocument(markdown, flags, {}).result)])", sandbox));
+"""
+    runs = [pf.as_flags(thesis), ["--profile", "thesis"], ["--default", "toc"]]
+    done = subprocess.run(["node", "-e", driver, str(SKILL / "scripts" / "thai_docx.js"), markdown, json.dumps(runs)],
+                          capture_output=True, text=True, timeout=60)
+    entries, (as_flags, *refused) = json.loads(done.stdout or "[[], [null]]")
+    there = {name.removesuffix("Document") for name in entries if name.endswith("Document")}
+    assert there == {"build", "check"} < commands, (there, commands, done.stderr)
+    said = " ".join(SANDBOX.split())
+    assert "**Only `build` and `check` are here**" in said
+    for command_name in commands - there:
+        assert re.search(r"\bno `?" + command_name + r"\b", said), command_name + " is not there, and the page does not say so"
+    assert from_profile["ok"] and as_flags["sha256"] == from_profile["sha256"]
+    assert [r["error"] for r in refused] == ["unknown option --profile", "unknown option --default"]
+    assert "`--profile` and `--default` are unknown options here" in said and "(settings.md)" in said
+    assert "Ask none of your own" in said, "the questions are the script's (ADR 0029)"
 
 
 # --- the user guides ---------------------------------------------------------------------

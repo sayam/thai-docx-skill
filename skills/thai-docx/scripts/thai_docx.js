@@ -2840,10 +2840,17 @@ class InlineParser {
     this.lineStarts = [0];
   }
 
+  // The line `pos` is on, found by halves: it is asked for every picture and link, and a
+  // paragraph may run to thousands of lines.
   lineAt(pos) {
-    let n = 0;
-    for (let i = 0; i < this.lineStarts.length; i++) if (this.lineStarts[i] <= pos) n = i;
-    return this.baseLine + n;
+    let low = 0;
+    let high = this.lineStarts.length;
+    while (high - low > 1) {
+      const middle = Math.floor((low + high) / 2);
+      if (this.lineStarts[middle] <= pos) low = middle;
+      else high = middle;
+    }
+    return this.baseLine + low;
   }
 
   match(re) {
@@ -3238,6 +3245,7 @@ class InlineParser {
       const node = new Node(isImage ? "image" : "link");
       node.destination = dest;
       node.title = title || "";
+      if (isImage) node.line = this.lineAt(opener.index); // for the writer, where it refuses the picture
       let tmp = opener.node.next;
       while (tmp !== null) {
         const nxt = tmp.next;
@@ -3818,7 +3826,7 @@ function toInlines(bp, block, doc) {
           bp.warnings.push("line " + block.line + ": the link on the image '" + n.destination +
             "' is not written, only the picture; it led to " + link);
         }
-        out.push(["image", n.destination, plainOf(n), n.title || ""]);
+        out.push(["image", n.destination, plainOf(n), n.title || "", n.line]);
       } else if (t === "footnote_ref") {
         if (!doc.footnotes.has(n.label)) {
           doc.footnoteOrder.push(n.label);
@@ -3857,7 +3865,7 @@ function toInlines(bp, block, doc) {
     } else if (kind === "hard") {
       result.push({ t: "hardbreak" });
     } else if (kind === "image") {
-      result.push(item[3] ? { t: "image", src: item[1], alt: item[2], title: item[3] } : { t: "image", src: item[1], alt: item[2] });
+      result.push({ t: "image", src: item[1], alt: item[2], ...(item[3] ? { title: item[3] } : {}), line: item[4] });
     } else if (kind === "fn") {
       result.push({ t: "footnote_ref", label: item[1], id: item[2] });
     }
@@ -5287,7 +5295,12 @@ class Writer {
       } else if (t === "footnote_ref") {
         out.push("<w:r>" + this.rpr('<w:rStyle w:val="FootnoteReference"/>' + this.marker(false)) + '<w:footnoteReference w:id="' + n.id + '"/></w:r>');
       } else if (t === "image") {
-        out.push(this.image(n));
+        try {
+          out.push(this.image(n));
+        } catch (e) {
+          if (!(e instanceof BuildError)) throw e;
+          throw new Unsupported(n.line, e.what); // whatever the reason, refused at its line (writer.py)
+        }
       }
       i++;
     }
@@ -7848,7 +7861,8 @@ function grillPlain(message) {
 }
 
 // The language the questions are asked in: the one most of the user's words are in, the phrase
-// aside — Thai on a tie. One Thai title in an English request is not a Thai request.
+// aside — Thai on a tie, English where there is no word to count, as in the phrase alone. One
+// Thai title in an English request is not a Thai request.
 function grillLanguage(message) {
   let said = grillPlain(message);
   const at = GRILL_PHRASE.exec(said);
@@ -7927,11 +7941,14 @@ function grillSame(a, b) {
 }
 
 // The flags that make a choice true against the settings in force: nothing for what already
-// holds, `--default` for a setting going back to its default, its flag otherwise.
+// holds, `--default` for a setting going back to its default, its flag otherwise. A setting the
+// start holds that needs one going back goes back with it (grill.py says why).
 function grillArgs(chosen, now) {
   const changed = {};
   for (const [k, v] of Object.entries(chosen)) if (!grillSame(v, now[k])) changed[k] = v;
-  const reset = Object.keys(changed).filter((k) => grillSame(changed[k], DEFAULTS[k]));
+  let reset = Object.keys(changed).filter((k) => grillSame(changed[k], DEFAULTS[k]));
+  reset = reset.concat(SETTINGS.filter((s) => reset.includes(s.needs) && !has(chosen, s.key) && !grillSame(now[s.key], s.default))
+    .map((s) => s.key));
   const kept = {};
   for (const [k, v] of Object.entries(changed)) if (!reset.includes(k)) kept[k] = v;
   const out = profileAsFlags(kept);
@@ -8462,7 +8479,14 @@ function nodeRepair(argv) {
     const [remaining, omitted] = listed(before.findings);
     result.remaining = remaining;
     if (omitted.length) result.remaining_omitted = omitted;
-    result.error = "nothing here is a repair this version makes; the findings say what is wrong";
+    if (left.length) {
+      const [warnings, warningsOmitted] = listed(left);
+      result.warnings = warnings;
+      if (warningsOmitted.length) result.warnings_omitted = warningsOmitted;
+    }
+    // what is wrong in a part left as it came may well be what this version repairs elsewhere
+    result.error = (left.length ? "nothing was repaired: each part the warnings name is left as it came"
+      : "nothing here is a repair this version makes") + "; the findings say what is wrong";
     process.stdout.write(pyDumps(result) + "\n");
     return 2;
   }

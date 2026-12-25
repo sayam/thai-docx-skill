@@ -395,7 +395,12 @@ class Writer {
       } else if (t === "footnote_ref") {
         out.push("<w:r>" + this.rpr('<w:rStyle w:val="FootnoteReference"/>' + this.marker(false)) + '<w:footnoteReference w:id="' + n.id + '"/></w:r>');
       } else if (t === "image") {
-        out.push(this.image(n));
+        try {
+          out.push(this.image(n));
+        } catch (e) {
+          if (!(e instanceof BuildError)) throw e;
+          throw new Unsupported(n.line, e.what); // whatever the reason, refused at its line (writer.py)
+        }
       }
       i++;
     }

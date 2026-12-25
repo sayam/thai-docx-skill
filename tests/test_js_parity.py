@@ -223,6 +223,18 @@ def test_a_link_wrapped_round_a_picture_is_named_the_same():
     assert [read["warnings"] for read in js] == [said for _, said in LINKS_ON_PICTURES]
 
 
+def test_the_line_a_picture_opens_on_is_read_the_same():
+    """The generated corpus writes few pictures inside a paragraph of several lines, a list or a
+    footnote, so a picture in each place is put to both here: the same tree, the same line."""
+    from test_markdown import PICTURES_AT_THEIR_LINES, lines_of_pictures
+
+    texts = [text for text, _ in PICTURES_AT_THEIR_LINES]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    py = [parity.py_ast(t) for t in texts]
+    _same(py, js, texts)
+    assert [lines_of_pictures(read) for read in js] == [lines for _, lines in PICTURES_AT_THEIR_LINES]
+
+
 def test_a_number_written_with_leading_zeros_is_read_the_same():
     """The generated corpus writes no number with a leading zero, so a numbered line under a line
     of text is put to both here: a list where the number is 1, however it is written, and the
@@ -549,6 +561,9 @@ def _scenarios(tmp: pathlib.Path) -> list[list[str]]:
         ["grill", "--said", "thai-docx grill save to ../x"],
         ["grill", "--said", "thai-docx grill only margins"],
         ["grill", "--said", "thai-docx grill from report from report"],
+        # the profile the skill ships holds a setting that needs another: a no to page numbers takes both back (E-01)
+        ["grill", "--said", "thai-docx grill from thesis"],
+        ["build", "doc/in.md", out, "--profile", "thesis", "--default", "page_numbers,page_number_on_first"],
         ["profile", "show", "./.thai-docx//profiles/./report.json"],
         ["profile", "save", "mine", "--from", "report", "--default", "thai_digits,page_numbers", "--default=size", "--toc"],
         ["build", "doc/in.md", out, "--profile", "report", "--default", "align,line_spacing"],
@@ -668,3 +683,42 @@ def test_command_line_is_the_same(tmp_path):
     assert len(thesis) == 6  # the five golden variants, then --chapter-title-on-new-line
     assert thesis[5][1][3]["out.docx"] not in [(parity.GOLDEN / f"{g}.docx").read_bytes()
                                                for _s, _f, g, *_ in oracle_set.VARIANTS.values()]
+
+
+def test_every_set_of_answers_to_the_interview_is_a_command_both_take(tmp_path, monkeypatch):
+    """ADR 0029 in both implementations (E-01, outside review, 2026-12-25): each is asked the questions
+    from every start tests/test_grill.py sweeps, and every set of answers its own args make is
+    handed to its own `build`. The Markdown file named is not there, so the command judges the
+    arguments, reports the settings it would build with and builds nothing: each answer is
+    "cannot read", never a refusal of the arguments, and its settings are the answers'."""
+    from test_grill import STARTS, answer_sets
+    from thai_docx import profiles as pf
+    from thai_docx import settings as st
+
+    home = tmp_path / "home"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+
+    def js_cli(runs):
+        return parity.run_js({"op": "cli", "runs": runs}, cwd=tmp_path, env=dict(os.environ))
+
+    for start, made_from, _no_page_numbers in STARTS:
+        base = ["--profile", start] if start else []
+        first = ([["profile", "save", start, *made_from]] if made_from else []) + [
+            ["grill", "--said", "thai-docx grill" + (" from " + start if start else "")]]
+        ran = []
+        for cli in (parity.py_cli, js_cli):
+            shutil.rmtree(home, ignore_errors=True)  # what one saves is not there for the other
+            asked = cli(first)
+            now = st.parse_args(pf.expand(base + ["in.md", "out.docx"])[0])[0]
+            sets = list(answer_sets(json.loads(asked[-1][1]), now))
+            runs = [["build", "nothing.md", "out.docx", *base, *args] for args, _held in sets]
+            ran.append((first + runs, asked + cli(runs), [held for _args, held in sets]))
+        (inputs, py, held), (_inputs, js, _held) = ran
+        _same(py, js, inputs)
+        assert len(held) >= 1296
+        for argv, (code, printed), want in zip(inputs[len(first):], js[len(first):], held, strict=True):
+            answer = json.loads(printed)
+            assert code == 2 and answer["error"] == "cannot read nothing.md: No such file or directory", (argv, answer["error"])
+            assert answer["settings"] == parity.plain(st.settings_json(want)), argv

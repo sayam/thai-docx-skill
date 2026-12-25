@@ -1880,3 +1880,58 @@
     - tests/test_js_parity.py::test_html_openers_that_nothing_closes_are_read_in_a_moment_by_the_javascript
     - tests/test_markdown.py::test_an_html_opener_is_text_where_nothing_closes_it
     - tests/test_js_parity.py::test_html_openers_and_what_closes_them_are_read_the_same
+
+- id: V35-22
+  what: "after `thai-docx grill from thesis`, a \"no\" to page numbers carried `--default page_numbers` alone, and the profile's `page_number_on_first`, which needs page numbers, stayed: `build` and `profile save` refused the args the command had handed out, from the profile the skill ships and from every profile begun from it"
+  class: C1, C2
+  found_by: outside-review
+  test:
+    - tests/test_grill.py::test_every_set_of_answers_gives_args_the_build_takes_and_they_make_the_answers_true
+    - tests/test_js_parity.py::test_every_set_of_answers_to_the_interview_is_a_command_both_take
+
+- id: V35-23
+  what: "the refusal of a picture — missing, outside the folder, remote, not a PNG or JPEG, cut short, too large — carried no `\"line\"`, the one refusal of something in the Markdown without one, while SKILL.md has the agent tell the user the line of a picture that is missing"
+  class: C1, C2
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_picture_the_build_refuses_is_refused_at_its_line
+    - tests/test_markdown.py::test_a_picture_carries_the_line_it_opens_on
+    - tests/test_js_parity.py::test_the_line_a_picture_opens_on_is_read_the_same
+    - tests/test_skill_md.py::test_a_refusal_answers_as_skill_md_says
+
+- id: V35-24
+  what: "`repair` of a file whose only findings are in a part that holds a comment, a CDATA section or a processing instruction dropped the `left` warning it had worked out and said \"nothing here is a repair this version makes\" of code `2`, which it repairs in any other part"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_part_left_as_it_came_is_named_when_nothing_is_repaired
+    - tests/test_repair_reads_xml_as_xml.py::test_only_a_part_with_findings_is_named_as_left
+
+- id: V35-25
+  what: "`repair` and `profile export` put their file in place of one already at the path they write, with no word of it in the answer, and only `build`'s overwrite was declared: no reference and no guide warned that an OUT.docx or a ./NAME.json already there would go"
+  class: C1, C2
+  found_by: outside-review
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_every_command_that_replaces_a_file_is_said_to
+
+- id: V35-26
+  what: "references/profiles.md had the agent tell the user that a profile now hides another of its name, and nothing said how to have the other back: no command removes a profile, and no page an agent reads said that it is a file the user deletes"
+  class: C1, C2
+  found_by: outside-review
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_the_way_back_from_a_profile_that_hides_another_is_said
+
+- id: V35-27
+  what: "references/sandbox.md, where SKILL.md sends an agent with no shell, did not say that grill, repair and profiles are not there: an agent told to run grill before asking anything had no command to run and no word of what to do, and `--profile` came back as an unknown option"
+  class: C1, C2
+  found_by: outside-review
+  test:
+    - tests/test_skill_md.py::test_the_sandbox_page_says_what_is_not_there_and_what_stands_in_for_it
+
+- id: V35-28
+  what: "nine lines in a shell block of references/profiles.md named no runtime and no path to the script, so none ran as written, and the test that every command names both looked only at lines that already held the path: it passed over nine of ten"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_every_command_names_both_runtimes_and_the_skill_directory
+    - tests/test_the_docs_say_what_the_skill_does.py::test_the_profile_commands_run_with_their_names_filled_in

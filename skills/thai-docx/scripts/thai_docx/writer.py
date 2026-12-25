@@ -433,7 +433,10 @@ class Writer:
                 out.append("<w:r>" + self.rpr('<w:rStyle w:val="FootnoteReference"/>' + self.marker(False))
                            + '<w:footnoteReference w:id="' + str(n["id"]) + '"/></w:r>')
             elif t == "image":
-                out.append(self.image(n))
+                try:
+                    out.append(self.image(n))
+                except BuildError as exc:  # whatever the reason, refused at its line, as the parser refuses
+                    raise md.Unsupported(n["line"], exc.what) from None
             i += 1
         if not out:  # an empty paragraph still carries a run, so fidelity reads it
             out.append(self.runs(""))

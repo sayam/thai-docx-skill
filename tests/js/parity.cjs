@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 // The JavaScript implementation, driven the way tests/test_js_parity.py drives the
 // Python one, so the two can be compared. Reads one JSON request on stdin:
-//   {"op": "cli",   "runs": [[argument, ...], ...]}
 //   {"op": "ast",   "texts": [...]}
 //   {"op": "build", "cases": [{"text", "args", "images": {src: base64}}]}
 //   {"op": "check", "packages": [base64, ...]}
+//   {"op": "cli",   "runs": [[argument, ...], ...]}
 // and writes a JSON array of results. Test-only.
 "use strict";
 const fs = require("fs");

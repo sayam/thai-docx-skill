@@ -253,7 +253,7 @@ was published here in error.
 
 ## 9. What the build refuses, and what it only warns about
 
-**Refused — no file is written, and the line is named (for a picture, its path):** any HTML but `<br> <sup> <sub> <u>
+**Refused — no file is written, and the line is named (for a picture, its path too):** any HTML but `<br> <sup> <sub> <u>
 <kbd>` — and one of those alone on its own line, which is an HTML block; a comment never closed, or text after a comment on its line; a character a reader
 cannot see — a zero-width character, a soft hyphen, a direction mark or any other format
 character, or a noncharacter — but for U+200C and U+200D between two letters of a complex script
@@ -305,6 +305,10 @@ heading.
 the profile it was given. Give a new name to keep the old file. The file is written as `OUT.partial`
 first, and what a run stopped halfway left under that name is removed; the Markdown or the profile
 there is refused, never removed.
+
+**`repair` and `profile export` overwrite the path they write too, without asking** — `repair` any
+OUT but the file it was given, `profile export` the path typed, or `./NAME.json` when none is. None
+of the three says in its answer that a file was replaced.
 
 **Exit 1 with `findings`, or with an `error` that says so, means a defect in this skill**: nothing
 was written, do not retry, quote the codes.

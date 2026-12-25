@@ -255,6 +255,55 @@ before two applications were read; the exception and what is owed are in
   paragraph; what is read is the same, text for text
   (`tests/test_markdown.py::test_html_openers_that_nothing_closes_are_read_in_a_moment`,
   `tests/test_js_parity.py::test_html_openers_that_nothing_closes_are_read_in_a_moment_by_the_javascript`).
+- A "no" to page numbers in an interview that starts from `thesis` gives arguments the build takes.
+  `grill` handed back `--default page_numbers` alone, and the profile's "no page number on a first
+  page" needs page numbers: `build` and `profile save` refused the arguments the command itself had
+  given, with `--no-page-number-first needs --page-numbers`, from the profile the skill ships and
+  from every profile begun from it. A choice that puts a setting back to its default now takes back
+  with it, in the same `--default`, each setting of the start that needs it
+  (`--default page_numbers,page_number_on_first`); what `--default` does is unchanged, and
+  `references/profiles.md` says that such a pair goes out together
+  (`tests/test_grill.py::test_every_set_of_answers_gives_args_the_build_takes_and_they_make_the_answers_true`,
+  `tests/test_js_parity.py::test_every_set_of_answers_to_the_interview_is_a_command_both_take`).
+- A picture the build refuses is refused at its line. A picture that is missing, outside the
+  Markdown's folder, remote, not a PNG or JPEG, cut short or too large stopped the build with its
+  path and no `"line"`, the one refusal of something in the Markdown that gave none — and
+  `SKILL.md` has the agent tell the user the line. The answer now has the line the picture opens
+  on, its own in a paragraph of several and not its definition's when it is written by reference;
+  the message and the exit code are as they were. Finding a line no longer reads every line of
+  the paragraph: 8,000 pictures on 8,000 lines took 10 s to parse and take 0.8
+  (`tests/test_build_writes_what_it_was_given.py::test_a_picture_the_build_refuses_is_refused_at_its_line`,
+  `tests/test_markdown.py::test_a_picture_carries_the_line_it_opens_on`).
+- `repair` says which part it left, and why, when it writes nothing. A part holding a comment, a
+  CDATA section or a processing instruction is left as it came with a `left` warning; when that
+  part held the file's only findings the answer dropped the warning and said "nothing here is a
+  repair this version makes", of a finding it repairs everywhere else. The warning is now in that
+  answer, and the message says that the parts it names were left as they came
+  (`tests/test_repair_reads_xml_as_xml.py::test_a_part_left_as_it_came_is_named_when_nothing_is_repaired`).
+- The pages say that `repair` and `profile export` replace a file at the path they write, as they
+  said of `build`. Neither asks, and neither answer says so: an OUT.docx fixed by hand, or a
+  `my-thesis.json` a colleague sent and nobody had imported, was replaced with no page having
+  warned of it. `references/limits.md`, `repair.md`, `profiles.md` and both guides now do; what
+  the commands do is unchanged
+  (`tests/test_the_docs_say_what_the_skill_does.py::test_every_command_that_replaces_a_file_is_said_to`).
+- `references/profiles.md` says how a user has a profile back that another of its name now hides.
+  The agent was told to pass that warning on and nothing of what comes next: no command removes a
+  profile, it is the file at `"path"`, and once the user has deleted it the name finds the other
+  again; saving it under another name first keeps its settings
+  (`tests/test_the_docs_say_what_the_skill_does.py::test_the_way_back_from_a_profile_that_hides_another_is_said`).
+- `references/sandbox.md` says what a sandbox with no shell has not got. There, `ThaiDocx` builds and
+  checks; `grill`, `repair` and profiles, which `SKILL.md` teaches, need the command, and the page
+  it sends an agent to said nothing of the three. It names them now and says what to do for each:
+  no questions of the agent's own, a profile's settings given as flags, which make the same file,
+  and a file checked rather than repaired
+  (`tests/test_skill_md.py::test_the_sandbox_page_says_what_is_not_there_and_what_stands_in_for_it`).
+- The profile commands in `references/profiles.md` say what they are: a synopsis, under what
+  `thai_docx` stands for in it. They were fenced as a shell's commands, and none of the nine
+  runs as it was written: no runtime, no path to the script. The test meant to hold every command
+  to both looked only at the lines that had the path; it now holds every line of every `sh` block
+  the skill carries, and each line of the synopsis is run with its names filled in
+  (`tests/test_the_docs_say_what_the_skill_does.py::test_every_command_names_both_runtimes_and_the_skill_directory`,
+  `tests/test_the_docs_say_what_the_skill_does.py::test_the_profile_commands_run_with_their_names_filled_in`).
 
 ### Security
 

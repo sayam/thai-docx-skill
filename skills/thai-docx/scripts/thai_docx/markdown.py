@@ -24,7 +24,7 @@ The tree handed to the writer is plain dicts:
          {"t": "table", "aligns": [...], "rows": [[[inline, ...], ...], ...]}
          {"t": "break"}
   inline {"t": "text", "s": str, "b","i","strike","code","u","sup","sub": bool, "link": url|None, "autolink": bool}
-         {"t": "hardbreak"}   {"t": "image", "src": str, "alt": str}
+         {"t": "hardbreak"}   {"t": "image", "src": str, "alt": str, "line": n}
          {"t": "footnote_ref", "label": str, "id": n}   {"t": "task", "checked": bool}
   ("autolink" on a text node: its link is a GFM extended autolink, not CommonMark)
 """
@@ -1159,11 +1159,16 @@ class InlineParser:
         self.line_starts: list[int] = [0]
 
     def line_at(self, pos: int) -> int:
-        n = 0
-        for i, start in enumerate(self.line_starts):
-            if start <= pos:
-                n = i
-        return self.base_line + n
+        """The line `pos` is on, found by halves: it is asked for every picture and link, and a
+        paragraph may run to thousands of lines."""
+        low, high = 0, len(self.line_starts)
+        while high - low > 1:
+            middle = (low + high) // 2
+            if self.line_starts[middle] <= pos:
+                low = middle
+            else:
+                high = middle
+        return self.base_line + low
 
     def match(self, regex) -> str | None:
         """Match `regex` exactly at the current position and move past it."""
@@ -1554,6 +1559,8 @@ class InlineParser:
             node = Node("image" if is_image else "link")
             node.destination = dest
             node.title = title or ""
+            if is_image:  # the writer reads it from the disk, and names this line where it refuses it
+                node.line = self.line_at(opener.index)
             tmp = opener.node.next
             while tmp is not None:
                 nxt = tmp.next
@@ -2115,7 +2122,7 @@ def _inlines(bp: BlockParser, block: Node, doc: Document) -> list[dict]:
                     # said here, since nothing may go from the document in silence
                     bp.warnings.append("line " + str(block.line) + ": the link on the image '" + n.destination
                                        + "' is not written, only the picture; it led to " + link)
-                out.append(("image", n.destination, _plain(n), n.title or ""))
+                out.append(("image", n.destination, _plain(n), n.title or "", n.line))
             elif t == "footnote_ref":
                 if n.label not in doc.footnotes:
                     doc.footnote_order.append(n.label)
@@ -2154,7 +2161,7 @@ def _inlines(bp: BlockParser, block: Node, doc: Document) -> list[dict]:
         elif kind == "hard":
             result.append({"t": "hardbreak"})
         elif kind == "image":
-            result.append({"t": "image", "src": item[1], "alt": item[2], **({"title": item[3]} if item[3] else {})})
+            result.append({"t": "image", "src": item[1], "alt": item[2], **({"title": item[3]} if item[3] else {}), "line": item[4]})
         elif kind == "fn":
             result.append({"t": "footnote_ref", "label": item[1], "id": item[2]})
     return _merge(result)

@@ -778,7 +778,13 @@ def repair(in_path: str, out_path: str, font: str | None = None, thai_language: 
         result["remaining"], omitted = check_mod.listed(before.findings)
         if omitted:
             result["remaining_omitted"] = omitted
-        result["error"] = "nothing here is a repair this version makes; the findings say what is wrong"
+        if left:
+            result["warnings"], omitted = check_mod.listed(left)
+            if omitted:
+                result["warnings_omitted"] = omitted
+        # what is wrong in a part left as it came may well be what this version repairs elsewhere
+        result["error"] = ("nothing was repaired: each part the warnings name is left as it came" if left
+                           else "nothing here is a repair this version makes") + "; the findings say what is wrong"
         return result
 
     out = package.repack(data, ents, replace)

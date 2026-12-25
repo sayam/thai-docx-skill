@@ -6,7 +6,10 @@ a flag could not.
 
 ## The commands
 
-```sh
+`thai_docx` here stands for `python3 <skill>/scripts/thai_docx`, or `node <skill>/scripts/thai_docx.js`.
+Fill in what is in capitals; what is in `[ ]` can be left out.
+
+```text
 thai_docx profile list                       # every profile found, and which one wins
 thai_docx profile show NAME                  # its settings, and the settings a build resolves
 thai_docx profile save NAME [flags]          # the flags as a profile of the user's own
@@ -39,9 +42,13 @@ to those 31, and names, under `--font`, the name given and the name it wrote.
 - **Saving:** say the name, where it was written, and that `--profile NAME` uses it. When
   `"replaced"` is true (`save` or `import`), pass on its warning: it replaced the profile of that
   name. When `"shadows"` is there, pass that one on too: `--profile NAME` and `grill from NAME`
-  now take this profile where they took the other.
-- **Sharing:** `profile export` writes one JSON file; the user sends it by any means. The
-  other person runs `profile import FILE.json`. `"share"` in the output is that sentence.
+  now take this profile where they took the other. When the user wants the other back, no command
+  removes a profile: it is the file at `"path"`, theirs to delete, and once it is gone the name finds
+  the other again. `profile save NEW --from NAME` first keeps these settings under another name.
+- **Sharing:** `profile export` writes one JSON file, in place of a file already there — at the
+  path typed, or `./NAME.json` when none is — and the answer does not say so: give a new name to keep
+  the old one. The user sends it by any means; the other person runs `profile import FILE.json`.
+  `"share"` in the output is that sentence.
 - **Building:** a build that used a profile reports it under `"profile"`; say the name, and
   read the settings from `"settings"` as always.
 - **No home directory** (a chat app's container): the saved file is at the `"path"` printed
@@ -69,7 +76,10 @@ to those 31, and names, under `--font`, the name given and the name it wrote.
   the types the settings take; `"schema"` is the integer 1.
 - **Precedence:** the defaults, then the profile, then the flags typed after it. A flag can
   only add to a profile; `--default SETTING[,SETTING]` after `--profile` or `--from` takes
-  settings out of it first, back to their defaults.
+  settings out of it first, back to their defaults. A setting that needs another goes out with
+  it: `thesis` holds `page_number_on_first`, which needs `page_numbers`, so that profile without
+  page numbers is `--default page_numbers,page_number_on_first` — `page_numbers` alone is refused
+  with "--no-page-number-first needs --page-numbers".
 - **A profile is refused** when it holds a key or a value the build would refuse, naming the
   file and the key. The message is the flag's own, so fix the setting it names.
 - **Settings** are the build's own names (`size`, `align`, `page_numbers`, `margins`, …);

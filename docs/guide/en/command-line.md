@@ -140,6 +140,8 @@ python3 thai-docx/scripts/thai_docx profile import my-thesis.json --name school-
 asking. When they did, the line they print says `"replaced": true` and has a warning. A name that
 hides another one — the skill ships a profile named `thesis` — says `"shadows"` and has a warning
 too. A name is letters of any script — Thai included — digits, `-` and `_`.
+`profile export` replaces a file of the name it writes too — `my-thesis.json` in this folder when
+you give only the profile's name — but its line does not say so.
 
 Profiles live in `~/.thai-docx/profiles/` (on Windows, `%USERPROFILE%\.thai-docx\profiles\`), or
 `.thai-docx/profiles/` in a project; a project
@@ -167,6 +169,9 @@ order, and the compatibility mode when the file declares one. A file that declar
 left so, and the mode stays under `"remaining"`. A word split across two runs and invisible
 characters are listed there too, because fixing either would change the text. The report also names the font it wrote where a run named none;
 add `--font "Sarabun"` after the two file names to choose it yourself.
+
+**Careful:** `repair` replaces `theirs-fixed.docx` if it already exists, without asking. Use a new
+name to keep the old file.
 
 Setting the compatibility mode reflows the document, so page breaks can move: look through it
 before you send it on. The new file is about the size of the old one. When you have the Markdown, rebuilding fixes
