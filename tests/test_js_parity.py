@@ -161,6 +161,21 @@ def test_check_decides_each_named_rule_the_same():
         assert py == from_js, f"{what}:\n python: {py}\n     js: {from_js}"
 
 
+def test_check_reads_which_way_the_numbers_are_made_the_same():
+    """`\\s` and `\\b` are each engine's own, and `check` told one file's numbers `written` in one
+    implementation and `none` or `automatic` in the other: U+0085 or U+FEFF after a heading's
+    label, a Thai digit against `SEQ`. Both write out the spaces that part a written number from
+    its words and the characters that join `SEQ` into another name, and read each package here
+    as the list says (outside review, 2026-12-25)."""
+    named = parity.numbering_packages()
+    js = parity.run_js({"op": "check", "packages": [base64.b64encode(p).decode() for _, p, _ in named]})
+    assert len(js) == len(named)
+    for (what, package, expected), from_js in zip(named, js, strict=True):
+        py = parity.py_check(package)
+        assert py["numbering"] == expected, f"{what}: python says {py['numbering']}"
+        assert py == from_js, f"{what}:\n python: {py}\n     js: {from_js}"
+
+
 def test_a_soft_break_after_a_dot_is_read_the_same():
     """ADR 0043: the generated corpus rarely puts a Thai dot before a line break, so the cases of
     the rule are put to both implementations here."""
@@ -261,6 +276,10 @@ def _scenarios(tmp: pathlib.Path) -> list[list[str]]:
     assert _parts["word/document.xml"] != _before
     from thai_docx import package as _package
     (tmp / "out-of-order.docx").write_bytes(_package.pack(list(_parts.items())))
+    # a package whose only fault is a <w:noProof> that looks empty and holds a no-break space
+    _parts["word/document.xml"] = _before.replace(b"<w:b/><w:bCs/><w:cs/>", "<w:noProof>\u00a0</w:noProof><w:b/><w:bCs/><w:cs/>".encode(), 1)
+    assert _parts["word/document.xml"] != _before
+    (tmp / "not-empty.docx").write_bytes(_package.pack(list(_parts.items())))
     shutil.copytree(parity.FIXTURES / "thesis", tmp / "thesis")
     # profiles a run can read: one in the project, one written by hand, one refused (ADR 0024)
     project = tmp / ".thai-docx" / "profiles"
@@ -351,6 +370,7 @@ def _scenarios(tmp: pathlib.Path) -> list[list[str]]:
         # repair: the same file out of both, or the same refusal (ADR 0037, 0008)
         ["repair", "legacy.docx", "repaired.docx"],
         ["repair", "out-of-order.docx", "ordered.docx"],   # properties in the wrong order
+        ["repair", "not-empty.docx", "kept.docx"],         # an element holding a space XML does not name: left, and said
         ["repair", "sample-default.docx", "clean.docx"],   # nothing to repair: nothing written
         ["repair", "not-a-zip.docx", "nope.docx"],
         ["repair", "missing.docx", "nope.docx"],

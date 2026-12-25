@@ -115,6 +115,30 @@ def test_an_empty_run_is_passed_over(tmp_path):
     assert result["ok"] and result["repaired"].get("2") == 1, result
 
 
+@pytest.mark.parametrize("held", ["", " \t\r\n", "\u00a0", "\u3000", "\ufeff", "\u2003", "\u1680", "\u2028", "\u202f", "\u0085", "x"])
+def test_an_element_is_empty_only_of_the_whitespace_xml_names(tmp_path, held):
+    """`<w:noProof>` and the compatibility setting are read closed by `/>`, or by an end tag
+    with nothing before it but whitespace. `\\s` in a JavaScript pattern is also the no-break
+    space, U+3000, U+FEFF and every other Unicode space, which `\\s` in the Python's patterns,
+    read on bytes, is not: JavaScript took out a `<w:noProof>` holding one and set a
+    `<w:compatSetting>` holding one, and wrote the file, where Python left both and said the
+    findings were still there. An element holding any character but XML's whitespace is not an
+    empty one, in both (outside review, 2026-12-25)."""
+    mode = '<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="1'
+    parts = replaced(good(), "word/document.xml", "<w:rPr>", "<w:rPr><w:noProof>" + held + "</w:noProof>")
+    parts = replaced(parts, "word/settings.xml", mode + '5"/>', mode + '4">' + held + "</w:compatSetting>")
+    (tmp_path / "in.docx").write_bytes(pack(parts))
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    if held.strip(" \t\r\n"):
+        assert code == 1 and result["repaired"] == {"unmarked": 1} and [f["code"] for f in result["remaining"]] == ["3", "1"], result
+        assert "<w:noProof>" + held + "</w:noProof>" in part(tmp_path / "out.docx", "word/document.xml")
+        assert 'w:val="14">' + held + "</w:compatSetting>" in part(tmp_path / "out.docx", "word/settings.xml")
+    else:
+        assert code == 0 and result["repaired"] == {"1": 1, "3": 1, "unmarked": 1} and result["remaining"] == [], result
+        assert "noProof" not in part(tmp_path / "out.docx", "word/document.xml")
+        assert 'w:val="15">' + held + "</w:compatSetting>" in part(tmp_path / "out.docx", "word/settings.xml")
+
+
 def test_a_single_quoted_size_gets_its_twin_with_the_same_value(tmp_path):
     body(tmp_path, "<w:r><w:rPr><w:sz w:val='40'/><w:cs/></w:rPr><w:t xml:space=\"preserve\">ไทย</w:t></w:r>")
     code, result = both(["repair", "in.docx", "out.docx"], tmp_path)

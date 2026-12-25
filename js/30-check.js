@@ -677,9 +677,13 @@ function checkBytes(bytes, label) {
   return report;
 }
 
-const WRITTEN_HEADING = /^(?:(?:บทที่|ภาคผนวก)\s|[0-9๐-๙]+(?:\.[0-9๐-๙]+)*\.?\s)/;
-const WRITTEN_CAPTION = /^(?:ตารางที่|รูปที่|Table|Figure)\s*[0-9๐-๙ก-ฮA-Za-z]+(?:[-.][0-9๐-๙]+)?/;
+// The space after a written number, and what joins SEQ into another name: each a list written
+// out, never \s or \b, which Python reads another way (check.py says what is in each, and why).
+const WRITTEN_SPACE = "[ \\t\\n\\r\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
+const WRITTEN_HEADING = new RegExp("^(?:(?:บทที่|ภาคผนวก)" + WRITTEN_SPACE + "|[0-9๐-๙]+(?:\\.[0-9๐-๙]+)*\\.?" + WRITTEN_SPACE + ")");
+const WRITTEN_CAPTION = new RegExp("^(?:ตารางที่|รูปที่|Table|Figure)" + WRITTEN_SPACE + "*[0-9๐-๙ก-ฮA-Za-z]+(?:[-.][0-9๐-๙]+)?");
 const WRITTEN_ITEM = /^[0-9๐-๙]+[.)](?![0-9๐-๙])/;
+const SEQ_FIELD = /(?<![A-Za-z0-9_])SEQ(?![A-Za-z0-9_])/;
 
 // Which way the document's numbers are made (check.py's numbering_kind says how and why).
 function numberingKind(document, styles, numbering) {
@@ -730,7 +734,7 @@ function numberingKind(document, styles, numbering) {
     if (headingStyles.has(style)) {
       if (![null, "0"].includes(ownNum) || (ownNum === null && countedStyles.has(style))) found.automatic.headings += 1;
       else if (WRITTEN_HEADING.test(text)) found.written.headings += 1;
-    } else if (/\bSEQ\b/.test(fields)) found.automatic.captions += 1;
+    } else if (SEQ_FIELD.test(fields)) found.automatic.captions += 1;
     else if (captionStyles.has(style) || WRITTEN_CAPTION.test(text)) {
       if (WRITTEN_CAPTION.test(text)) found.written.captions += 1;
     } else if (![null, "0"].includes(ownNum)) {

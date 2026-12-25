@@ -15,7 +15,7 @@ import subprocess
 import zlib
 
 import oracle
-from docx_fixture import good
+from docx_fixture import good, run
 from docx_fixture import pack as fixture_pack
 
 from thai_docx import build as b
@@ -557,6 +557,63 @@ def named_packages() -> list[tuple[str, bytes, str | None]]:
          _with_document_edit("<w:body>", "<w:body>" + "<w:customXml>" * 20000 + "</w:customXml>" * 20000 + "<bad"), NOT_XML),
         ("-- inside a comment", _with_document_edit("<w:body>", "<w:body><!-- a -- b -->"), NOT_XML),
         ("a comment ending --->", _with_document_edit("<w:body>", "<w:body><!-- a --->"), NOT_XML),
+        # a character Python's \s takes and XML 1.0 does not: it never reaches what reads the text
+        ("U+001C in the text", _with_document_edit("หัวข้อทดสอบ", "บทที่\x1c๑ บทนำ"), NOT_XML),
+    ]
+
+
+# --- check: which way the numbers are made ----------------------------------------------
+#
+# A number written as text is known by the space after it, and a SEQ field by its name standing
+# alone. `\s` and `\b` say both in a regular expression, and each engine reads them its own way,
+# so the characters are written out in check.py and 30-check.js; these packages put each of them,
+# and the ones on which the engines differ, where the reading turns.
+
+# every character check.WRITTEN_SPACE names; a carriage return reaches a part's text only as a reference
+WRITTEN_SPACES = [" ", "\t", "\n", "&#13;", "\u00a0", "\u1680", *map(chr, range(0x2000, 0x200B)), "\u2028", "\u2029", "\u202f", "\u205f",
+                  "\u3000"]
+
+
+def _numbered(headings: list[str], paragraphs: list[str]) -> bytes:
+    """The fixture with these headings in place of its own, and these paragraphs after its last."""
+    parts = good()
+    heading = '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' + run("หัวข้อทดสอบ") + "</w:p>"
+    assert parts["word/document.xml"].count(heading) == 1 and parts["word/document.xml"].count("<w:sectPr>") == 1
+    parts["word/document.xml"] = (parts["word/document.xml"]
+                                  .replace(heading, "".join(heading.replace("หัวข้อทดสอบ", h) for h in headings))
+                                  .replace("<w:sectPr>", "".join("<w:p>" + p + "</w:p>" for p in paragraphs) + "<w:sectPr>"))
+    return fixture_pack(parts)
+
+
+def _seq_caption(instr: str) -> str:
+    """A caption's runs: a label, a field with this instruction and its result, and the words."""
+    return run("Table ") + '<w:fldSimple w:instr="' + instr + '">' + run("1") + "</w:fldSimple>" + run(" ผล")
+
+
+def numbering_packages() -> list[tuple[str, bytes, dict]]:
+    """(what the package shows, the package, the `numbering` it is read as)."""
+    def read(kind: str, automatic: tuple = (0, 0, 0), written: tuple = (0, 0, 0)) -> dict:
+        return {"kind": kind, **{k: dict(zip(("headings", "captions", "lists"), v, strict=True))
+                                 for k, v in (("automatic", automatic), ("written", written))}}
+
+    def beside(ch: str) -> bytes:  # after a label, after a number, and between a caption's label and its number
+        return _numbered(["บทที่" + ch + "๑ บทนำ", "๑.๒" + ch + "ความเป็นมา"], [run("รูปที่" + ch + "๑ แผนผัง")])
+
+    n = len(WRITTEN_SPACES)
+    return [
+        ("every space that parts a written number from its words",
+         _numbered([h + s + t for s in WRITTEN_SPACES for h, t in (("บทที่", "๑ บทนำ"), ("๑.๒", "ความเป็นมา"))],
+                   [run("รูปที่" + s + "๑ แผนผัง") for s in WRITTEN_SPACES]), read("written", written=(2 * n, n, 0))),
+        ("U+0085 where a space would be: a control character, which Python's \\s takes", beside("\u0085"), read("none")),
+        ("U+FEFF where a space would be: no reader sees it, and JavaScript's \\s takes it", beside("\ufeff"), read("none")),
+        ("U+200B where a space would be", beside("\u200b"), read("none")),
+        ("a Thai digit after SEQ, a Thai letter before it: Python's \\b finds no word's edge there",
+         _numbered(["หัวข้อทดสอบ"], [_seq_caption(" SEQ๑ Table \\* ARABIC "), _seq_caption("ตารางSEQ Table")]), read("automatic", automatic=(0, 2, 0))),
+        ("control: SEQ as a field's name", _numbered(["หัวข้อทดสอบ"], [_seq_caption(" SEQ Table \\* ARABIC ")]),
+         read("automatic", automatic=(0, 1, 0))),
+        ("control: an ASCII letter, a digit or _ beside SEQ makes another name",
+         _numbered(["หัวข้อทดสอบ"], [_seq_caption(i) for i in (" SEQUENCE Table ", " MYSEQ Table ", " SEQ_1 Table ", " SEQ1 Table ", " _SEQ Table ")]),
+         read("written", written=(0, 5, 0))),
     ]
 
 

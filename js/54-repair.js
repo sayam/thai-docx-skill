@@ -28,8 +28,13 @@ const RE_PRESERVE = /xml:space\s*=\s*["']preserve["']/;
 const RE_T_START = new RegExp("<w:(?:t|delText)" + ATTRS + ">");
 
 class RepairError extends Error {}
-const RE_NO_PROOF = new RegExp("<w:noProof" + ATTRS + "(?:\\/>|>\\s*<\\/w:noProof>)", "g");
-const RE_COMPAT_SETTING = new RegExp("<w:compatSetting" + ATTRS + "(?:\\/>|>\\s*<\\/w:compatSetting\\s*>)", "g"); // either close
+// What \s is in repair.py, whose patterns read bytes: the whitespace of ASCII and no other. In a
+// pattern here \s is also the no-break space, U+3000, U+FEFF and every other Unicode space, so
+// where a pattern reads what an element holds the six are written out: an element holding one of
+// those holds a character, and is not the empty element.
+const ASCII_S = "[ \\t\\n\\r\\f\\v]";
+const RE_NO_PROOF = new RegExp("<w:noProof" + ATTRS + "(?:\\/>|>" + ASCII_S + "*<\\/w:noProof>)", "g");
+const RE_COMPAT_SETTING = new RegExp("<w:compatSetting" + ATTRS + "(?:\\/>|>" + ASCII_S + "*<\\/w:compatSetting" + ASCII_S + "*>)", "g"); // either close
 const RE_ATTR = /([\w:]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 const VALUE = "\\s*=\\s*(?:\"[^\"]*\"|'[^']*')";
 // What a part says in its tags, and only there (repair.py says why: D-03, D-05)
