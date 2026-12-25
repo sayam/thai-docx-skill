@@ -456,6 +456,11 @@ def run(argv: list[str]) -> dict:
         profile = {"schema": SCHEMA, "id": name, "settings": settings_of(opts)}
         path = target(name, project)
         existed = path.is_file()
+        if given is not None and package.same_file(str(given), str(path)):
+            # saved over the very file it starts from: the title, description, version, source and
+            # maintainer in it are its owner's words and stay. Anywhere else it is another profile,
+            # which they do not describe
+            profile = {**data, **profile}
         write(profile, path, given)
         return _replacing({"ok": True, "name": name, "where": "project" if project else "home", "path": str(path),
                            "replaced": existed, "settings": profile["settings"], "sha256": digest(profile["settings"])})

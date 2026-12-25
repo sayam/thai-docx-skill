@@ -67,11 +67,14 @@ unchanged.
 
    > **Later (2026-12-25, before 0.3.5):** `<path>.partial` was removed whatever it was, the
    > command's own input among them: `repair report.docx.partial report.docx` took the file it was
-   > given and answered `ok`. No file a command was given is cleared away for its output now. An
+   > given and answered `ok`. No file a command was given is cleared away for its output any more. An
    > output whose `.partial` is that file — the same path, a symlink to it or a hard link to it — is
-   > refused as an output that is the input is: by `build` and `repair` before anything is read, by
-   > each `profile` command before anything is made. The profile file a build is given is its input
-   > as the Markdown is. Any other `<path>.partial` is removed as before.
+   > refused, as an output that is the input itself is: by `build` and `repair` before anything is
+   > read, by each `profile` command before anything is made. The profile file a build is given is its input
+   > as the Markdown is, and so is every picture the Markdown shows: `build a.md pic.png` replaced
+   > `pic.png` with the document. A picture is known only once the Markdown is read, so that output
+   > is refused there: before the picture is read, and before anything is written. Any other
+   > `<path>.partial` is removed as before.
 4. **Reads** only regular files — judged on the file once opened, opened without waiting, so a FIFO
    cannot hang the open and nothing changes between the look and the read — each with a ceiling it
    checks by reading one byte past it rather than by asking the size first:

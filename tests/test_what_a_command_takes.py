@@ -145,6 +145,35 @@ def test_a_file_a_command_reads_is_never_cleared_away_for_its_output(tmp_path):
 
 
 @pytest.mark.skipif(not POSIX, reason="symbolic and hard links as POSIX makes them")
+def test_a_picture_the_build_reads_is_never_its_output(tmp_path):
+    """`build a.md pic.png`, where a.md shows pic.png, put the document where the picture had been
+    and answered ok. A picture the build reads is its input as the Markdown is, but it is known
+    only once the Markdown is read: the build stops at the picture, before anything is written or
+    cleared, and names it — under each name it has, and where it stands at OUT.partial."""
+    (tmp_path / "sub").mkdir()
+    picture = sha(FIXTURES / "pixel.png")
+
+    def plant(shown: str, name: str = "pic.png"):
+        def setup():
+            for old in [p for p in tmp_path.iterdir() if p.is_symlink() or p.is_file()]:
+                old.unlink()
+            (tmp_path / "a.md").write_text("# หัวเรื่อง\n\n![รูป](" + shown + ")\n", encoding="utf-8")
+            (tmp_path / name).write_bytes(picture)
+            (tmp_path / "soft").symlink_to(name)
+            os.link(tmp_path / name, tmp_path / "hard")
+        return setup
+
+    never = "the picture itself; the build writes a new file, never over its input; give the output another name"
+    for shown, out in (("pic.png", "pic.png"), ("pic.png", "soft"), ("pic.png", "hard"), ("soft", "pic.png"), ("sub/../pic.png", "./pic.png")):
+        assert refusal(["build", "a.md", out], tmp_path, plant(shown)) == "image '" + shown + "': the output is " + never
+    for shown in ("out.docx.partial", "soft", "hard"):
+        assert refusal(["build", "a.md", "out.docx"], tmp_path, plant(shown, "out.docx.partial")) == (
+            "image '" + shown + "': the output is first written as out.docx.partial, which is " + never)
+    code, result = both(["build", "a.md", "out.docx"], tmp_path, setup=plant("pic.png"))
+    assert code == 0 and result["counts"]["images"] == 1 and sha(tmp_path / "pic.png") == picture, result
+
+
+@pytest.mark.skipif(not POSIX, reason="symbolic and hard links as POSIX makes them")
 def test_a_profile_file_is_never_cleared_away_for_the_one_made_from_it(tmp_path):
     """`profile import .thai-docx/profiles/mine.json.partial --name mine`, to take up what a save
     cut short had left, removed that file for the one it wrote; so did `export` and `save --from`."""
@@ -651,6 +680,46 @@ def test_a_profile_is_replaced_whole_or_not_at_all(tmp_path):
     code, result = both(["profile", "save", "p", "--size", "18"], tmp_path, setup=there(True))
     assert code == 2 and result["error"].startswith("cannot write "), result
     assert (home / "p.json").read_bytes() == before
+
+
+def test_a_profile_saved_over_itself_keeps_what_its_owner_wrote_about_it(tmp_path):
+    """`profile save mine --from mine --toc`, to change one setting, wrote the file anew with its
+    settings alone: the title, description, version, source and maintainer it held were gone, and
+    the answer said only that the profile was replaced. A profile saved over the very file it
+    starts from keeps them. Under another name, or in the other place, it is another profile, which
+    they do not describe; and one that holds none of them is written to the same bytes as before."""
+    from thai_docx import profiles
+
+    about = {"title": {"th": "วิทยานิพนธ์", "en": "My thesis"}, "description": {"th": "ตามที่คณะขอ"}, "version": "1.2",
+             "source": "คู่มือของคณะ", "maintainer": "ฝ่ายวิชาการ"}
+    folder = tmp_path / ".thai-docx" / "profiles"
+
+    def saved(about: dict, *args: str, name: str = "mine", to: pathlib.Path = folder) -> str:
+        """The file `profile save` writes, the same from both, starting where `mine` is the project's."""
+        files = []
+        for cli in (PY, JS):
+            for old in (tmp_path / "home", folder):
+                shutil.rmtree(old, ignore_errors=True)
+            folder.mkdir(parents=True)
+            (folder / "mine.json").write_text(json.dumps({"schema": 1, "id": "mine", "settings": {"size": 14, "toc": True}, **about}),
+                                              encoding="utf-8")
+            code, result = one(cli, ["profile", "save", name, *args], tmp_path)
+            assert code == 0 and result["path"] == str(to / (name + ".json")), (cli[0], args, result)
+            files.append((to / (name + ".json")).read_text(encoding="utf-8"))
+        assert files[0] == files[1], (args, files)
+        return files[0]
+
+    def file(settings: dict, name: str = "mine", **about) -> str:
+        return profiles.canonical({"schema": 1, "id": name, "settings": settings, **about})
+
+    less, more = {"size": 14}, {"size": 14, "toc": True, "thai_digits": True}
+    assert saved(about, "--from", "mine", "--thai-digits", "--project") == file(more, **about)
+    assert saved(about, "--from", "./.thai-docx/profiles/mine.json", "--default", "toc", "--project") == file(less, **about)
+    assert saved({"title": about["title"]}, "--from", "mine", "--thai-digits", "--project") == file(more, title=about["title"])
+    assert saved({}, "--from", "mine", "--thai-digits", "--project") == file(more)
+    assert saved(about, "--from", "mine", "--thai-digits", "--project", name="other") == file(more, "other")
+    assert saved(about, "--from", "mine", "--thai-digits", to=tmp_path / "home" / ".thai-docx" / "profiles") == file(more)
+    assert saved(about, "--size", "14", "--project") == file(less)  # from the defaults, not from itself
 
 
 # --- one JSON line, whatever happens ------------------------------------------------------------

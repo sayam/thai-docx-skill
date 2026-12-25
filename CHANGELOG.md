@@ -349,6 +349,21 @@ before two applications were read; the exception and what is owed are in
   one outside a short list of places where no text can differ, each with its reason. Four that
   were there gave two answers for one document, and each was found by itself
   (`tests/test_js_parity.py::test_neither_language_is_asked_what_a_space_a_letter_or_a_digit_is`).
+- A picture the build reads is never replaced by the document. `build a.md pic.png`, where `a.md`
+  shows `pic.png`, put the document in the picture's place and answered `ok`; only the Markdown was
+  kept from the output, and `references/limits.md` said so. A picture is an input too: an output
+  that is one — by its path, through a link, or where it stands at `OUT.partial` — stops the build
+  at that picture, before it is read and before anything is written, with exit 2 and the picture
+  named. `references/limits.md` and the guides in both languages now say what `build` never
+  replaces: the files it reads
+  (`tests/test_what_a_command_takes.py::test_a_picture_the_build_reads_is_never_its_output`).
+- A profile saved over itself keeps what its owner wrote about it. `profile save mine --from mine
+  --toc`, to change one setting, wrote the file again with its settings alone, and the title,
+  description, version, source and maintainer in it were gone with nothing said. They stay now
+  where the profile is saved over the very file it starts from; saved under another name the new
+  profile has none of them, as before, and `references/profiles.md` says so. A profile that holds
+  none of the five is written to the same bytes as before
+  (`tests/test_what_a_command_takes.py::test_a_profile_saved_over_itself_keeps_what_its_owner_wrote_about_it`).
 
 ### Security
 

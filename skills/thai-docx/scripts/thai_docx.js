@@ -7759,7 +7759,8 @@ function profileRun(argv) {
     [rest, reset] = profileTakeDefaults(rest);
     [rest, base] = profileTakeFlag(rest, "--from");
     const given = base === null ? null : profileFind(base)[1];
-    const settings = given === null ? {} : profileWithout(profileRead(given).settings, reset);
+    const data = given === null ? { settings: {} } : profileRead(given);
+    const settings = profileWithout(data.settings, reset);
     let opts;
     try {
       [opts] = parseArgs(profileAsFlags(settings).concat(rest, ["in.md", "out.docx"]));
@@ -7767,9 +7768,11 @@ function profileRun(argv) {
       if (!(e instanceof BuildError)) throw e;
       throw new ProfileError(e.what);
     }
-    const profile = { schema: PROFILE_SCHEMA, id: name, settings: profileSettingsOf(opts) };
+    let profile = { schema: PROFILE_SCHEMA, id: name, settings: profileSettingsOf(opts) };
     const p = profileTarget(name, project);
     const existed = profileIsFile(p);
+    // saved over the very file it starts from, it keeps what its owner wrote about it (profiles.py says why)
+    if (given !== null && sameFile(require("fs"), given, p)) profile = { ...data, ...profile };
     profileWrite(profile, p, given);
     return profileReplacing({ ok: true, name, where: project ? "project" : "home", path: p, replaced: existed,
       settings: profile.settings, sha256: profileDigest(profile.settings) });
@@ -8321,7 +8324,8 @@ function nodeBuild(mdPath, outPath, opts, allowDirs, profile) {
     return result;
   }
   // image_reader() in thai_docx/build.py says why: a Markdown file at the root allows no picture
-  // by where it stands (D-17), and the pictures stop at a package's size (D-15)
+  // by where it stands (D-17), the pictures stop at a package's size (D-15), and an output that
+  // would be the end of a picture is refused here, where the build learns of it
   const atRoot = mdDir === splitRoot(path, mdDir)[0];
   const roots = atRoot ? allowed : [mdDir, ...allowed];
   const seen = new Set();
@@ -8344,6 +8348,8 @@ function nodeBuild(mdPath, outPath, opts, allowDirs, profile) {
       }
       throw new BuildError("image '" + src + "' lies outside the Markdown file's directory; pass --allow-dir for its directory (ADR 0040 §4)");
     }
+    const over = overInput(fs, "the picture", p, outPath);
+    if (over !== null) throw new BuildError("image '" + src + "': " + over);
     let b;
     try {
       b = readRegular(fs, p, MAX_IMAGE);

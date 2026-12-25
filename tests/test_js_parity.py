@@ -584,6 +584,7 @@ def _scenarios(tmp: pathlib.Path) -> list[list[str]]:
         ["build", "doc/in.md", "no/such/dir/out.docx"],
         ["build", "doc/in.md", "doc"],
         ["build", "half.docx.partial", "half.docx"],
+        ["build", "doc/absolute.md", "doc/pixel.png"],      # the picture it shows, named as its output
         ["build", "doc/in.md", out, "--margins", "1,2"],
         ["build", "doc/in.md", out, "--indent", "0.5", "--align=thai"],
         ["build", "doc/in.md", out, "--indent", "7"],

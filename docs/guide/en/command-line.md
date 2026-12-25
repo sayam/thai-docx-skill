@@ -70,7 +70,8 @@ replace `python3` with `py`.
    run).
 
    **Careful:** `build` replaces `report.docx` if it already exists, without asking. Use a new
-   name to keep the old file.
+   name to keep the old file. It never replaces a file it reads — the Markdown, a picture in it,
+   a profile: when the output is one of those, it stops and says which.
 
 ## Change the settings
 
