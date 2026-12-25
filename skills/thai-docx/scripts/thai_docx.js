@@ -1731,9 +1731,13 @@ function checkBytes(bytes, label) {
   return report;
 }
 
-const WRITTEN_HEADING = /^(?:(?:บทที่|ภาคผนวก)\s|[0-9๐-๙]+(?:\.[0-9๐-๙]+)*\.?\s)/;
-const WRITTEN_CAPTION = /^(?:ตารางที่|รูปที่|Table|Figure)\s*[0-9๐-๙ก-ฮA-Za-z]+(?:[-.][0-9๐-๙]+)?/;
+// The space after a written number, and what joins SEQ into another name: each a list written
+// out, never \s or \b, which Python reads another way (check.py says what is in each, and why).
+const WRITTEN_SPACE = "[ \\t\\n\\r\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
+const WRITTEN_HEADING = new RegExp("^(?:(?:บทที่|ภาคผนวก)" + WRITTEN_SPACE + "|[0-9๐-๙]+(?:\\.[0-9๐-๙]+)*\\.?" + WRITTEN_SPACE + ")");
+const WRITTEN_CAPTION = new RegExp("^(?:ตารางที่|รูปที่|Table|Figure)" + WRITTEN_SPACE + "*[0-9๐-๙ก-ฮA-Za-z]+(?:[-.][0-9๐-๙]+)?");
 const WRITTEN_ITEM = /^[0-9๐-๙]+[.)](?![0-9๐-๙])/;
+const SEQ_FIELD = /(?<![A-Za-z0-9_])SEQ(?![A-Za-z0-9_])/;
 
 // Which way the document's numbers are made (check.py's numbering_kind says how and why).
 function numberingKind(document, styles, numbering) {
@@ -1784,7 +1788,7 @@ function numberingKind(document, styles, numbering) {
     if (headingStyles.has(style)) {
       if (![null, "0"].includes(ownNum) || (ownNum === null && countedStyles.has(style))) found.automatic.headings += 1;
       else if (WRITTEN_HEADING.test(text)) found.written.headings += 1;
-    } else if (/\bSEQ\b/.test(fields)) found.automatic.captions += 1;
+    } else if (SEQ_FIELD.test(fields)) found.automatic.captions += 1;
     else if (captionStyles.has(style) || WRITTEN_CAPTION.test(text)) {
       if (WRITTEN_CAPTION.test(text)) found.written.captions += 1;
     } else if (![null, "0"].includes(ownNum)) {
@@ -6412,8 +6416,13 @@ const RE_PRESERVE = /xml:space\s*=\s*["']preserve["']/;
 const RE_T_START = new RegExp("<w:(?:t|delText)" + ATTRS + ">");
 
 class RepairError extends Error {}
-const RE_NO_PROOF = new RegExp("<w:noProof" + ATTRS + "(?:\\/>|>\\s*<\\/w:noProof>)", "g");
-const RE_COMPAT_SETTING = new RegExp("<w:compatSetting" + ATTRS + "(?:\\/>|>\\s*<\\/w:compatSetting\\s*>)", "g"); // either close
+// What \s is in repair.py, whose patterns read bytes: the whitespace of ASCII and no other. In a
+// pattern here \s is also the no-break space, U+3000, U+FEFF and every other Unicode space, so
+// where a pattern reads what an element holds the six are written out: an element holding one of
+// those holds a character, and is not the empty element.
+const ASCII_S = "[ \\t\\n\\r\\f\\v]";
+const RE_NO_PROOF = new RegExp("<w:noProof" + ATTRS + "(?:\\/>|>" + ASCII_S + "*<\\/w:noProof>)", "g");
+const RE_COMPAT_SETTING = new RegExp("<w:compatSetting" + ATTRS + "(?:\\/>|>" + ASCII_S + "*<\\/w:compatSetting" + ASCII_S + "*>)", "g"); // either close
 const RE_ATTR = /([\w:]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 const VALUE = "\\s*=\\s*(?:\"[^\"]*\"|'[^']*')";
 // What a part says in its tags, and only there (repair.py says why: D-03, D-05)

@@ -607,9 +607,20 @@ def check(path) -> Report:
     return report
 
 
-WRITTEN_HEADING = re.compile(r"(?:(?:บทที่|ภาคผนวก)\s|[0-9๐-๙]+(?:\.[0-9๐-๙]+)*\.?\s)")
-WRITTEN_CAPTION = re.compile(r"(?:ตารางที่|รูปที่|Table|Figure)\s*[0-9๐-๙ก-ฮA-Za-z]+(?:[-.][0-9๐-๙]+)?")
+# The space that parts a written number from its words, and a caption's label from its number: one
+# list written out for both implementations, as grill.py's is, because `\s` is each engine's own
+# — Python's takes U+0085 and U+001C to U+001F, JavaScript's U+FEFF. XML's whitespace and the
+# Unicode spaces and separators (Zs, Zl, Zp): the space the build writes there, every space the
+# input takes (FONT_SPACES), and what Word writes when a person types one. A control character
+# is not a space, nor is a character no reader sees.
+WRITTEN_SPACE = r"[ \t\n\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]"
+WRITTEN_HEADING = re.compile(r"(?:(?:บทที่|ภาคผนวก)" + WRITTEN_SPACE + r"|[0-9๐-๙]+(?:\.[0-9๐-๙]+)*\.?" + WRITTEN_SPACE + ")")
+WRITTEN_CAPTION = re.compile("(?:ตารางที่|รูปที่|Table|Figure)" + WRITTEN_SPACE + "*[0-9๐-๙ก-ฮA-Za-z]+(?:[-.][0-9๐-๙]+)?")
 WRITTEN_ITEM = re.compile(r"[0-9๐-๙]+[.)](?![0-9๐-๙])")  # "1." "2)" — not "98.3"
+# `SEQ` standing as a field's name. A field's name is ASCII, so only an ASCII letter, a digit or
+# `_` beside it makes another name; written out because `\b` is each engine's own as well —
+# Python's counts the letters and digits of every script as part of a word.
+SEQ_FIELD = re.compile("(?<![A-Za-z0-9_])SEQ(?![A-Za-z0-9_])")
 
 
 def numbering_kind(document: ET.Element, styles: ET.Element | None, numbering: ET.Element | None) -> dict:
@@ -660,7 +671,7 @@ def numbering_kind(document: ET.Element, styles: ET.Element | None, numbering: E
                 found["automatic"]["headings"] += 1
             elif WRITTEN_HEADING.match(text):
                 found["written"]["headings"] += 1
-        elif re.search(r"\bSEQ\b", fields):
+        elif SEQ_FIELD.search(fields):
             found["automatic"]["captions"] += 1
         elif style in caption_styles or WRITTEN_CAPTION.match(text):
             if WRITTEN_CAPTION.match(text):

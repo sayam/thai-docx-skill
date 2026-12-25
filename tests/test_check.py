@@ -260,6 +260,57 @@ def test_footnotes_are_checked_too(tmp_path):
     assert report.counts["footnotes"] == 1
 
 
+# --- which way the numbers are made (ADR 0037) ---
+
+# every character check.WRITTEN_SPACE names; a carriage return reaches a part's text only as a reference
+SPACES = [" ", "\t", "\n", "&#13;", "\u00a0", "\u1680", *map(chr, range(0x2000, 0x200B)), "\u2028", "\u2029", "\u202f", "\u205f", "\u3000"]
+
+
+def numbering(tmp_path, heading: str = "หัวข้อทดสอบ", paragraph: str = "") -> dict:
+    """What `check` reads of the fixture's numbers, under this heading and with this paragraph after it."""
+    parts = replaced(good(), "word/document.xml", "หัวข้อทดสอบ", heading)
+    parts = replaced(parts, "word/document.xml", "<w:sectPr>", "<w:p>" + paragraph + "</w:p><w:sectPr>")
+    report = check(written(tmp_path, parts))
+    assert report.error is None and "package" not in codes(report), report.findings
+    return report.numbering
+
+
+def test_a_written_number_is_parted_from_its_words_by_a_space_both_implementations_name(tmp_path):
+    """`\\s` is each engine's own: Python's takes U+0085 and JavaScript's U+FEFF, so a heading
+    `บทที่<U+0085>๑` was a written number to one implementation and none to the other, and
+    `บทที่<U+FEFF>๑` the other way round. What parts a label from its number, and a number from
+    its words, is one list both write out — XML's whitespace and the Unicode spaces and
+    separators, the spaces the build writes and takes — and not a control character, nor a
+    character no reader sees (outside review, 2026-12-25)."""
+    assert len(SPACES) == 22 and numbering(tmp_path)["kind"] == "none"
+    for space in SPACES:
+        found = numbering(tmp_path, "บทที่" + space + "๑ บทนำ", run("รูปที่" + space + "๑ แผนผัง"))
+        assert (found["kind"], found["written"]) == ("written", {"headings": 1, "captions": 1, "lists": 0}), repr(space)
+        assert numbering(tmp_path, "๑.๒" + space + "ความเป็นมา")["written"]["headings"] == 1, repr(space)
+    for other in ("\u0085", "\ufeff", "\u200b", "\u180e", "-"):
+        assert numbering(tmp_path, "บทที่" + other + "๑ บทนำ", run("รูปที่" + other + "๑ แผนผัง"))["kind"] == "none", repr(other)
+        assert numbering(tmp_path, "๑.๒" + other + "ความเป็นมา")["kind"] == "none", repr(other)
+
+
+def test_seq_is_a_fields_name_unless_an_ascii_letter_a_digit_or_an_underscore_joins_it(tmp_path):
+    """`\\b` is each engine's own too: Python's counts the letters and digits of every script as
+    part of a word, so a caption whose field read `SEQ๑ Table` was counted by the application to
+    JavaScript and written as text to Python. A field's name is ASCII: only an ASCII letter, a
+    digit or `_` beside `SEQ` makes it another name (outside review, 2026-12-25)."""
+    def counted(instr: str, simple: bool = True) -> int:
+        field = ('<w:fldSimple w:instr="' + instr + '">' + run("1") + "</w:fldSimple>" if simple else
+                 '<w:r><w:instrText xml:space="preserve">' + instr + "</w:instrText></w:r>" + run("1"))
+        return numbering(tmp_path, paragraph=run("Table ") + field + run(" ผล"))["automatic"]["captions"]
+
+    for instr in (" SEQ Table \\* ARABIC ", "SEQ", " SEQ๑ Table ", "ตารางSEQ Table", "ที่SEQ\u00a0Table", "&quot;SEQ&quot;", " seq SEQ"):
+        assert counted(instr) == 1, instr
+    assert counted(" SEQ ตารางที่ \\* ThaiArabic ", simple=False) == 1 and counted("ตารางที่SEQ๑", simple=False) == 1
+    for instr in (" SEQUENCE Table ", " MYSEQ Table ", " SEQ_1 Table ", " _SEQ Table ", " SEQ1 Table ", " 1SEQ Table ", " seq Table ",
+                  " STYLEREF 1 \\s "):
+        assert counted(instr) == 0, instr
+    assert counted(" SEQA Table ", simple=False) == 0
+
+
 # --- red evidence: what generators without this skill produce (ADR 0004, [S2]) ---
 
 

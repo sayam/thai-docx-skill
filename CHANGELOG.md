@@ -190,6 +190,27 @@ before two applications were read; the exception and what is owed are in
   nothing, and each check passed a history it had not read; it is refused as any range that is none
   (`tests/test_commit_authors.py::test_a_range_that_reads_as_an_option_is_no_verdict`,
   `tests/test_credit_lines.py::test_a_range_that_reads_as_an_option_is_no_verdict`).
+- `check` reads which way a document's numbers are made by the same characters in both
+  implementations. The space after a heading's label or number, and between a caption's label
+  and its number, was the regular expression's `\s`, and `SEQ` was found by its `\b`; Python
+  and JavaScript define the two differently, so a heading `บทที่<U+0085>๑` was `written` to
+  Python and `none` to JavaScript, one with U+FEFF there the other way round, and a caption
+  whose field read `SEQ๑ Table` was `written` to Python and `automatic` to JavaScript. Both now
+  write the lists out: a space is XML's whitespace or a Unicode space or separator — not
+  U+0085, a control character, nor U+FEFF, which no reader sees — and `SEQ` is a field's name
+  unless an ASCII letter, a digit or `_` joins it
+  (`tests/test_check.py::test_a_written_number_is_parted_from_its_words_by_a_space_both_implementations_name`,
+  `tests/test_check.py::test_seq_is_a_fields_name_unless_an_ascii_letter_a_digit_or_an_underscore_joins_it`,
+  `tests/test_js_parity.py::test_check_reads_which_way_the_numbers_are_made_the_same`).
+- `repair` reads an element as empty the same way in both implementations. `<w:noProof>` and
+  the compatibility setting close with `/>` or with an end tag after nothing but whitespace,
+  and whitespace was the regular expression's `\s`: ASCII's in the Python, which reads bytes,
+  and every Unicode space in the JavaScript. A `<w:noProof>` holding a no-break space, U+3000
+  or U+FEFF was taken out by the JavaScript, and a `<w:compatSetting>` holding one set to 15,
+  and the file written; the Python left both and said findings 3 and 1 were still there. The
+  JavaScript now names the whitespace the Python reads, and an element holding any other
+  character is not an empty one in either
+  (`tests/test_repair_reads_xml_as_xml.py::test_an_element_is_empty_only_of_the_whitespace_xml_names`).
 
 ### Security
 

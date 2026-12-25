@@ -1625,3 +1625,58 @@
     - tests/test_mutants.py::test_each_row_is_in_one_part_with_the_rows_that_share_its_tests
   holds:
     - every-mutant-is-killed
+
+- id: a-written-number-parted-by-the-engines-own-whitespace
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    WRITTEN_SPACE = r"[ \t\n\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]"
+  replace: |-
+    WRITTEN_SPACE = r"\s"
+  test:
+    - tests/test_check.py::test_a_written_number_is_parted_from_its_words_by_a_space_both_implementations_name
+  holds:
+    - V35-14
+
+- id: js-a-written-number-parted-by-the-engines-own-whitespace
+  file: js/30-check.js
+  find: |-
+    const WRITTEN_SPACE = "[ \\t\\n\\r\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
+  replace: |-
+    const WRITTEN_SPACE = "\\s";
+  test:
+    - tests/test_js_parity.py::test_check_reads_which_way_the_numbers_are_made_the_same
+  holds:
+    - V35-14
+
+- id: seq-found-by-the-engines-own-word-boundary
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    SEQ_FIELD = re.compile("(?<![A-Za-z0-9_])SEQ(?![A-Za-z0-9_])")
+  replace: |-
+    SEQ_FIELD = re.compile(r"\bSEQ\b")
+  test:
+    - tests/test_check.py::test_seq_is_a_fields_name_unless_an_ascii_letter_a_digit_or_an_underscore_joins_it
+  holds:
+    - V35-14
+
+- id: js-seq-found-inside-another-name
+  file: js/30-check.js
+  find: |-
+    const SEQ_FIELD = /(?<![A-Za-z0-9_])SEQ(?![A-Za-z0-9_])/;
+  replace: |-
+    const SEQ_FIELD = /SEQ/;
+  test:
+    - tests/test_js_parity.py::test_check_reads_which_way_the_numbers_are_made_the_same
+  holds:
+    - V35-14
+
+- id: js-an-element-holding-a-unicode-space-reads-as-empty
+  file: js/54-repair.js
+  find: |-
+    const ASCII_S = "[ \\t\\n\\r\\f\\v]";
+  replace: |-
+    const ASCII_S = "\\s";
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_an_element_is_empty_only_of_the_whitespace_xml_names
+  holds:
+    - V35-15

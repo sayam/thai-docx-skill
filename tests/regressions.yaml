@@ -1810,3 +1810,20 @@
   test:
     - tests/test_commit_authors.py::test_a_range_that_reads_as_an_option_is_no_verdict
     - tests/test_credit_lines.py::test_a_range_that_reads_as_an_option_is_no_verdict
+
+- id: V35-14
+  what: "`check` told one file's numbers `written` in one implementation and `none` or `automatic` in the other: the whitespace and the word boundary of its patterns were each regular-expression engine's own — U+0085 after a heading's label, U+FEFF there, a Thai digit against `SEQ`"
+  class: C0, C1
+  found_by: outside-review
+  test:
+    - tests/test_check.py::test_a_written_number_is_parted_from_its_words_by_a_space_both_implementations_name
+    - tests/test_check.py::test_seq_is_a_fields_name_unless_an_ascii_letter_a_digit_or_an_underscore_joins_it
+    - tests/test_js_parity.py::test_check_reads_which_way_the_numbers_are_made_the_same
+
+- id: V35-15
+  what: "`repair` in JavaScript took out a `<w:noProof>`, and set a `<w:compatSetting>`, that held a no-break space, U+3000, U+FEFF or another Unicode space, and wrote the file, where Python left both and said the findings were still there: whitespace in a pattern is ASCII's on bytes and every Unicode space on a JavaScript string"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_an_element_is_empty_only_of_the_whitespace_xml_names
+    - tests/test_js_parity.py::test_command_line_is_the_same
