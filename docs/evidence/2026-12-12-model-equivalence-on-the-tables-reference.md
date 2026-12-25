@@ -23,8 +23,8 @@ every run; the traces are the maintainer's working copy and are not part of the 
 
 ## What an agent reads now that it did not
 
-- **SKILL.md, under the settings**: "Tables with Thai:
-  [references/tables.md](references/tables.md)." One line, 64 bytes.
+- **SKILL.md, under the settings**:
+  `Tables with Thai: [references/tables.md](references/tables.md).` One line, 64 bytes.
 - **`references/tables.md`**, new: what the build writes for a table, and what read well in
   documents with many of them.
 - **A warning of `build`** (V35-12), under the default widths: "column 1 of the table is narrower

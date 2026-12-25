@@ -92,9 +92,11 @@ A footnote.[^1]
 Good to know:
 
 - Images must be PNG or JPEG. Put them in the same folder as the Markdown file, or a folder inside
-  it. For images in another folder, say where they are.
+  it. For images in another folder, say where they are. A file name with a space in it goes between
+  `<` and `>`: `![chart](<my chart.png>)`.
 - Write Thai the normal way. **Do not put spaces between Thai words.** You may break a line in the
-  middle of a Thai sentence; the words are joined again.
+  middle of a Thai sentence; the words are joined again. Do not break it at a space: that space is
+  lost.
 - `title:` and `author:` lines at the very top, between `---` lines, become the file's properties.
 - Math such as `$x^2$` stays as plain text, with a warning.
 - Other HTML tags are not allowed. If the file has one, the assistant tells you **the line** and

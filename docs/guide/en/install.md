@@ -68,7 +68,7 @@ Claude makes the file. Download it from the chat.
 **Good to know**
 
 - To use your own Markdown file, images or Word file, attach them to the chat.
-- Questions (scenario 5) come as a message. Answer with the numbers and letters, such as `2b 7c`.
+- Questions (scenario 5) come as a message. Answer with the numbers and letters, such as `2b 7b`.
 - Do not count on files lasting after the chat. Keep any profile `.json` file the assistant gives you.
 - If you cannot upload, an owner of your organization may have turned off skills you make yourself.
 - On Team and Enterprise, you can share the skill with others: **⋯ > Share** on the skill.
