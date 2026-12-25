@@ -237,11 +237,32 @@ def image_reader(md_dir: str, allow_dirs: list[str], at_root: bool = False):
     return read
 
 
-def build(md_path, out_path, opts: dict, allow_dirs: list) -> dict:
+def over_input(what: str, given: str, out_path: str) -> str | None:
+    """The refusal of an output that would be the end of `given`, a file this build reads, or
+    None: the output is that file, or the file stands at OUT.partial, which the writer clears
+    before it writes. A link to it and a hard link are the file, as same_file reads them."""
+    if package.same_file(given, out_path):
+        said = "the output is "
+    elif package.same_file(given, out_path + package.PARTIAL):
+        said = "the output is first written as " + out_path + package.PARTIAL + ", which is "
+    else:
+        return None
+    return said + what + " itself; the build writes a new file, never over its input; give the output another name"
+
+
+def build(md_path, out_path, opts: dict, allow_dirs: list, profile: str | None = None) -> dict:
+    """`profile` is the path of the profile file the settings came from, where they did: this
+    build's input, as the Markdown is."""
     md_path, out_path = str(md_path), str(out_path)
     result: dict = {"ok": False, "file": out_path, "settings": settings_json(opts)}
     if package.same_file(md_path, out_path):
         result["error"] = "the output is the Markdown file itself; the build writes a new file, never over its input"
+        return result
+    refused = over_input("the Markdown file", md_path, out_path)
+    if refused is None and profile is not None:
+        refused = over_input("the profile file", profile, out_path)
+    if refused is not None:
+        result["error"] = refused
         return result
     try:
         raw = package.read_regular(md_path, MAX_MARKDOWN)
@@ -291,7 +312,7 @@ def main(argv: list[str]) -> int:
     except (BuildError, profiles.ProfileError) as exc:
         print(json.dumps({"ok": False, "error": exc.what}, ensure_ascii=False))
         return 2
-    result = build(md_path, out_path, opts, allow)
+    result = build(md_path, out_path, opts, allow, None if used is None else used["path"])
     if used is not None:
         result["profile"] = used
     print(json.dumps(result, ensure_ascii=False))

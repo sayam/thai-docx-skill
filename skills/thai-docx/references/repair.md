@@ -8,7 +8,8 @@ python3 <skill>/scripts/thai_docx repair IN.docx OUT.docx
 ```
 
 A new file is written; the one given is never touched — an OUT that is IN, by its path, a
-symbolic link or a hard link, is refused before anything is read. Tell the user both paths.
+symbolic link or a hard link, is refused before anything is read, and so is one whose `.partial` is
+IN: the name OUT is written under first. Tell the user both paths.
 `--font NAME` takes what the build's `--font` takes, written after IN and OUT (not `--font=NAME`).
 
 ## What this version repairs
