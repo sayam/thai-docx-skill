@@ -414,7 +414,7 @@ class Writer {
     const src = node.src;
     // a drive letter is a path, not a URL scheme (writer.py says why)
     if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(src) && !/^[A-Za-z]:[\\/]/.test(src)) {
-      throw new BuildError("image '" + src + "': remote images are not supported; only local PNG or JPEG files");
+      throw new BuildError("image '" + quotedAddress(src) + "': remote images are not supported; only local PNG or JPEG files");
     }
     const [path, data] = this.readImage(src);
     if (!this.imageMedia.has(path)) {
@@ -423,7 +423,7 @@ class Writer {
         size = imageSize(data);
       } catch (e) {
         if (!(e instanceof BuildError)) throw e;
-        throw new BuildError("image '" + src + "'" + e.what.slice("image".length)); // which picture
+        throw new BuildError("image '" + quotedPath(src) + "'" + e.what.slice("image".length)); // which picture
       }
       const [kind, wpx, hpx] = size;
       const n = this.media.length + 1;
@@ -780,7 +780,7 @@ class Writer {
       if (short.length) {
         const ci = short.reduce((best, k) => (hold[k] - share > hold[best] - share ? k : best), short[0]);
         this.layoutWarnings.push("line " + b.line + ": column " + (ci + 1) + " of the table is narrower than its" +
-          " longest word (" + word[ci] + "), which an application breaks inside the word;" +
+          " longest word, " + codePointLength(word[ci]) + " characters long, which an application breaks inside the word;" +
           " --table-widths auto gives the column its width");
       }
       return new Array(n).fill(share);
@@ -798,7 +798,8 @@ class Writer {
       let ci = 0;
       for (let k = 1; k < n; k++) if (hold[k] - base[k] > hold[ci] - base[ci]) ci = k;
       this.layoutWarnings.push("line " + b.line + ": the table's " + n + " columns cannot all hold their longest" +
-        " word at this width; column " + (ci + 1) + " (" + word[ci] + ") falls shortest of it, and an" +
+        " word at this width; column " + (ci + 1) + ", whose longest word is " + codePointLength(word[ci]) +
+        " characters long, falls shortest of it, and an" +
         " application breaks inside the word; a smaller --table-size, --landscape or fewer columns would hold it");
     }
     const spare = width - sumBase;

@@ -187,7 +187,7 @@ def checklist(results: list[dict]) -> str:
              "shows too (`python3 tools/render_libreoffice.py DIR` exports LibreOffice's); **open** — only",
              "with the application open: typing, editing, updating fields, proofing marks, the status bar.", ""]
     for variant, (source, flags, golden, about, applications) in VARIANTS.items():
-        sha = {r["sha256"] for r in results if r["variant"] == variant}
+        sha = {r.get("sha256", "not written") for r in results if r["variant"] == variant}
         lines += [f"## {variant}", "", about, "",
                   f"- Source: `{source.relative_to(ROOT)}`, flags: `{' '.join(flags) or '(none)'}`",
                   f"- sha256 (every copy, and tests/golden/{golden}.docx): `{', '.join(sorted(sha))}`", ""]

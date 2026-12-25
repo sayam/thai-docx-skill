@@ -241,12 +241,13 @@ function nodeBuild(mdPath, outPath, opts, allowDirs, profile) {
   const roots = atRoot ? allowed : [mdDir, ...allowed];
   const seen = new Set();
   let total = 0;
-  const readImage = (src) => {
+  const readImage = (given) => {
+    const src = quotedPath(given); // as every message here shows it
     const network = "image '" + src + "': a network path is never read (ADR 0040 §4)";
-    if (NETWORK.test(src)) throw new BuildError(network);
+    if (NETWORK.test(given)) throw new BuildError(network);
     let p;
     try {
-      p = realPath(fs, path, path.isAbsolute(src) ? src : mdDir + path.sep + src, true);
+      p = realPath(fs, path, path.isAbsolute(given) ? given : mdDir + path.sep + given, true);
     } catch (e) {
       if (e.code === "ENETWORK") throw new BuildError(network);
       throw e;
@@ -573,12 +574,13 @@ function buildDocument(markdown, args, images) {
     return { result: { ok: false, error: e.what }, bytes: null };
   }
   const table = images || {};
-  const readImage = (src) => {
-    if (src.split(/[\\/]/).includes("..") || src.startsWith("/") || src.startsWith("\\")) {
+  const readImage = (given) => {
+    const src = quotedPath(given); // as both messages here show it
+    if (given.split(/[\\/]/).includes("..") || given.startsWith("/") || given.startsWith("\\")) {
       throw new BuildError("image '" + src + "' lies outside the Markdown file's directory; pass --allow-dir for its directory (ADR 0040 §4)");
     }
-    if (!Object.prototype.hasOwnProperty.call(table, src)) throw new BuildError("image '" + src + "': No such file or directory");
-    return [src, table[src]];
+    if (!Object.prototype.hasOwnProperty.call(table, given)) throw new BuildError("image '" + src + "': No such file or directory");
+    return [given, table[given]];
   };
   const result = { ok: false, settings: settingsJson(opts) };
   const [outcome, data] = buildText(markdown, opts, readImage);

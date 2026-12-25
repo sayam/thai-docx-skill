@@ -7,6 +7,12 @@ function byLine(messages) {
   return messages.map((m, k) => [parseInt(m.split(":")[0].split(" ")[1], 10), k, m]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
 }
 
+// What a warning says, without what it names (build.py's kind says why)
+const NAMED = / '[^']*'|\[.*\]|<!--.*?-->|U\+[0-9A-F]+|[0-9]+/g;
+function kindOfWarning(warning) {
+  return warning.code + ":" + warning.message.replace(NAMED, "");
+}
+
 // The build from Markdown text to package bytes: [outcome, bytes-or-null].
 // `readImage(src)` returns [resolvedPath, Uint8Array] or throws BuildError.
 function buildText(text, opts, readImage) {
@@ -65,13 +71,16 @@ function buildText(text, opts, readImage) {
       || items.some((item) => item.number !== undefined || item.caption !== undefined || item.block.t === "directive")],
     ["other text", writer.scripts.has(false)],
   ].filter(([, there]) => there).map(([name]) => name));
+  const [warnings, warningsOmitted] = listed(
+    byLine([...writer.styleWarnings, ...writer.layoutWarnings, ...doc.warnings]).map((m) => ({ code: "markdown", message: m }))
+      .concat(settingsWarnings(opts, present).map((m) => ({ code: "settings", message: m }))).concat(report.warnings), kindOfWarning);
+  const [findingsListed, findingsOmitted] = listed(findings);
   const outcome = {
     counts: { ...writer.counts, runs: report.counts.runs || 0 },
-    warnings: byLine([...writer.styleWarnings, ...writer.layoutWarnings, ...doc.warnings]).map((m) => ({ code: "markdown", message: m }))
-      .concat(settingsWarnings(opts, present).map((m) => ({ code: "settings", message: m }))).concat(report.warnings),
-    findings,
-    sha256: sha256Hex(data),
-    bytes: data.length,
+    warnings,
+    ...(warningsOmitted.length ? { warnings_omitted: warningsOmitted } : {}),
+    findings: findingsListed,
+    ...(findingsOmitted.length ? { findings_omitted: findingsOmitted } : {}),
   };
   // `size` is not a defect in the builder: it says the images the user asked for do not fit
   // in a .docx. SKILL.md reads exit 1 as "a defect in this skill; do not retry", so this
@@ -83,6 +92,10 @@ function buildText(text, opts, readImage) {
       + "; images are what makes a document this large, so use smaller ones";
     return [outcome, null];
   }
-  return [outcome, findings.length ? null : data];
+  if (findings.length) return [outcome, null];
+  // the hash and the size of the file, so only of one that is to be written
+  outcome.sha256 = sha256Hex(data);
+  outcome.bytes = data.length;
+  return [outcome, data];
 }
 

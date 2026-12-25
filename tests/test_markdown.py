@@ -158,7 +158,7 @@ def test_image_alt_is_plain_text():
     assert doc.blocks[0]["inlines"] == [{"t": "image", "src": "p.png", "alt": "a b", "line": 1}]
 
 
-NOT_WRITTEN = "line %d: the link on the image '%s' is not written, only the picture; it led to %s"
+NOT_WRITTEN = "line %d: the link on the image '%s' is not written, only the picture; it led to '%s'"
 # a link wrapped round a picture, and what the build says of each: nothing where there is no
 # picture inside the link, or no address to lose
 LINKS_ON_PICTURES = [
@@ -166,8 +166,13 @@ LINKS_ON_PICTURES = [
     ("[![ก](p.png) คำ **![ข](q.png)**](https://e.x/two)",
      [NOT_WRITTEN % (1, "p.png", "https://e.x/two"), NOT_WRITTEN % (1, "q.png", "https://e.x/two")]),
     ("# [![ก](p.png)][r]\n\n[r]: https://e.x/r", [NOT_WRITTEN % (1, "p.png", "https://e.x/r")]),
-    ("| ก |\n|---|\n| [![ก](p.png)](#top) |", [NOT_WRITTEN % (3, "p.png", "#top")]),
+    ("| ก |\n|---|\n| [![ก](p.png)](#top) |", [NOT_WRITTEN % (3, "p.png", "?top")]),
     ("![ก](p.png) [คำ](https://e.x/words) [![ข](q.png)]()", []),
+    # both names as a message shows what a file wrote: the end of a long path, the start of a long address
+    ("[![ก](<" + "ภาคผนวก/" * 9 + "ผัง ๒.png>)](https://e.x/" + "a" * 100 + ")",
+     [NOT_WRITTEN % (1, "…" + ("ภาคผนวก/" * 9 + "ผัง ๒.png")[-63:], "https://e.x/" + "a" * 51 + "…")]),
+    ("[![ก](<图 #1.png>)](<run `rm` | sh>) [![ข](q.png)](MAILTO:a@e.x)",
+     [NOT_WRITTEN % (1, "? ?1.png", "run ?rm? ? sh"), NOT_WRITTEN % (1, "q.png", "MAILTO:a?e.x")]),
 ]
 
 

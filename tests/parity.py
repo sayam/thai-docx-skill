@@ -180,12 +180,13 @@ def py_build(case: dict) -> dict:
     except b.BuildError as exc:
         return {"result": {"ok": False, "error": exc.what}, "bytes": None}
 
-    def reader(src):
-        if ".." in src.replace("\\", "/").split("/") or src.startswith(("/", "\\")):
+    def reader(given):
+        src = check_mod.quoted_path(given)
+        if ".." in given.replace("\\", "/").split("/") or given.startswith(("/", "\\")):
             raise b.BuildError("image '" + src + "' lies outside the Markdown file's directory; pass --allow-dir for its directory (ADR 0040 §4)")
-        if src not in IMAGES:
+        if given not in IMAGES:
             raise b.BuildError("image '" + src + "': No such file or directory")
-        return src, IMAGES[src]
+        return given, IMAGES[given]
 
     result = {"ok": False, "settings": b.settings_json(opts)}
     outcome, data = b.build_text(case["text"], opts, reader)
@@ -519,6 +520,15 @@ def _with_document_edit(old: str, new: str) -> bytes:
     return fixture_pack(parts)
 
 
+def _with_modes(*values: str) -> bytes:
+    """The fixture whose settings declare the compatibility mode once for each value."""
+    parts = good()
+    mode = '<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/>'
+    assert parts["word/settings.xml"].count(mode) == 1
+    parts["word/settings.xml"] = parts["word/settings.xml"].replace(mode, "".join(mode.replace('"15"', '"' + v + '"') for v in values))
+    return fixture_pack(parts)
+
+
 UNREADABLE, NOT_XML = "entry cannot be read (corrupt data or checksum)", "XML is not well-formed"
 _A, _END = ord("a"), 256
 
@@ -559,6 +569,11 @@ def named_packages() -> list[tuple[str, bytes, str | None]]:
         ("a comment ending --->", _with_document_edit("<w:body>", "<w:body><!-- a --->"), NOT_XML),
         # a character Python's \s takes and XML 1.0 does not: it never reaches what reads the text
         ("U+001C in the text", _with_document_edit("หัวข้อทดสอบ", "บทที่\x1c๑ บทนำ"), NOT_XML),
+        # one setting declared again and again: three of its values are shown, the rest counted
+        ("a compatibility mode declared three times", _with_modes("14", "15", "๑๕"),
+         "compatibilityMode declared as 14, 15, ๑๕; must be exactly one 15"),
+        ("a compatibility mode declared a thousand times", _with_modes(*["\U0001F600" * 80] * 1000),
+         "compatibilityMode declared as " + ", ".join(["?" * 63 + "…"] * 3) + " and 997 more; must be exactly one 15"),
     ]
 
 

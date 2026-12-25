@@ -24,7 +24,7 @@ const MARKDOWN_FOR_TAG = {
 // and what the build does read (markdown.py's unsupported_tag).
 function unsupportedTag(line, name) {
   const hint = Object.prototype.hasOwnProperty.call(MARKDOWN_FOR_TAG, name.toLowerCase()) ? MARKDOWN_FOR_TAG[name.toLowerCase()] : null;
-  return new Unsupported(line, "HTML <" + name + "> is not supported; write it as Markdown" + (hint ? " (" + hint + ")" : "") +
+  return new Unsupported(line, "HTML <" + quoted(name) + "> is not supported; write it as Markdown" + (hint ? " (" + hint + ")" : "") +
     "; only <br>, <sup>, <sub>, <u>, <kbd> inside text, and comments are read");
 }
 const CODE_INDENT = 4;
@@ -114,6 +114,14 @@ const ALLOWED_SCHEMES = ["http", "https", "mailto"];
 function refusedScheme(dest) {
   const m = /^[A-Za-z][A-Za-z0-9+.-]*(?=:)/.exec(dest);
   return m !== null && !ALLOWED_SCHEMES.includes(m[0].toLowerCase()) ? m[0] : null;
+}
+
+// Where a link or a remote picture leads, as a message shows it: a scheme a link may have keeps its
+// `:` (markdown.py's quoted_address says why).
+function quotedAddress(dest) {
+  const m = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(dest);
+  const own = m === null || refusedScheme(dest) !== null ? 0 : m[0].length;
+  return dest.slice(0, own) + quotedTo(dest.slice(own), QUOTED_MAX - own);
 }
 
 // A character this skill refuses in its input: controls, the invisible characters of ADR 0023
@@ -687,8 +695,9 @@ function finalizeHtmlBlock(p, b) {
     return;
   }
   // a tag this skill takes, alone on its line, is still an HTML block by CommonMark: say so,
-  // rather than refuse a tag the message goes on to name as supported
-  const alone = /^<\/?([A-Za-z][A-Za-z0-9-]*)/.exec(b.stringContent);
+  // rather than refuse a tag the message goes on to name as supported (spaces or tabs may stand
+  // before it)
+  const alone = /^[ \t]*<\/?([A-Za-z][A-Za-z0-9-]*)/.exec(b.stringContent);
   if (b.htmlType === 7 && alone !== null && ALLOWED_TAGS.includes(alone[1].toLowerCase())) {
     throw new Unsupported(b.line, "<" + alone[1] + "> alone on its line is an HTML block, which is not supported;" +
       " write it inside a paragraph's text, on the line with the words around it");
@@ -1011,7 +1020,7 @@ function startFootnoteDef(p) {
   fn.label = m[1];
   // matched in any case, as cmark-gfm matches it (markdown.py says why)
   const key = normalizeLabel(fn.label);
-  if (p.footnoteDefs.has(key)) throw new Unsupported(p.lineNumber, "footnote [^" + fn.label + "] is defined twice");
+  if (p.footnoteDefs.has(key)) throw new Unsupported(p.lineNumber, "footnote [^" + quoted(fn.label) + "] is defined twice");
   p.footnoteDefs.set(key, fn);
   return 1;
 }
@@ -1439,7 +1448,7 @@ class InlineParser {
     }
     if (matched) {
       if (!isImage && refusedScheme(dest) !== null) {
-        throw new Unsupported(this.lineAt(this.pos), "a link leads only to http, https or mailto; this one leads to " + refusedScheme(dest) + ":");
+        throw new Unsupported(this.lineAt(this.pos), "a link leads only to http, https or mailto; this one leads to " + quoted(refusedScheme(dest)) + ":");
       }
       const node = new Node(isImage ? "image" : "link");
       node.destination = dest;
@@ -1506,7 +1515,7 @@ class InlineParser {
     if (m !== null) {
       const dest = m.slice(1, -1);
       if (refusedScheme(dest) !== null) {
-        throw new Unsupported(this.lineAt(this.pos), "a link leads only to http, https or mailto; this one leads to " + refusedScheme(dest) + ":");
+        throw new Unsupported(this.lineAt(this.pos), "a link leads only to http, https or mailto; this one leads to " + quoted(refusedScheme(dest)) + ":");
       }
       const node = new Node("link");
       node.destination = dest;
@@ -1912,7 +1921,7 @@ function parseMarkdown(text) {
   doc.blocks = toBlocks(bp, root, doc);
   for (const fn of bp.footnoteDefs.values()) {
     if (!doc.footnotes.has(fn.label)) {
-      throw new Unsupported(fn.line, "footnote [^" + fn.label + "] is defined but never referenced; nothing may be dropped silently (ADR 0023)");
+      throw new Unsupported(fn.line, "footnote [^" + quoted(fn.label) + "] is defined but never referenced; nothing may be dropped silently (ADR 0023)");
     }
   }
   // a link definition nobody refers to is dropped by CommonMark itself. This project promises
@@ -1920,7 +1929,7 @@ function parseMarkdown(text) {
   // refusal, because unlike a footnote it takes no room in the document either way.
   for (const [label, [line, written]] of bp.refLines) {
     if (!bp.refsUsed.has(label)) {
-      bp.warnings.push("line " + line + ": the link definition [" + written
+      bp.warnings.push("line " + line + ": the link definition [" + quoted(written)
         + "] is never used; it is not written into the document");
     }
   }
@@ -2023,8 +2032,8 @@ function toInlines(bp, block, doc) {
       } else if (t === "image") {
         // a picture is written with no link, and the build says so (markdown.py's _inlines)
         if (link) {
-          bp.warnings.push("line " + block.line + ": the link on the image '" + n.destination +
-            "' is not written, only the picture; it led to " + link);
+          bp.warnings.push("line " + block.line + ": the link on the image '" + quotedPath(n.destination) +
+            "' is not written, only the picture; it led to '" + quotedAddress(link) + "'");
         }
         out.push(["image", n.destination, plainOf(n), n.title || "", n.line]);
       } else if (t === "footnote_ref") {
@@ -2178,7 +2187,8 @@ function toBlocks(bp, node, doc) {
         if (meant && d && d[1] === meant) {
           bp.warnings.push("line " + child.line + ": <!-- " + meant + " --> works only at the top level, not inside a list, quotation or footnote; read as a comment");
         } else if (meant) {
-          bp.warnings.push("line " + child.line + ": " + body + " is read as a comment; the comment that works is <!-- " + meant + " -->");
+          const written = body.replace(/[ \t]+/g, " "); // a few letters, with any number of spaces round them
+          bp.warnings.push("line " + child.line + ": " + written + " is read as a comment; the comment that works is <!-- " + meant + " -->");
         }
       }
     } else if (t === "code_block") {
