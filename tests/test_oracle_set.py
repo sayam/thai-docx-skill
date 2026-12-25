@@ -60,6 +60,17 @@ def test_the_checklist_asks_whether_two_headings_match():
     assert any("บทคัดย่อ and Abstract" in item for item in oracle_set.SHOWS["sample-options"])
 
 
+def test_a_variant_that_did_not_build_fails_the_command(monkeypatch, capsys):
+    """A release is read from this set: a document missing from it is said, and is the exit code too."""
+    made = [{"variant": "sample", "application": "one", "ok": True, "sha256": "0123"},
+            {"variant": "sample", "application": "two", "ok": False, "error": "stopped at line 3"}]
+    monkeypatch.setattr(oracle_set, "write", lambda out: made)
+    assert oracle_set.main(["anywhere"]) == 1
+    assert capsys.readouterr().out.splitlines() == ["ok   sample-one.docx 0123", "FAIL sample-two.docx stopped at line 3"]
+    monkeypatch.setattr(oracle_set, "write", lambda out: made[:1])
+    assert oracle_set.main(["anywhere"]) == 0
+
+
 def test_every_item_says_whether_the_page_shows_it(tmp_path):
     """A reading takes long, and an item left for later is an item missed. Every item says whether
     the page as drawn shows it (a PDF the application exports, a screenshot) or only the
@@ -86,9 +97,16 @@ def test_libreoffice_renders_with_a_profile_that_reads_thai(tmp_path, monkeypatc
     assert "<value>th-TH</value>" in (home / "user" / "registrymodifications.xcu").read_text(encoding="utf-8")
     assert "DefaultLocale_CTL" in (home / "user" / "registrymodifications.xcu").read_text(encoding="utf-8")
     ran = []
+
+    def exports(args, **kw):
+        ran.append(args)
+        out, *documents = args[args.index("--outdir") + 1:]
+        for document in documents:
+            (pathlib.Path(out) / (pathlib.Path(document).stem + ".pdf")).write_bytes(b"%PDF")
+
     monkeypatch.setattr(rl, "soffice", lambda env=None: ["soffice"])
     monkeypatch.setattr(rl.shutil, "which", lambda name: None)  # no pdftoppm: the PDFs alone
-    monkeypatch.setattr(rl.subprocess, "run", lambda args, **kw: ran.append(args))
+    monkeypatch.setattr(rl.subprocess, "run", exports)
     (tmp_path / "a-libreoffice_writer.docx").write_bytes(b"x")
     (tmp_path / "a-wps_writer.docx").write_bytes(b"x")
     assert rl.main([str(tmp_path), "--match", "*-libreoffice_writer.docx"]) == 0
@@ -97,3 +115,22 @@ def test_libreoffice_renders_with_a_profile_that_reads_thai(tmp_path, monkeypatc
     assert not any(a.endswith("a-wps_writer.docx") for a in ran[0])
     capsys.readouterr()
     assert rl.main(["--help"]) == 2 and "render_libreoffice.py DIR" in capsys.readouterr().out
+
+
+def test_a_page_that_was_not_exported_fails_the_command(tmp_path, monkeypatch, capsys):
+    """The items marked `page` are read on what this exports. LibreOffice may end well and write
+    nothing, and a pattern may match no document: each is said, and is the exit code too, so a
+    reading does not go on without its pages."""
+    import render_libreoffice as rl
+    ran = []
+    monkeypatch.setattr(rl, "soffice", lambda env=None: ["soffice"])
+    monkeypatch.setattr(rl.shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(rl.subprocess, "run", lambda args, **kw: ran.append(args[0]))  # ends well, and writes nothing
+    (tmp_path / "a-libreoffice_writer.docx").write_bytes(b"x")
+    assert rl.main([str(tmp_path), "--match", "*-libreoffice_writer.docx"]) == 1
+    assert capsys.readouterr().out == f"FAIL {tmp_path / 'render' / 'a-libreoffice_writer.pdf'}\n"
+    assert ran == ["soffice"], "a PDF that is not there is not drawn"
+    assert rl.main([str(tmp_path), "--match", "*-libreoffice_writter.docx"]) == 1
+    said = capsys.readouterr()
+    assert said.out == "" and "*-libreoffice_writter.docx" in said.err, said
+    assert ran == ["soffice"], "with nothing to export LibreOffice is not started"

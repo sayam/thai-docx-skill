@@ -5,9 +5,11 @@ one zip, and nothing else from this repository (ADR 0018).
 
     python3 tools/package_skill.py OUT.zip          # write the archive
     python3 tools/package_skill.py --list           # the paths it would pack
-    python3 tools/package_skill.py --tag v0.1.0     # exit 1 unless every version says 0.1.0 — the
-                                                    # README and guides included — and the reading
-                                                    # record of that version names every golden's bytes
+    python3 tools/package_skill.py --tag v0.1.0     # exit 1, saying what to correct, unless every
+                                                    # version says 0.1.0 — the README, its Status and
+                                                    # the guides included — the changelog and the
+                                                    # citation name one day, and the reading record of
+                                                    # that version names every golden's bytes
 
 The gates, tests and records stay in the repository, where a fork carries them. The
 archive holds the files a client loads — the folder a skill upload expects — stored,
@@ -31,16 +33,24 @@ SKILL = ROOT / "skills" / "thai-docx"
 
 def files() -> list[pathlib.Path]:
     """The files git tracks under the skill directory: a file left there by hand — a note, a
-    local profile, a cache — is not the skill, and never goes into a release."""
-    listed = subprocess.run(["git", "ls-files", "-z", "--", SKILL.relative_to(ROOT).as_posix()],
+    local profile, a cache — is not the skill, and never goes into a release. Nor does what a link
+    points at, which may lie anywhere: git tracks a link as one, and here it stops the packer."""
+    listed = subprocess.run(["git", "ls-files", "-s", "-z", "--", SKILL.relative_to(ROOT).as_posix()],
                             cwd=ROOT, capture_output=True, check=True).stdout.decode("utf-8")
-    return sorted((ROOT / name for name in listed.split("\0") if name),
-                  key=lambda p: p.relative_to(SKILL).as_posix())
+    paths = []
+    for entry in filter(None, listed.split("\0")):  # its mode, hash and stage, a tab, its name
+        about, name = entry.split("\t", 1)
+        mode = about.split()[0]
+        if mode not in ("100644", "100755"):
+            raise SystemExit(f"{name} is not a file of its own (git mode {mode}): nothing is packed")
+        paths.append(ROOT / name)
+    return sorted(paths, key=lambda p: p.relative_to(SKILL).as_posix())
 
 
 def pack(out: pathlib.Path) -> None:
+    packed = files()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as zf:
-        for path in files():
+        for path in packed:
             info = zipfile.ZipInfo("thai-docx/" + path.relative_to(SKILL).as_posix(), date_time=(1980, 1, 1, 0, 0, 0))
             info.external_attr = 0o644 << 16
             info.create_system = 3  # as on Unix, whatever packs it
@@ -65,15 +75,17 @@ def versions() -> dict[str, str]:
 
 def dates() -> dict[str, str]:
     """The release date as each place that states it states it: the citation a reader copies
-    must name the day the changelog says the release was made."""
+    must name the day the changelog says the release was made. The changelog's is the day on the
+    heading `versions` reads, the newest release's: where that one has none it is missing, and the
+    heading of the release before it does not answer for it."""
     def text(path: pathlib.Path) -> str:
         return path.read_text(encoding="utf-8") if path.is_file() else ""
 
     found = {
-        "CHANGELOG.md newest release date": re.search(r"^## \[\d[^\]]*\] - (\d{4}-\d{2}-\d{2})", text(ROOT / "CHANGELOG.md"), re.M),
+        "CHANGELOG.md newest release date": re.search(r"^## \[\d[^\]]*\](?: - (\d{4}-\d{2}-\d{2}))?", text(ROOT / "CHANGELOG.md"), re.M),
         "CITATION.cff date-released": re.search(r"^date-released: ['\"]?(\d{4}-\d{2}-\d{2})", text(ROOT / "CITATION.cff"), re.M),
     }
-    return {k: (m.group(1) if m else "(missing)") for k, m in found.items()}
+    return {k: (m and m.group(1)) or "(missing)" for k, m in found.items()}
 
 
 # PROMPT.th.md names the archive by hand too; PROMPT.md names no release, so it is not read here
@@ -93,6 +105,20 @@ def install_page_versions(root: pathlib.Path | None = None) -> dict[str, str]:
         found = sorted({next(g for g in m.groups() if g) for m in INSTALL_VERSION.finditer(text)})
         out[page] = ", ".join(found) or "(missing)"
     return out
+
+
+def readme_status() -> dict[str, str]:
+    """The release README's Status section describes, as its first words name it and as the first
+    reading record it links does. Written by hand at each release, so read at the tag; the records
+    of earlier releases, linked after the first, are history."""
+    page = ROOT / "README.md"
+    section = re.search(r"^## Status$(.*?)(?=^## |\Z)", page.read_text(encoding="utf-8") if page.is_file() else "", re.M | re.S)
+    said = section.group(1) if section else ""
+    found = {
+        "README.md Status (its first words, `Version X.Y.Z`)": re.match(r"\s*Version (\d+\.\d+\.\d+(?:-\w+)?)", said),
+        "README.md Status (the first reading record it links)": re.search(r"-what-v(\d+\.\d+\.\d+)-was-read-in\.md", said),
+    }
+    return {k: (m.group(1) if m else "(missing)") for k, m in found.items()}
 
 
 def unread_goldens(version: str, root: pathlib.Path = ROOT) -> list[str]:
@@ -117,15 +143,18 @@ def main(argv: list[str]) -> int:
         return 0
     if len(argv) == 2 and argv[0] == "--tag":
         wanted = argv[1].removeprefix("v")
-        found, days, pages = versions(), dates(), install_page_versions()
-        wrong = {k: v for k, v in {**found, **pages}.items() if v != wanted}
+        found, days, pages, status = versions(), dates(), install_page_versions(), readme_status()
+        wrong = [f"{where} says {said}; the tag is {wanted}" for where, said in {**found, **pages, **status}.items() if said != wanted]
         if len(set(days.values())) != 1 or "(missing)" in days.values():
-            wrong.update(days)
+            wrong.append("; ".join(f"{where} is {said}" for where, said in days.items())
+                         + f" — write the day of the release in both: `## [{wanted}] - YYYY-MM-DD` and `date-released: 'YYYY-MM-DD'`")
         unread = unread_goldens(wanted)
         if unread:
-            wrong["goldens no reading record names"] = ", ".join(unread)
-        print(json.dumps({"tag": argv[1], "versions": found, "dates": days, "install pages": pages, "unread_goldens": unread, "ok": not wrong},
-                         ensure_ascii=False))
+            wrong.append(f"docs/evidence/*-what-v{wanted}-was-read-in.md does not name the bytes of {', '.join(unread)}")
+        print(json.dumps({"tag": argv[1], "versions": found, "dates": days, "install pages": pages, "readme status": status,
+                          "unread_goldens": unread, "ok": not wrong}, ensure_ascii=False))
+        for line in wrong:
+            print("to correct: " + line, file=sys.stderr)
         return 1 if wrong else 0
     if len(argv) == 1 and not argv[0].startswith("-"):
         pack(pathlib.Path(argv[0]))

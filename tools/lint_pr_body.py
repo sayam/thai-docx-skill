@@ -22,6 +22,9 @@ quoted in backticks, opens no line.
 The description arrives in the environment, never on the command line and never pasted into a
 script: it is text a stranger writes.
 
+Exit 0 when nothing is refused, 1 when a line is, 2 when there is no description or it cannot be
+read — no verdict, said out loud.
+
 Role: decider — it answers pass or fail and returns an exit code that can block a pull request.
 """
 
@@ -48,7 +51,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--file", type=pathlib.Path, help="read the description from a file instead of $PR_BODY")
     args = parser.parse_args(argv)
     if args.file is not None:
-        body = args.file.read_text(encoding="utf-8")
+        try:
+            body = args.file.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as unreadable:
+            print(f"cannot read {args.file}: {unreadable}", file=sys.stderr)
+            return 2
     elif "PR_BODY" in os.environ:
         body = os.environ["PR_BODY"]
     else:
@@ -56,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     problems = check_body(body)
     for number, why in problems:
-        print(f"description line {number} {why}")
+        print(f"description line {number} {why}".encode("utf-8", "backslashreplace").decode("utf-8"))
     if problems:
         print("\nRemove the line and save the description; the check runs again when it is edited (ADR 0013).")
         return 1

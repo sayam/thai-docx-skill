@@ -202,7 +202,9 @@ reference. `python3 tools/package_skill.py --tag vX.Y.Z` must pass — it refuse
 `docs/evidence/*-what-vX.Y.Z-was-read-in.md`, the record of that version, names every golden's sha256
 on the line that names its file, so a change of bytes may reach `main` before the reading, never a
 release — and until the commands of the README and of the install and command-line guides name
-that release only: the archive, its attestation bundle, the tag and the pin.
+that release only: the archive, its attestation bundle, the tag and the pin. The README's Status
+opens with that version and links its reading record first, and the changelog's heading and
+`CITATION.cff` name one day; what is wrong is said line by line.
 Tag with `git tag -s vX.Y.Z`, annotated and signed with the key in `.github/allowed_signers`:
 `release.yml` builds nothing from a lightweight tag or one signed with a key the file or @sayam's
 account does not hold, and a pushed `v*` tag cannot be moved or deleted (SECURITY.md, *The tag*).

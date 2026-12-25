@@ -13,8 +13,10 @@ the gate claiming it names. None of this runs until a tag is pushed, so it is re
 
 from __future__ import annotations
 
+import ast
 import pathlib
 import re
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RELEASE = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
@@ -151,16 +153,42 @@ def test_a_coverage_file_that_cannot_be_read_fails_the_job():
         assert re.findall(r"python3 (?:-W error )?-m coverage combine", text) == ["python3 -W error -m coverage combine"], where
 
 
+def unpinned(tools: pathlib.Path, pinned: set[str]) -> list[str]:
+    """Each module a script under a folder imports that is neither the standard library's, nor the
+    skill's, nor a script beside it, and that no requirement pins."""
+    package = {"yaml": "pyyaml"}  # where a module and its package have two names
+    ours = {"thai_docx", *(tool.stem for tool in tools.rglob("*.py"))}
+    out = []
+    for tool in sorted(tools.rglob("*.py")):
+        for node in ast.walk(ast.parse(tool.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and not node.level:
+                names = [node.module]
+            else:
+                continue
+            for module in sorted({name.split(".")[0] for name in names} - ours - set(sys.stdlib_module_names)):
+                if package.get(module, module) not in pinned:
+                    out.append(f"{tool.name} imports {module}")
+    return out
+
+
 def test_what_the_tools_import_the_requirements_pin():
     """tools/preflight.py reads YAML and nothing installed it: `import yaml` stopped it in the very
     environment CONTRIBUTING has a contributor build."""
     pinned = {m.group(1).lower() for m in re.finditer(r"^([A-Za-z0-9_.-]+)==", (ROOT / "requirements" / "dev.txt").read_text(encoding="utf-8"), re.M)}
-    provides = {"yaml": "pyyaml", "strictyaml": "strictyaml"}
-    for tool in sorted((ROOT / "tools").glob("*.py")):
-        for name in re.findall(r"^\s*import (\w+)|^\s*from (\w+) import", tool.read_text(encoding="utf-8"), re.M):
-            module = name[0] or name[1]
-            if module in provides:
-                assert provides[module] in pinned, (tool.name, module)
+    assert unpinned(ROOT / "tools", pinned) == []
+    assert "preflight.py imports yaml" in unpinned(ROOT / "tools", pinned - {"pyyaml"})
+
+
+def test_a_tool_that_imports_what_nothing_pins_is_named(tmp_path):
+    """Whatever the module is called: a tool run by hand imports what its writer has installed, and
+    stops, or goes on without it, in the environment everybody else builds."""
+    (tmp_path / "checks").mkdir()
+    (tmp_path / "one.py").write_text("import json, os.path\nimport two\nfrom thai_docx import build\nimport yaml\n", encoding="utf-8")
+    (tmp_path / "two.py").write_text("try:\n    import requests.sessions\nexcept ImportError:\n    requests = None\n", encoding="utf-8")
+    (tmp_path / "checks" / "three.py").write_text("def f():\n    from numpy.linalg import norm\n", encoding="utf-8")
+    assert unpinned(tmp_path, {"pyyaml"}) == ["three.py imports numpy", "two.py imports requests"]
 
 
 def test_no_checkout_leaves_its_token_behind():
@@ -168,7 +196,7 @@ def test_no_checkout_leaves_its_token_behind():
     every later step — a test, a tool, a script from the tree — can read it. No job here pushes
     with git, so none keeps it."""
     import yaml
-    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")):
         for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
             for step in job.get("steps", []):
                 if str(step.get("uses", "")).startswith("actions/checkout@"):
@@ -181,7 +209,7 @@ def test_every_job_runs_on_a_runner_named_by_its_version():
     on
     24.04. A job names the runner it was proven on, and moving is a change of its own."""
     import yaml
-    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")):
         for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
             assert job.get("runs-on") == "ubuntu-24.04", (path.name, name, job.get("runs-on"))
 

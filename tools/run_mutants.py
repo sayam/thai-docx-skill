@@ -14,19 +14,21 @@ the tag (ADR 0042).
 
 For each row the tracked files (`git ls-files`; never `git archive`, whose export-ignore leaves
 js/, tests/ and CITATION.cff out) are copied to a directory of their own, tests/js/node_modules is
-linked in, the change is made in the copy, and the changed file is compiled — a .py through
-`compile()`, a part under js/ or an asset by rebuilding the bundle there and `node --check` on
-it, JSON and YAML by parsing — because a mutant that does not compile fails its test for the
-wrong reason and would count as killed. Then `python3 -B -m pytest -q -x -p no:cacheprovider` runs
-the named tests in the copy, a fresh copy for every row, so no cache of the last row's bytes is
-read.
+linked in, and the named tests must pass in such a copy as the files stand: one that asks git about
+the copy, which is no repository, or wants a file git does not track, fails whatever the row
+changes. Then the change is made, and the changed file is compiled — a .py through `compile()`, a
+part under js/ or an asset by rebuilding the bundle there and `node --check` on it, JSON and YAML by
+parsing — because a mutant that does not compile fails its test for the wrong reason too, and
+either would count as killed. Then `python3 -B -m pytest -q -x -p no:cacheprovider` runs the named
+tests in the copy, a fresh copy for every row, so no cache of the last row's bytes is read.
 
 pytest exit 1 is a kill. Exit 0 is a mutant that survived — the test no longer bites — and the
 run fails. Any other exit (a collection error, a usage error, no test collected), and a test that
-only skipped, is a broken row, and the run fails. So is a row whose compiling or whose tests run
-past TIMEOUT_SECONDS: it is stopped and named, where a job that ran into its own limit would name
-nothing. A `find` found nowhere or twice, a test or a control that does not exist, is a broken row
-too, named before anything runs. The last line counts all of it: total = killed + survived + broken.
+only skipped or fails without the change, is a broken row, and the run fails. So is a row whose
+compiling or whose tests run past TIMEOUT_SECONDS: it is stopped and named, where a job that ran
+into its own limit would name nothing. A `file` that leads out of the tree, a `find` found nowhere
+or twice, a test or a control that does not exist, is a broken row too, named before anything
+runs. The last line counts all of it: total = killed + survived + broken.
 
 Role: decider — exit 0 only when every row is killed.
 """
@@ -35,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import concurrent.futures
 import dataclasses
 import json
 import os
@@ -100,7 +103,9 @@ def faults(row: dict, root: pathlib.Path, known: set[str] | None = None) -> list
     """What is wrong with one row before it runs — empty means it can run."""
     out = []
     path = root / row["file"]
-    if not path.is_file():
+    if not path.resolve().is_relative_to(root.resolve()):  # the same file from the copy, and changed in place
+        out.append(f"{row['file']} leads out of the tree")
+    elif not path.is_file():
         out.append(f"{row['file']} is not a file there is")
     else:
         found = path.read_text(encoding="utf-8").count(row["find"])
@@ -161,10 +166,30 @@ def _compiles(copy: pathlib.Path, file: str) -> str | None:
     return None
 
 
+def _pytest(copy: pathlib.Path, tests: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(PYTEST + tests, cwd=copy, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+
+
+def _tail(done: subprocess.CompletedProcess) -> str:
+    return "\n".join([line for line in (done.stdout + done.stderr).splitlines() if line.strip()][-6:])
+
+
+def _shows_nothing(root: pathlib.Path, tests: list[str]) -> str:
+    """Why these tests could show nothing of a change, read in a copy where none is made: "" where they pass."""
+    copy = _copy(root)
+    try:
+        done = _pytest(copy, tests)
+    finally:
+        shutil.rmtree(copy, ignore_errors=True)
+    status, why = _verdict(done)
+    if status == "survived":
+        return ""
+    return why or "the test fails without the change, and would call any mutant killed:\n" + _tail(done)
+
+
 def _verdict(done: subprocess.CompletedProcess) -> tuple[str, str]:
     """(status, why) from pytest's exit code and its last lines."""
-    lines = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
-    tail = "\n".join(lines[-6:])
+    tail = _tail(done)
     if done.returncode == 1:
         return "killed", ""
     if done.returncode == 0:
@@ -175,13 +200,24 @@ def _verdict(done: subprocess.CompletedProcess) -> tuple[str, str]:
 
 
 def run(root: pathlib.Path, listed: list[dict], only: str | None = None, say=print) -> list[Outcome]:
-    out = []
     known = controls(root)
-    for row in listed:
-        if only is not None and row["id"] != only:
-            continue
+    chosen = [(row, faults(row, root, known)) for row in listed if only is None or row["id"] == only]
+    # each set of tests runs once on the files as they stand, beside the rows before the one that needs it:
+    # in turn with them it takes as long as the rows do, and the job that runs the list has a limit
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as beside:
+        unchanged = {tests: beside.submit(_shows_nothing, root, list(tests))
+                     for tests in dict.fromkeys(tuple(row["test"]) for row, wrong in chosen if not wrong)}
+        try:
+            return _outcomes(root, chosen, unchanged, say)
+        finally:
+            beside.shutdown(cancel_futures=True)
+
+
+def _outcomes(root: pathlib.Path, chosen: list[tuple[dict, list[str]]], unchanged: dict, say) -> list[Outcome]:
+    """Each row's verdict, in the order of the list: its tests on the unchanged files, then on its mutant."""
+    out = []
+    for row, wrong in chosen:
         began = time.perf_counter()
-        wrong = faults(row, root, known)
         if wrong:
             outcome = Outcome(row["id"], "broken", time.perf_counter() - began, "; ".join(wrong))
         else:
@@ -193,15 +229,13 @@ def run(root: pathlib.Path, listed: list[dict], only: str | None = None, say=pri
                     out.append(outcome)
                     say(f"{outcome.status:<9} {outcome.id:<44} {outcome.seconds:5.1f} s  {row['file']}\n          {outcome.why}")
                     continue
-                path.write_text(path.read_text(encoding="utf-8").replace(row["find"], row["replace"], 1), encoding="utf-8")
                 try:
-                    why = _compiles(copy, row["file"])
-                    if why is not None:
-                        outcome = Outcome(row["id"], "broken", time.perf_counter() - began, why)
-                    else:
-                        done = subprocess.run(PYTEST + row["test"], cwd=copy, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
-                        status, why = _verdict(done)
-                        outcome = Outcome(row["id"], status, time.perf_counter() - began, why)
+                    why = unchanged[tuple(row["test"])].result()
+                    if not why:
+                        path.write_text(path.read_text(encoding="utf-8").replace(row["find"], row["replace"], 1), encoding="utf-8")
+                        why = _compiles(copy, row["file"])
+                    status, why = ("broken", why) if why else _verdict(_pytest(copy, row["test"]))
+                    outcome = Outcome(row["id"], status, time.perf_counter() - began, why)
                 except subprocess.TimeoutExpired:
                     outcome = Outcome(row["id"], "broken", time.perf_counter() - began,
                                       f"ran past {TIMEOUT_SECONDS} s and was stopped: a test that does not end shows nothing")

@@ -163,6 +163,16 @@ def test_a_history_that_cannot_be_read_is_no_verdict(repo, monkeypatch, capsys):
     assert f"did not answer within {lint_commit_authors.LOCAL_TIMEOUT_SECONDS} seconds" in capsys.readouterr().err
 
 
+def test_a_range_that_reads_as_an_option_is_no_verdict(repo):
+    """`git log` takes what opens with `-` for an option: `--output=FILE` writes the log to the file
+    and prints none of it, and a commit nobody read was a commit nobody refused."""
+    _commit(repo, "fix: written by another hand", author=OTHER)
+    assert _run(repo, "HEAD").returncode == 1
+    done = subprocess.run([sys.executable, str(TOOL), "--range=--output=log.txt"], cwd=repo, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 2 and done.stdout == "" and done.stderr.startswith("cannot read the history: "), done
+    assert not (repo / "log.txt").exists()
+
+
 def test_an_address_that_is_not_utf8_is_refused_in_words(repo):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="x", GIT_COMMITTER_NAME=SIGNER[0],
