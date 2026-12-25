@@ -82,6 +82,20 @@ def test_a_cut_run_keeps_the_space_at_the_cut(tmp_path):
     assert texts(tmp_path / "out.docx") == texts(src)
 
 
+@pytest.mark.parametrize("said", [' xml:space="default"', " xml:space='default' ", ' w:x="a" xml:space = "default"'])
+def test_a_cut_run_that_says_default_says_preserve_once(tmp_path, said):
+    """`xml:space="default"` is valid, and says what saying nothing says. A cut added `preserve` beside
+    it, and an element with one attribute twice is no XML: the whole document was refused with exit
+    1, a defect, for one run (outside review, 2026-12-25)."""
+    src = body(tmp_path, "<w:r><w:t" + said + ">ไทย Word</w:t></w:r>")
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 0 and result["repaired"].get("split") == 1 and result["remaining"] == [], result
+    tags = re.findall(r"<w:t(\s[^>]*)>(ไทย |Word)</w:t>", part(tmp_path / "out.docx", "word/document.xml"))
+    assert [text for _said, text in tags] == ["ไทย ", "Word"]
+    assert all(at.count("xml:space") == 1 and 'xml:space="preserve"' in at and ("w:x" in at) == ("w:x" in said) for at, _text in tags), tags
+    assert texts(tmp_path / "out.docx") == texts(src)
+
+
 def test_a_run_with_a_tab_is_marked_whole_not_cut_through_its_markup(tmp_path):
     src = body(tmp_path, "<w:r><w:t>ไทย</w:t><w:tab/><w:t>English</w:t></w:r>")
     code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
@@ -170,6 +184,23 @@ def test_a_single_quoted_size_gets_its_twin_with_the_same_value(tmp_path):
     assert "<w:szCs w:val='40'/>" in part(tmp_path / "out.docx", "word/document.xml")
 
 
+@pytest.mark.parametrize("before", [True, False], ids=["before it", "after it"])
+def test_an_attribute_spelled_in_the_value_of_another_is_set_alike(tmp_path, before):
+    """The mode and the language were set wherever a tag spells them in Python, and at the first such
+    place alone in JavaScript: with `w:val="14"` in the value of another attribute, one repaired the
+    file and the other refused it, or wrote other bytes (outside review, 2026-12-25)."""
+    def beside(own: str, spelled: str) -> str:
+        return "w:x='" + spelled + "' " + own if before else own + " w:x='" + spelled + "'"
+
+    parts = replaced(good(), "word/settings.xml", 'w:val="15"', beside('w:val="14"', 'w:val="14"'))
+    parts = replaced(parts, "word/document.xml", 'w:bidi="th-TH"', beside('w:bidi="ar-SA"', 'w:bidi="ar-SA"'))
+    (tmp_path / "in.docx").write_bytes(pack(parts))
+    code, result = both(["repair", "in.docx", "out.docx", "--thai-language"], tmp_path)
+    assert code == 0 and result["repaired"].get("1") == 1 and "thai-language" in [w["code"] for w in result["warnings"]], result
+    for name, tag, set_to in (("word/settings.xml", "compatSetting", ("val", "15")), ("word/document.xml", "lang", ("bidi", "th-TH"))):
+        assert ET.fromstring(part(tmp_path / "out.docx", name)).find(".//" + W + tag).get(W + set_to[0]) == set_to[1]
+
+
 @pytest.mark.parametrize("name, declared", [
     ("word/document.xml", ('xmlns:w="' + W_URI + '"', "xmlns:x=\"" + W_URI + "\"")),                  # under x:
     ("word/styles.xml", ('xmlns:w="' + W_URI + '"', 'xmlns:x="' + W_URI + '" xmlns:w="urn:other"')),  # w: elsewhere
@@ -238,6 +269,58 @@ def test_a_part_left_as_it_came_is_named_when_nothing_is_repaired(tmp_path, runs
     assert both(["repair", "in.docx", "out.docx"], tmp_path)[1]["repaired"] == {"2": 1}
 
 
+DECLARATION = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+
+
+@pytest.mark.parametrize("declared", [DECLARATION, "<?xml version='1.0'?>", ""], ids=["as Word for the web writes it", "short", "no declaration"])
+def test_a_part_that_begins_with_a_byte_order_mark_is_repaired(tmp_path, declared):
+    """Word for the web writes a byte-order mark before every part it saves. The declaration was looked
+    past by counting two places, bytes in Python and characters in JavaScript, and the mark is three
+    bytes and one character: to Python every such part held a processing instruction, so a document
+    once saved there was refused with nothing repaired, where the JavaScript repaired it (outside
+    review, 2026-12-25)."""
+    parts = replaced(good(), "word/styles.xml", '<w:szCs w:val="32"/><w:cs/>', '<w:szCs w:val="32"/>')
+    body(tmp_path, BARE, parts={name: "\ufeff" + xml.replace(DECLARATION, declared) for name, xml in parts.items()})
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 0 and result["repaired"] == {"2": 1} and result["warnings"] == [], result
+    marked = BARE.replace("<w:r>", "<w:r><w:rPr><w:cs/></w:rPr>")
+    assert part(tmp_path / "out.docx", "word/document.xml") == part(tmp_path / "in.docx", "word/document.xml").replace(BARE, marked)
+    assert part(tmp_path / "out.docx", "word/document.xml").startswith("\ufeff" + declared + "<w:document ")
+
+
+@pytest.mark.parametrize("opening", ["<?a-tool <w:r> ?>", " <?a-tool <w:r> ?>", "<?a-tool <w:r><w:t>ก</w:t></w:r> ?>", "\ufeff<?a-tool <w:r> ?>",
+                                     "\ufeff" + DECLARATION + "<?a-tool <w:r> ?>", '<?xml-stylesheet href="a.xsl"?>'])
+def test_a_processing_instruction_that_opens_a_part_is_one(tmp_path, opening):
+    """In a part with no declaration one that opened the part was not seen, as it stands where the
+    declaration would: a tag inside it was read as a tag, which ended the command in exit 1, a
+    defect, and a run inside it was repaired. Such a part is left as it came, wherever the
+    instruction stands (outside review, 2026-12-25)."""
+    parts = replaced(good(), "word/styles.xml", '<w:szCs w:val="32"/><w:cs/>', '<w:szCs w:val="32"/>')
+    parts["word/document.xml"] = parts["word/document.xml"].replace(DECLARATION, opening, 1)
+    body(tmp_path, BARE, parts=parts)
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 2 and result["repaired"] == {} and not (tmp_path / "out.docx").exists(), result
+    assert result["warnings"] == [{"code": "left", "message": "word/document.xml" + LEFT}], result
+
+
+def test_a_part_that_declares_utf8_is_read_as_utf_8(tmp_path):
+    """`ElementTree.tostring(root, encoding="utf8")` declares the part `utf8`, which both take for UTF-8
+    and Python's parser knows no encoding by: `check` said of any Thai part declared so that it was not
+    well-formed, where the JavaScript read it and repaired it. Each place the Python reads a part
+    reads it as UTF-8 — the part, the relationships that say which part it is, the text compared
+    after a repair (outside review, 2026-12-25)."""
+    parts = replaced(good(), "word/styles.xml", '<w:szCs w:val="32"/><w:cs/>', '<w:szCs w:val="32"/>')
+    parts = replaced(parts, "word/_rels/document.xml.rels", "</Relationships>", '<Relationship Id="rId4" Type='
+                     '"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="หัวกระดาษ.xml"/></Relationships>')
+    parts["word/หัวกระดาษ.xml"] = DECLARATION + '<w:hdr xmlns:w="' + W_URI + '"><w:p>' + BARE + "</w:p></w:hdr>"
+    body(tmp_path, BARE, parts={name: xml.replace('encoding="UTF-8"', 'encoding="utf8"') for name, xml in parts.items()})
+    code, before = both(["check", "in.docx"], tmp_path)
+    assert code == 1 and [(f["code"], f["part"]) for f in before["findings"]] == [("2", "word/document.xml"), ("2", "word/หัวกระดาษ.xml")], before
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 0 and result["repaired"] == {"2": 2} and result["remaining"] == [], result
+    assert part(tmp_path / "out.docx", "word/หัวกระดาษ.xml").startswith(DECLARATION.replace("UTF-8", "utf8"))
+
+
 def test_only_a_part_with_findings_is_named_as_left(tmp_path):
     """The words change only where a part with findings was left. A comment in a part with none is
     not the reason nothing was repaired; and every part left is counted, past the twenty listed."""
@@ -300,6 +383,307 @@ def test_putting_properties_in_order_takes_time_in_proportion_to_the_part(tmp_pa
         assert rp.reorder(xml, b"w:rPr", ooxml.RPR_ORDER)[1] == n
         walked[n] = time.perf_counter() - began
     assert walked[20000] / walked[5000] < 8, walked
+
+
+# --- what a list of properties holds, a repair writes back ----------------------------------------
+
+EXTENSIONS = (' xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"'
+              ' xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
+              ' xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="w14 w15"')
+LIGATURES = '<w14:ligatures w14:val="standardContextual"/>'
+OUTLINE = '<w14:textOutline w14:w="9525"><w14:solidFill><w14:srgbClr w14:val="FF0000"/></w14:solidFill></w14:textOutline>'
+ALTERNATE = ('<mc:AlternateContent><mc:Choice Requires="w14"><w:numFmt w:val="custom" w:format="001, 002, 003, ..."/></mc:Choice>'
+             '<mc:Fallback><w:numFmt w:val="decimal"/></mc:Fallback></mc:AlternateContent>')
+MATH = '<m:mathPr><m:mathFont m:val="Cambria Math"/><m:defJc m:val="centerGroup"/></m:mathPr>'
+COMPAT = '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>'
+DEFAULTS = '<w:szCs w:val="32"/><w:cs/><w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="th-TH"/>'  # the end of good()'s
+NO_MARK_IN_THE_DEFAULTS = ("word/styles.xml", DEFAULTS, DEFAULTS.replace("<w:cs/>", ""))
+
+
+def _t(text: str) -> str:
+    return '<w:t xml:space="preserve">' + text + "</w:t>"
+
+
+# (what the case is, the part, what stands there, the XML as it came, the XML as it is written)
+LISTS = [
+    ("a run marked", "word/document.xml", None,
+     "<w:r><w:rPr><w:b/><w:bCs/>" + LIGATURES + "</w:rPr>" + _t("ไทย") + "</w:r>",
+     "<w:r><w:rPr><w:b/><w:bCs/><w:cs/>" + LIGATURES + "</w:rPr>" + _t("ไทย") + "</w:r>"),
+    ("a run marked that has no property of w:", "word/document.xml", None,
+     "<w:r><w:rPr>" + LIGATURES + "</w:rPr>" + _t("ไทย") + "</w:r>",
+     "<w:r><w:rPr><w:cs/>" + LIGATURES + "</w:rPr>" + _t("ไทย") + "</w:r>"),
+    ("a run whose mark is taken off", "word/document.xml", None,
+     "<w:r><w:rPr><w:cs/>" + OUTLINE + "</w:rPr>" + _t("Word") + "</w:r>",
+     "<w:r><w:rPr>" + OUTLINE + "</w:rPr>" + _t("Word") + "</w:r>"),
+    ("a run cut in two", "word/document.xml", None,
+     "<w:r><w:rPr><w:b/>" + OUTLINE + LIGATURES + "</w:rPr>" + _t("ไทย Word") + "</w:r>",
+     "<w:r><w:rPr><w:b/><w:bCs/><w:cs/>" + OUTLINE + LIGATURES + "</w:rPr>" + _t("ไทย ") + "</w:r>"
+     "<w:r><w:rPr><w:b/><w:bCs/>" + OUTLINE + LIGATURES + "</w:rPr>" + _t("Word") + "</w:r>"),
+    ("a run with nothing to repair", "word/document.xml", None,
+     '<w:r w:rsidR="00AB12CD"><w:rPr ><w:b />\n  <w:bCs></w:bCs>' + OUTLINE + "\n </w:rPr >" + _t("Word") + "</w:r>", None),
+    ("a prefix the list itself declares", "word/document.xml", None,
+     '<w:r><w:rPr xmlns:x="urn:x"><w:b/><x:own a=">"/></w:rPr>' + _t("ไทย") + "</w:r>",
+     '<w:r><w:rPr xmlns:x="urn:x"><w:b/><w:bCs/><w:cs/><x:own a=">"/></w:rPr>' + _t("ไทย") + "</w:r>"),
+    ("the same, in a run cut in two", "word/document.xml", None,
+     '<w:r><w:rPr xmlns:x="urn:>"><w:cs/><x:own/></w:rPr>' + _t("ไทย Word") + "</w:r>",
+     '<w:r><w:rPr xmlns:x="urn:>"><w:cs/><x:own/></w:rPr>' + _t("ไทย ") + "</w:r>"
+     '<w:r><w:rPr xmlns:x="urn:>"><x:own/></w:rPr>' + _t("Word") + "</w:r>"),
+    ("a paragraph mark given a twin", "word/document.xml", None,
+     "<w:pPr><w:rPr><w:b/>" + LIGATURES + "</w:rPr></w:pPr>" + run("ไทย"),
+     "<w:pPr><w:rPr><w:b/><w:bCs/>" + LIGATURES + "</w:rPr></w:pPr>" + run("ไทย")),
+    ("a paragraph put in order, a heading Word 2013 collapsed", "word/document.xml", None,
+     '<w:pPr><w:keepNext/><w15:collapsed/><w:pStyle w:val="Heading1"/></w:pPr>' + run("ไทย"),
+     '<w:pPr><w:pStyle w:val="Heading1"/><w15:collapsed/><w:keepNext/></w:pPr>' + run("ไทย")),
+    ("the defaults of Word 365", "word/styles.xml", DEFAULTS, DEFAULTS + LIGATURES, NO_MARK_IN_THE_DEFAULTS[2] + LIGATURES),
+    ("a style given a twin", "word/styles.xml", '<w:b/><w:bCs/><w:sz w:val="40"/><w:szCs w:val="40"/>',
+     '<w:b/><w:sz w:val="40"/><w:szCs w:val="40"/>' + OUTLINE, '<w:b/><w:bCs/><w:sz w:val="40"/><w:szCs w:val="40"/>' + OUTLINE),
+    ("settings put in order, m:mathPr with a place among them", "word/settings.xml", COMPAT,
+     MATH + COMPAT + '<w14:docId w14:val="1A2B3C4D"/><w15:chartTrackingRefBased/><w:updateFields w:val="true"/>',
+     '<w:updateFields w:val="true"/>' + COMPAT + '<w14:docId w14:val="1A2B3C4D"/><w15:chartTrackingRefBased/>' + MATH),
+    ("a level put in order, its format written twice", "word/numbering.xml",
+     '<w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/>',
+     ALTERNATE + '<w:lvlJc w:val="left"/><w:lvlText w:val="%1."/>', ALTERNATE + '<w:lvlText w:val="%1."/><w:lvlJc w:val="left"/>'),
+]
+
+
+@pytest.mark.parametrize("name, there, came, written", [case[1:] for case in LISTS], ids=[case[0] for case in LISTS])
+def test_a_list_of_properties_keeps_what_it_holds_of_another_namespace(tmp_path, name, there, came, written):
+    """A list written back was put together from its `w:` elements alone, so the ligatures, the outline
+    and the equation settings of a document of Word's own were gone after a repair that said ok, and an
+    `mc:AlternateContent` was replaced by the elements inside it. What a list holds comes back whole, in
+    its place, under the start tag it had; what the repair adds stands before an extension's elements,
+    where Word writes it (outside review, 2026-12-25)."""
+    parts = {n: x.replace('xmlns:w="' + W_URI + '"', 'xmlns:w="' + W_URI + '"' + EXTENSIONS, 1) for n, x in good().items()}
+    if there != DEFAULTS:  # the one case that takes the mark out of the defaults
+        parts = replaced(parts, *NO_MARK_IN_THE_DEFAULTS)
+    if there is None:  # a paragraph of its own
+        there = "<w:p>" + run("ข้อความทดสอบ ") + run("ตัวหนา", "<w:b/><w:bCs/>" + RUN_PROPS) + run(" ท้ายประโยค") + "</w:p>"
+        came, written = "<w:p>" + came + "</w:p>", written and "<w:p>" + written + "</w:p>"
+    if written is None:  # written back as it came, beside a run that is repaired
+        written = came
+        parts = replaced(parts, "word/document.xml", run("รายการ"), BARE)
+    (tmp_path / "in.docx").write_bytes(pack(replaced(parts, name, there, came)))
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 0 and result["remaining"] == [], result
+    after = replaced(parts, name, there, written)
+    after["word/document.xml"] = after["word/document.xml"].replace(BARE, BARE.replace("<w:r>", "<w:r><w:rPr><w:cs/></w:rPr>"))
+    for each in good():
+        assert part(tmp_path / "out.docx", each) == after[each], each
+    assert both(["repair", "out.docx", "again.docx"], tmp_path)[1]["warnings"][0]["code"] == "clean"
+
+
+@pytest.mark.parametrize("mark", ["<w:cs/>", '<w:cs w:val="true"/>', "<w:cs></w:cs>"])
+def test_a_mark_that_is_a_runs_only_property_is_taken_off(tmp_path, mark):
+    """`unmarked` counted it, and the run was written as it came: a list left with nothing in it was read
+    as a list with nothing to change, so the English of a file built with `--force-cs-whole-doc` was still
+    underlined after a repair that said it had taken 1 mark off (outside review, 2026-12-25)."""
+    parts = replaced(good(), *NO_MARK_IN_THE_DEFAULTS)
+    body(tmp_path, run("Markdown", mark), parts=parts)
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 0 and result["repaired"] == {"unmarked": 1}, result
+    assert "<w:p><w:r>" + _t("Markdown") + "</w:r></w:p>" in part(tmp_path / "out.docx", "word/document.xml")
+    assert both(["repair", "out.docx", "again.docx"], tmp_path)[1]["warnings"][0]["code"] == "clean"
+
+
+CS, SPELLED = "<w:cs/>", '<w:proofErr w:type="spellEnd"/>'
+ARIAL = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Tahoma"/>'
+
+
+def bare(text: str) -> str:
+    return "<w:r>" + _t(text) + "</w:r>"
+
+
+@pytest.mark.parametrize("runs, repaired, written", [
+    (run("ภาษา", CS) + SPELLED + run(" ", CS) + bare("Word"), None, None),
+    (run("They ", CS) + bare("really ") + run("work", CS), None, None),
+    (run("ไทย Word", CS) + bare(" text"), None, None),
+    (run(" ", CS) + bare("Word ไทย"), {"2": 1, "split": 1}, run(" ", CS) + bare("Word ") + run("ไทย", CS)),
+    (run("Word ", CS) + "\n" + bare("text"), None, None),
+    (run("Word ", ARIAL + CS) + run("text", "<w:rFonts w:cs='Tahoma' w:hAnsi='Arial' w:ascii='Arial'></w:rFonts>"), None, None),
+    (run("Word ", CS) + SPELLED + bare("text"), {"unmarked": 1}, bare("Word ") + SPELLED + bare("text")),
+    (run("Word ", CS) + run("text", "<w:i/><w:iCs/>"), {"unmarked": 1}, bare("Word ") + run("text", "<w:i/><w:iCs/>")),
+    (run("Word ", CS) + bare("ไทย"), {"2": 1, "unmarked": 1}, bare("Word ") + run("ไทย", CS)),
+    (run("ไทย", CS) + run("ไทย Word", CS), {"unmarked": 1, "split": 1}, run("ไทย", CS) + run("ไทย ", CS) + bare("Word")),
+], ids=["a space Word marked", "English typed into marked English", "both scripts", "beside a run that is cut", "a line break between them",
+        "the same, spelled another way", "apart", "other properties", "beside Thai", "the same as they came"])
+def test_a_mark_that_tells_two_runs_apart_stays(tmp_path, runs, repaired, written):
+    """Taking the mark off text that is not complex script, and cutting a marked run, repair no
+    finding, and two runs side by side with the same properties are one: a sound file — a space Word
+    marked between a Thai word and an English one, English typed in Word into a run that an older
+    release marked — was made into one with finding 4 and refused with exit 1, a defect. Such a run
+    stays as it is; any other loses the mark (outside review, 2026-12-25)."""
+    body(tmp_path, runs, parts=replaced(good(), *NO_MARK_IN_THE_DEFAULTS))
+    before = [f["code"] for f in both(["check", "in.docx"], tmp_path)[1]["findings"]]
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    if repaired is None:
+        assert before == [] and code == 0 and [w["code"] for w in result["warnings"]] == ["clean"], result
+        return
+    assert result["repaired"] == repaired and [f["code"] for f in result["remaining"]] == [c for c in before if c == "4"], result
+    assert "<w:p>" + written + "</w:p>" in part(tmp_path / "out.docx", "word/document.xml")
+
+
+def test_a_run_inside_a_run_is_written_once(tmp_path):
+    """Whether a run keeps its mark is decided for the run alone. Decided with what it holds, a run in
+    a text box in a run was written twice at each level it is nested: at sixty, never done."""
+    held = bare("ไทย")
+    for _ in range(60):
+        held = "<w:r><w:rPr>" + CS + "</w:rPr>" + _t("Word") + "<w:pict><w:p>" + held + "</w:p></w:pict></w:r>" + bare("x")
+    body(tmp_path, held, parts=replaced(good(), *NO_MARK_IN_THE_DEFAULTS))
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 0 and result["repaired"] == {"2": 1} and result["remaining"] == [], result
+    assert part(tmp_path / "out.docx", "word/document.xml") == part(tmp_path / "in.docx", "word/document.xml").replace(bare("ไทย"), run("ไทย", CS))
+
+
+IN, OF = "\n        ", "\n      "  # what a program that indents its XML puts in a run
+
+
+@pytest.mark.parametrize("came, repaired, written", [
+    ("<w:r>" + IN + "<w:rPr>" + IN + "<w:b/>" + IN + "<w:bCs/>" + IN + "</w:rPr>" + IN + _t("ไทย") + OF + "</w:r>", {"2": 1},
+     "<w:r>" + IN + "<w:rPr>" + IN + "<w:b/>" + IN + "<w:bCs/><w:cs/>" + IN + "</w:rPr>" + IN + _t("ไทย") + OF + "</w:r>"),
+    ("<w:r>" + IN + "<w:rPr/>" + IN + _t("ไทย") + OF + "</w:r>", {"2": 1},
+     "<w:r>" + IN + "<w:rPr><w:cs/></w:rPr>" + IN + _t("ไทย") + OF + "</w:r>"),
+    ("<w:r>" + IN + "<w:rPr>" + CS + "</w:rPr>" + IN + _t("Word") + OF + "</w:r>", {"unmarked": 1}, "<w:r>" + IN + _t("Word") + OF + "</w:r>"),
+    ("<w:r>" + IN + "<w:rPr>" + IN + "<w:b/>" + IN + "<w:bCs/>" + IN + "</w:rPr>" + IN + _t("ไทย Word") + OF + "</w:r>", {"2": 1, "split": 1},
+     "<w:r><w:rPr>" + IN + "<w:b/>" + IN + "<w:bCs/><w:cs/>" + IN + "</w:rPr>" + _t("ไทย ") + "</w:r>"
+     "<w:r><w:rPr>" + IN + "<w:b/>" + IN + "<w:bCs/>" + IN + "</w:rPr>" + _t("Word") + "</w:r>"),
+    ("<w:r><w:rPr/>" + _t("ไทย Word") + "</w:r>", {"2": 1, "split": 1}, run("ไทย ", CS) + "<w:r><w:rPr/>" + _t("Word") + "</w:r>"),
+    ("<w:r>" + IN + "<w:rPr>" + IN + "<w:noProof/>" + IN + "</w:rPr>" + IN + _t("code") + OF + "</w:r>" + run("ไทย", "<w:noProof/>" + CS), {"3": 1},
+     "<w:r>" + IN + "<w:rPr>" + IN + "<w:noProof/>" + IN + "</w:rPr>" + IN + _t("code") + OF + "</w:r>" + run("ไทย", CS)),
+    ("<w:r>" + " " * 200_000 + "<w:tab/>" + _t("ไทย") + "</w:r>", {"2": 1},
+     "<w:r><w:rPr><w:cs/></w:rPr>" + " " * 200_000 + "<w:tab/>" + _t("ไทย") + "</w:r>"),
+], ids=["Thai", "Thai, an empty list", "marked Latin", "both scripts", "both scripts, an empty list", "code", "white space read once"])
+def test_a_run_has_the_one_list_of_properties_it_came_with(tmp_path, came, repaired, written):
+    """The properties of a run were looked for at its first byte alone, so a run that a program had
+    indented — `minidom.toprettyxml`, a formatter — was one with none: a second `w:rPr` was put before
+    its own, which is no WordprocessingML, and the answer was ok; its mark was never taken off, it was
+    never cut, and proofing went on over its code. An empty `<w:rPr/>` kept a run from being cut, until
+    a second repair cut it (found 2026-12-25, beside an outside review)."""
+    body(tmp_path, came, parts=replaced(good(), *NO_MARK_IN_THE_DEFAULTS))
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 0 and result["repaired"] == repaired and result["remaining"] == [], result
+    assert "<w:p>" + written + "</w:p>" in part(tmp_path / "out.docx", "word/document.xml")
+    assert both(["repair", "out.docx", "again.docx"], tmp_path)[1]["warnings"][0]["code"] == "clean"
+
+
+def _draws(inner: str) -> str:
+    """A text box in a run, as Word writes one, holding this paragraph."""
+    return ('<mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wps:txbx><w:txbxContent><w:p>' + inner
+            + "</w:p></w:txbxContent></wps:txbx></w:drawing></mc:Choice></mc:AlternateContent>")
+
+
+WAS_RTL = '<w:rPrChange w:id="1" w:author="a" w:date="2026-01-01T00:00:00Z"><w:rPr><w:rtl/></w:rPr></w:rPrChange>'
+
+
+@pytest.mark.parametrize("came, repaired, written", [
+    ("<w:r><w:rPr><w:noProof/></w:rPr>" + _draws(run("ไทย", CS)) + "</w:r>", None, None),
+    ("<w:r><w:rPr>" + CS + "</w:rPr>" + _draws(run("Word", "<w:b/><w:bCs/>")) + "</w:r>", None, None),
+    ("<w:r><w:t>Word</w:t>" + _draws(bare("ไทย")) + "</w:r>", {"2": 1}, "<w:r><w:t>Word</w:t>" + _draws(run("ไทย", CS)) + "</w:r>"),
+    ("<w:r><w:rPr><w:noProof/></w:rPr><w:t>code</w:t>" + _draws(run("ไทย", "<w:noProof/>" + CS)) + "</w:r>", {"3": 1},
+     "<w:r><w:rPr><w:noProof/></w:rPr><w:t>code</w:t>" + _draws(run("ไทย", CS)) + "</w:r>"),
+    ("<w:r><w:rPr>" + WAS_RTL + "</w:rPr>" + _t("ไทย") + "</w:r>", {"2": 1}, "<w:r><w:rPr><w:cs/>" + WAS_RTL + "</w:rPr>" + _t("ไทย") + "</w:r>"),
+], ids=["a box of Thai", "a mark on a box", "English beside a box of Thai", "code beside a box of Thai", "what a tracked change says it was"])
+def test_a_run_is_judged_by_what_is_its_own(tmp_path, came, repaired, written):
+    """`check` reads the text of a run in its own `w:t`, and its direction in its own properties; `repair`
+    read the text of the runs in a text box it draws as well, and the properties a tracked change says
+    it had. So a sound document of Word's with Thai in a text box was written anew, "repaired" of a
+    finding 2 it did not have; English beside such a box was marked; and a Thai run once right to left
+    was never marked (found 2026-12-25, beside an outside review)."""
+    parts = replaced(good(), *NO_MARK_IN_THE_DEFAULTS)
+    parts = replaced(parts, "word/document.xml", 'xmlns:w="' + W_URI + '"', 'xmlns:w="' + W_URI + '"' + EXTENSIONS
+                     + ' xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"')
+    parts = replaced(parts, "word/document.xml", "<w:sectPr>", "<w:p>" + came + "</w:p><w:sectPr>")
+    (tmp_path / "in.docx").write_bytes(pack(parts))
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    if repaired is None:
+        assert both(["check", "in.docx"], tmp_path)[1]["ok"]
+        assert code == 0 and [w["code"] for w in result["warnings"]] == ["clean"], result
+        return
+    assert code == 0 and result["repaired"] == repaired and result["remaining"] == [], result
+    assert "<w:p>" + written + "</w:p>" in part(tmp_path / "out.docx", "word/document.xml")
+
+
+DECIMAL, HEX = "&#3652;&#3607;&#3618;", "&#xE44;&#xe17;&#x0E22;"  # ไทย
+
+
+@pytest.mark.parametrize("props, text, written", [
+    ("", DECIMAL, "<w:cs/>"), ("", HEX, "<w:cs/>"), ("", "Word " + DECIMAL, "<w:cs/>"),
+    ("<w:cs/>", DECIMAL, None), ("<w:b/><w:bCs/><w:cs/>", HEX, None),
+    ("<w:noProof/><w:cs/>", DECIMAL, "<w:cs/>"),
+    ("<w:cs/>", "&amp;#3652;", ""), ("<w:cs/>", "&#87;ord", ""),
+], ids=["decimal", "hexadecimal", "beside Latin", "a sound run, the mark alone", "a sound run, bold", "noProof on it", "typed as text", "Latin"])
+def test_thai_written_as_character_references_is_read_as_thai(tmp_path, props, text, written):
+    """`check` reads a run's text with a parser, so `&#3652;` is ไ to it; `repair` read the bytes, where it
+    is Latin. Thai written that way, as a program that writes ASCII writes it, was never marked, and a
+    sound file was refused with exit 1, a defect: the repair had taken the marks off its Thai. The text
+    itself is written back as it came (outside review, 2026-12-25)."""
+    parts = replaced(good(), *NO_MARK_IN_THE_DEFAULTS)
+    body(tmp_path, run(text, props), parts=parts)
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    if written is None:
+        assert code == 0 and [w["code"] for w in result["warnings"]] == ["clean"], result
+        assert both(["check", "in.docx"], tmp_path)[1]["ok"]
+        return
+    assert code == 0 and result["remaining"] == [], result
+    head = "<w:rPr>" + written + "</w:rPr>" if written else ""
+    assert "<w:p><w:r>" + head + _t(text) + "</w:r></w:p>" in part(tmp_path / "out.docx", "word/document.xml")
+
+
+# `repair` of each file in one process, and how many times it looked something up in a set: a name is
+# shown by looking each of its characters up. One line per file
+COUNT_JS_LOOKUPS = """
+const api = require(process.argv[1]);
+const write = process.stdout.write, has = Set.prototype.has;
+let lookups = 0;
+Set.prototype.has = function (x) { lookups += 1; return has.call(this, x); };
+for (const file of process.argv.slice(2)) {
+  lookups = 0;
+  process.stdout.write = () => true;
+  api.cliMain(["repair", file, file + ".out"]);
+  process.stdout.write = write;
+  process.stdout.write(lookups + "\\n");
+}
+"""
+
+
+def test_what_repair_asks_of_a_part_it_leaves_it_asks_once(tmp_path, monkeypatch):
+    """For each part it left as it came `repair` asked every finding whether it was that part's, showing
+    the part's name anew each time, and built the set of them again: 2,000 parts, 400 KB, took Python
+    52 seconds where `check` took under one. Counted here, not timed: four times the parts, four times
+    the names shown; asked so, fifteen times in Python and fourteen in JavaScript (outside review,
+    2026-12-25)."""
+    shown = []
+    real = rp.check_mod.quoted
+    monkeypatch.setattr(rp.check_mod, "quoted", lambda *given: shown.append(given) or real(*given))
+    files, python = [], []
+    for n in (50, 200):
+        # each part holds a comment, so it is left, and a finding 3
+        held = {"word/a" + str(i) + ".xml": DECLARATION + '<w:p xmlns:w="' + W_URI + '"><!-- a --><w:rPr><w:noProof/></w:rPr></w:p>'
+                for i in range(n)}
+        files.append(tmp_path / (str(n) + ".docx"))
+        files[-1].write_bytes(pack({**good(), **held}))
+        shown.clear()
+        assert rp.repair(str(files[-1]), str(tmp_path / "out.docx"))["ok"]
+        python.append(len(shown))
+    done = subprocess.run(["node", "-e", COUNT_JS_LOOKUPS, JS[1], *map(str, files)], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    javascript = [int(line) for line in done.stdout.split()]
+    assert python[1] < 5 * python[0] and javascript[1] < 5 * javascript[0], (python, javascript)
+
+
+def test_code_whose_proofing_is_off_is_told_from_text_in_one_walk():
+    """Whether a `<w:noProof/>` stands on code was asked of every run of code there is, for each: 8,000
+    runs, a document of 4.5 KB, took Python 15 seconds (outside review, 2026-12-25)."""
+    code = '<w:r><w:rPr><w:noProof/></w:rPr><w:t>x</w:t></w:r>'
+    took = {}
+    for n in (2000, 8000):
+        xml = ("<w:p>" + code * n + "<w:pPr><w:rPr><w:noProof/></w:rPr></w:pPr>" + code + "</w:p>").encode()
+        took[n] = float("inf")
+        for _ in range(3):
+            began = time.process_time()
+            done = rp.remove_no_proof(xml)
+            took[n] = min(took[n], time.process_time() - began)
+            assert done == (xml.replace(b"<w:pPr><w:rPr><w:noProof/>", b"<w:pPr><w:rPr>"), 1)
+    assert took[8000] / took[2000] < 8, took  # four times the runs: about four where one walk tells, fifteen where each asked
 
 
 # --- the guards, shown on planted repairs --------------------------------------------------------
@@ -378,6 +762,39 @@ def test_the_font_a_document_uses_most_is_read_from_its_tags(tmp_path, runs, cho
     code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
     assert code == 0 and [w["message"] for w in result["warnings"] if w["code"] == "font"] == [
         "complex-script font written where a run named none: " + chosen], result
+
+
+def test_the_fonts_of_a_part_left_as_it_came_are_counted(tmp_path):
+    """The font this document uses most was counted in the parts `repair` edits alone: with a comment in
+    the body, which names Tahoma, the styles were given this skill's own font "as the document names
+    none", and the document had two. A part left as it came is still the document's; a tag in its
+    comment is still no tag (outside review, 2026-12-25)."""
+    tahoma = '<w:r><w:rPr><w:rFonts w:ascii="Tahoma" w:cs="Tahoma"/><w:cs/></w:rPr><w:t xml:space="preserve">ไทย</w:t></w:r>'
+    body(tmp_path, "<!-- <w:rFonts w:cs='Sarabun'/> <w:rFonts w:cs='Sarabun'/> -->" + tahoma, parts=no_complex_script_font())
+    came = part(tmp_path / "in.docx", "word/document.xml")
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 0 and [w["message"] for w in result["warnings"] if w["code"] == "font"] == [
+        "complex-script font written where a run named none: 'Tahoma' — the complex-script font this document uses most"], result
+    assert part(tmp_path / "out.docx", "word/document.xml") == came
+    for name in ("word/styles.xml", "word/numbering.xml"):
+        assert re.findall('w:cs="([^"]*)"', part(tmp_path / "out.docx", name)) == ["Tahoma"], name
+
+
+@pytest.mark.parametrize("fonts", [
+    "<w:rFonts w:ascii='Symbol' w:hAnsi='Symbol' w:hint='default'/>", '<w:rFonts w:ascii="Symbol" w:hAnsi="Symbol" w:hint="default"></w:rFonts>',
+    '<w:rFonts w:ascii = "Symbol" w:cs="Symbol"/>'], ids=["single quotes", "closed by an end tag", "space round the ="])
+def test_a_symbol_bullet_is_given_a_font_however_its_tag_is_written(tmp_path, fonts):
+    """The font of a bullet was read in one spelling of the tag, `"Symbol"` in `<w:rFonts …/>`; written
+    any other way XML allows, finding 5 was still there after the repair, and nothing was written, of
+    the bullet or of anything else (found 2026-12-25, beside an outside review)."""
+    parts = replaced(good(), "word/numbering.xml", '<w:rFonts w:ascii="TH Sarabun New" w:hAnsi="TH Sarabun New" w:cs="TH Sarabun New"/>', fonts)
+    (tmp_path / "in.docx").write_bytes(pack(parts))
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 0 and result["repaired"]["5"] >= 1 and result["remaining"] == [], result
+    held = ET.fromstring(part(tmp_path / "out.docx", "word/numbering.xml")).find(".//" + W + "rFonts").attrib
+    assert {name.replace(W, ""): value for name, value in held.items() if value != "default"} == {
+        name: "TH Sarabun New" for name in ("ascii", "hAnsi", "cs") if W + name in held}
+    assert held[W + "cs"] == "TH Sarabun New" and "font" in [w["code"] for w in result["warnings"]], result
 
 
 def test_a_declaration_typed_as_text_is_text(tmp_path):

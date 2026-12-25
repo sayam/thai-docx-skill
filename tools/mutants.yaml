@@ -3840,3 +3840,366 @@
     - tests/test_build_writes_what_it_was_given.py::test_a_quotation_that_holds_nothing_leaves_nothing_in_the_document
   holds:
     - V35-108
+
+- id: repair-writes-back-the-w-elements-of-a-list-alone
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    out.append((m.group(2), inner[start:pos]))
+  replace: |-
+    out += [(m.group(2), inner[start:pos])] if m.group(2).startswith(b"w:") else []
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_list_of_properties_keeps_what_it_holds_of_another_namespace
+  holds:
+    - V35-109
+
+- id: javascript-repair-writes-back-the-w-elements-of-a-list-alone
+  file: js/54-repair.js
+  find: |-
+    out.push([m[2], inner.slice(start, pos)]);
+  replace: |-
+    if (m[2].startsWith("w:")) out.push([m[2], inner.slice(start, pos)]);
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_list_of_properties_keeps_what_it_holds_of_another_namespace
+  holds:
+    - V35-109
+
+- id: repair-finds-no-place-for-an-equations-settings
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    return rank.get(child[0].rpartition(b":")[2].decode("utf-8"))
+  replace: |-
+    return rank.get(child[0].decode("utf-8")[2:]) if child[0].startswith(b"w:") else None
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_list_of_properties_keeps_what_it_holds_of_another_namespace
+  holds:
+    - V35-109
+
+- id: repair-counts-a-mark-it-leaves
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    return b"" if unmarked else inner[:rest_from], inner[rest_from:]
+  replace: |-
+    return inner[:rest_from], inner[rest_from:]
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_mark_that_is_a_runs_only_property_is_taken_off
+  holds:
+    - V35-110
+
+- id: javascript-repair-counts-a-mark-it-leaves
+  file: js/54-repair.js
+  find: |-
+    return [unmarked ? "" : inner.slice(0, restFrom), inner.slice(restFrom)];
+  replace: |-
+    return [inner.slice(0, restFrom), inner.slice(restFrom)];
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_mark_that_is_a_runs_only_property_is_taken_off
+  holds:
+    - V35-110
+
+- id: repair-takes-off-the-mark-that-tells-two-runs-apart
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    kept = written(held[off], as_marked=True)
+  replace: |-
+    kept = written(held[off])
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_mark_that_tells_two_runs_apart_stays
+  holds:
+    - V35-110
+
+- id: javascript-repair-takes-off-the-mark-that-tells-two-runs-apart
+  file: js/54-repair.js
+  find: |-
+    const kept = written(held[off], true);
+  replace: |-
+    const kept = written(held[off], false);
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_mark_that_tells_two_runs_apart_stays
+  holds:
+    - V35-110
+
+- id: repair-reads-a-character-reference-as-latin
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    CHARACTER = re.compile(rb"&#(?:x([0-9A-Fa-f]+)|([0-9]+));")
+  replace: |-
+    CHARACTER = re.compile(rb"&#(?:x([0-9A-Fa-f]+)|([0-9]+));;")
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_thai_written_as_character_references_is_read_as_thai
+  holds:
+    - V35-111
+
+- id: javascript-repair-reads-a-character-reference-as-latin
+  file: js/54-repair.js
+  find: |-
+    return unescapeXml(text.replace(/&#(?:x([0-9A-Fa-f]+)|([0-9]+));/g,
+  replace: |-
+    return unescapeXml(text.replace(/&#(?:x([0-9A-Fa-f]+)|([0-9]+));;/g,
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_thai_written_as_character_references_is_read_as_thai
+  holds:
+    - V35-111
+
+- id: repair-takes-a-declaration-after-a-byte-order-mark-for-an-instruction
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    DECLARATION = re.compile(rb"(?:\xef\xbb\xbf)?<\?xml[ \t\r\n].*?\?>", re.S)
+  replace: |-
+    DECLARATION = re.compile(rb"<\?xml[ \t\r\n].*?\?>", re.S)
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_part_that_begins_with_a_byte_order_mark_is_repaired
+  holds:
+    - V35-112
+
+- id: repair-looks-past-an-instruction-that-opens-a-part
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    xml.find(b"<?", declared.end() if declared else 0) != -1
+  replace: |-
+    xml.find(b"<?", declared.end() if declared else 2) != -1
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_processing_instruction_that_opens_a_part_is_one
+  holds:
+    - V35-113
+
+- id: javascript-repair-looks-past-an-instruction-that-opens-a-part
+  file: js/54-repair.js
+  find: |-
+    xml.indexOf("<?", declared === null ? 0 : declared[0].length) !== -1;
+  replace: |-
+    xml.indexOf("<?", declared === null ? 2 : declared[0].length) !== -1;
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_processing_instruction_that_opens_a_part_is_one
+  holds:
+    - V35-113
+
+- id: repair-says-preserve-beside-default
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    topen = SPACE.sub(b"", topen)
+  replace: |-
+    topen = topen[:]
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_cut_run_that_says_default_says_preserve_once
+  holds:
+    - V35-114
+
+- id: javascript-repair-says-preserve-beside-default
+  file: js/54-repair.js
+  find: |-
+    topen = topen.replace(new RegExp("[ \\t\\r\\n]xml:space" + VALUE), "");
+  replace: |-
+    topen = topen.replace(new RegExp("[ \\t\\r\\n]xml:spaces" + VALUE), "");
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_cut_run_that_says_default_says_preserve_once
+  holds:
+    - V35-114
+
+- id: check-lets-the-declaration-choose-the-encoding
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    return ET.fromstring(data.decode("utf-8"))
+  replace: |-
+    return ET.fromstring(data)
+  test:
+    - tests/test_js_parity.py::test_check_decides_each_named_rule_the_same
+  holds:
+    - V35-115
+
+- id: repair-guesses-the-parts-of-a-package-that-declares-utf8
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    return parsed(parts[name])
+  replace: |-
+    return ET.fromstring(parts[name])
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_part_that_declares_utf8_is_read_as_utf_8
+  holds:
+    - V35-115
+
+- id: repair-asks-every-finding-for-each-part
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    for name in left_names if check_mod.quoted(name) in named]
+  replace: |-
+    for name in left_names if any(f.get("part") == check_mod.quoted(name) for f in before.findings)]
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_repair_asks_of_a_part_it_leaves_it_asks_once
+  holds:
+    - V35-116
+
+- id: javascript-repair-asks-every-finding-for-each-part
+  file: js/90-entry.js
+  find: |-
+    leftNames.filter((name) => named.has(quoted(name)))
+  replace: |-
+    leftNames.filter((name) => before.findings.some((f) => f.part === quoted(name)))
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_repair_asks_of_a_part_it_leaves_it_asks_once
+  holds:
+    - V35-116
+
+- id: repair-asks-every-run-of-code-for-each-no-proof
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    if _off(m.group(0)) or at < len(code) and code[at][0] <= m.start():
+  replace: |-
+    if _off(m.group(0)) or any(a <= m.start() < b for a, b in code):
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_code_whose_proofing_is_off_is_told_from_text_in_one_walk
+  holds:
+    - V35-116
+
+- id: repair-looks-for-a-runs-properties-at-its-first-byte
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    RUN_RPR = re.compile(rb"[ \t\r\n]*" + RPR_START.pattern)
+  replace: |-
+    RUN_RPR = re.compile(RPR_START.pattern)
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_run_has_the_one_list_of_properties_it_came_with
+  holds:
+    - V35-117
+
+- id: javascript-repair-looks-for-a-runs-properties-at-its-first-byte
+  file: js/54-repair.js
+  find: |-
+    const RE_RUN_RPR = new RegExp("^[ \\t\\r\\n]*<w:rPr" + ATTRS + "(\\/?)>");
+  replace: |-
+    const RE_RUN_RPR = new RegExp("^<w:rPr" + ATTRS + "(\\/?)>");
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_run_has_the_one_list_of_properties_it_came_with
+  holds:
+    - V35-117
+
+- id: a-local-header-may-name-another-entry
+  file: skills/thai-docx/scripts/thai_docx/package.py
+  find: |-
+    if start > len(b) or b[h + 30 : h + 30 + name_len] != e.name_bytes:
+  replace: |-
+    if start > len(b):
+  test:
+    - tests/test_js_parity.py::test_check_decides_each_named_rule_the_same
+  holds:
+    - V35-118
+
+- id: javascript-a-local-header-may-go-on-past-its-entrys-name
+  file: js/10-zip.js
+  find: |-
+    if (nameLen !== e.nameBytes.length) throw new ZipError("local name differs");
+  replace: |-
+    if (nameLen > e.nameBytes.length) throw new ZipError("local name differs");
+  test:
+    - tests/test_js_parity.py::test_check_decides_each_named_rule_the_same
+  holds:
+    - V35-118
+
+- id: repair-writes-more-entries-than-the-end-record-counts
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    if len(ents) > package.MAX_ENTRIES:
+  replace: |-
+    if len(ents) > package.MAX_ENTRIES + 1:
+  test:
+    - tests/test_check_holds_its_limits.py::test_a_package_of_more_entries_than_an_end_record_counts_is_refused_alike
+  holds:
+    - V35-119
+
+- id: javascript-repair-writes-more-entries-than-the-end-record-counts
+  file: js/90-entry.js
+  find: |-
+    if (ents.length > MAX_ENTRIES) {
+  replace: |-
+    if (ents.length > MAX_ENTRIES + 1) {
+  test:
+    - tests/test_check_holds_its_limits.py::test_a_package_of_more_entries_than_an_end_record_counts_is_refused_alike
+  holds:
+    - V35-119
+
+- id: repair-counts-the-fonts-of-the-parts-it-edits-alone
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    cs_font, cs_name, why = complex_script_font(whole, font)
+  replace: |-
+    cs_font, cs_name, why = complex_script_font(parts, font)
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_the_fonts_of_a_part_left_as_it_came_are_counted
+  holds:
+    - V35-120
+
+- id: javascript-repair-counts-the-fonts-of-the-parts-it-edits-alone
+  file: js/54-repair.js
+  find: |-
+    const [csFont, csName, why] = complexScriptFont(allParts, font);
+  replace: |-
+    const [csFont, csName, why] = complexScriptFont(parts, font);
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_the_fonts_of_a_part_left_as_it_came_are_counted
+  holds:
+    - V35-120
+
+- id: javascript-repair-sets-the-first-spelling-of-the-mode-alone
+  file: js/54-repair.js
+  find: |-
+    const set = tag.replace(/(w:val\s*=\s*)(?:"[^"]*"|'[^']*')/g, '$1"15"');
+  replace: |-
+    const set = tag.replace(/(w:val\s*=\s*)(?:"[^"]*"|'[^']*')/, '$1"15"');
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_an_attribute_spelled_in_the_value_of_another_is_set_alike
+  holds:
+    - V35-121
+
+- id: javascript-repair-sets-the-first-spelling-of-the-language-alone
+  file: js/54-repair.js
+  find: |-
+    lang.replace(new RegExp("w:bidi" + VALUE, "g"), 'w:bidi="th-TH"')
+  replace: |-
+    lang.replace(new RegExp("w:bidi" + VALUE), 'w:bidi="th-TH"')
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_an_attribute_spelled_in_the_value_of_another_is_set_alike
+  holds:
+    - V35-121
+
+- id: repair-reads-the-text-of-the-runs-inside-a-run
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    text = b"".join(_own_text(inner))
+  replace: |-
+    text = inner
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_run_is_judged_by_what_is_its_own
+  holds:
+    - V35-122
+
+- id: javascript-repair-reads-the-text-of-the-runs-inside-a-run
+  file: js/54-repair.js
+  find: |-
+    const text = ownText(inner).join("");
+  replace: |-
+    const text = inner;
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_run_is_judged_by_what_is_its_own
+  holds:
+    - V35-122
+
+- id: repair-knows-a-symbol-bullet-in-double-quotes-alone
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    SYMBOL = re.compile(rb"""(=\s*)(?:"Symbol"|'Symbol')""")
+  replace: |-
+    SYMBOL = re.compile(rb"""(=\s*)(?:"Symbol")""")
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_symbol_bullet_is_given_a_font_however_its_tag_is_written
+  holds:
+    - V35-123
+
+- id: javascript-repair-knows-a-symbol-bullet-closed-by-itself-alone
+  file: js/54-repair.js
+  find: |-
+    const fonts = opening("w:rFonts", "").exec(level);
+  replace: |-
+    const fonts = new RegExp("<w:rFonts" + ATTRS + "\\/>").exec(level);
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_symbol_bullet_is_given_a_font_however_its_tag_is_written
+  holds:
+    - V35-123

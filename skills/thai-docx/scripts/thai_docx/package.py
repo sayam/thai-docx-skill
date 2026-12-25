@@ -121,6 +121,7 @@ def same_file(a: str, b: str) -> bool:
 
 
 MAX_FILE = 64 * 1024 * 1024
+MAX_ENTRIES = 65535  # as many as an end record counts, in two bytes; the zip64 records are read, not written
 LIMIT_64 = 1 << 53
 DOS_DATE = 33  # 1980-01-01
 SIG_LOCAL, SIG_CENTRAL, SIG_END, SIG_END64, SIG_LOCATOR = 0x04034B50, 0x02014B50, 0x06054B50, 0x06064B50, 0x07064B50
@@ -189,7 +190,8 @@ def repack(b: bytes, ents: list[Entry], replace: dict[str, bytes]) -> bytes:
     implementations run to the same bytes by construction (ADR 0008); it is stored when
     compressing it would make it larger, as it would for an image that is already compressed.
     """
-    unknown = [name for name in replace if name not in {e.name for e in ents}]
+    names = {e.name for e in ents}
+    unknown = [name for name in replace if name not in names]
     if unknown:
         # a name that is not in the package would leave the file unchanged, quietly
         raise PackageError("the package has no entry named '" + unknown[0] + "'")

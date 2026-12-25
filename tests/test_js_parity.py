@@ -149,7 +149,7 @@ SAFE = {
     # an attribute, after a name, in the pattern of a name, at the end of the tag. (Not in a value that
     # itself spells an attribute: there a no-break space still reads two ways.) What an element holds
     # is not inside a tag, and is read with ASCII_S.
-    "54-repair.js": (r"\s*=\s*", r"(?:\s(?:", r"(?:\s[^>]*)?", r"(\sw:val", r"(?:\s+[^\s=/>]+", r"([^\s=/>]+)", r"<[^\s/>]+",
+    "54-repair.js": (r"\s*=\s*", r"(?:\s(?:", r"(\sw:val", r"(?:\s+[^\s=/>]+", r"([^\s=/>]+)", r"<[^\s/>]+",
                      r")\s*\/?>", r")*\s*(\/?)>", r"\s+$"),
 }
 
@@ -326,7 +326,7 @@ def test_check_gives_the_same_report():
 
 
 def test_check_decides_each_named_rule_the_same():
-    """ADR 0017 rules 9 and the XML reader, one package per rule: the verdict is the
+    """ADR 0017 rules 8, 9 and the XML reader, one package per rule: the verdict is the
     one written down, and the JavaScript reader gives it too."""
     named = parity.named_packages()
     js = parity.run_js({"op": "check", "packages": [base64.b64encode(p).decode() for _, p, _ in named]})

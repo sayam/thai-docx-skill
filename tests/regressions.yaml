@@ -2440,3 +2440,115 @@
   found_by: outside-review
   test:
     - tests/test_build_writes_what_it_was_given.py::test_a_quotation_that_holds_nothing_leaves_nothing_in_the_document
+
+- id: V35-109
+  what: "repair put a list of properties it changed together from its `w:` elements alone, so an element of another namespace — `w14:ligatures`, `w15:collapsed`, `m:mathPr` — was gone from the file it wrote, and an `mc:AlternateContent` was replaced by what it held, with an answer of ok"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_list_of_properties_keeps_what_it_holds_of_another_namespace
+    - tests/test_repair.py::test_every_element_of_another_namespace_comes_through
+    - tests/test_repair.py::test_an_element_the_schema_does_not_name_keeps_its_place
+
+- id: V35-110
+  what: "repair counted a complex-script mark as taken off a run whose only property it was and left it there; and taking a mark off, or cutting a marked run, could leave a run the same as the one beside it, finding 4, so that a sound file was refused with exit 1, a defect"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_mark_that_is_a_runs_only_property_is_taken_off
+    - tests/test_repair_reads_xml_as_xml.py::test_a_mark_that_tells_two_runs_apart_stays
+    - tests/test_repair_reads_xml_as_xml.py::test_a_run_inside_a_run_is_written_once
+
+- id: V35-111
+  what: "repair read `&#3652;` in a run's text as Latin, where check reads the Thai letter, so Thai written as character references was never marked, and a sound file lost the marks of its Thai and was refused with exit 1, a defect"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_thai_written_as_character_references_is_read_as_thai
+
+- id: V35-112
+  what: "repair in Python took the XML declaration after a byte-order mark for a processing instruction and left the part as it came, so it repaired nothing in a document saved in Word for the web, which writes the mark before every part, where the JavaScript repaired it"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_part_that_begins_with_a_byte_order_mark_is_repaired
+
+- id: V35-113
+  what: "repair did not see a processing instruction in the first two places of a part with no XML declaration: a tag inside it ended the command in exit 1, a defect, and a run inside it was edited and counted as repaired"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_processing_instruction_that_opens_a_part_is_one
+
+- id: V35-114
+  what: "repair wrote xml:space twice on a run it cut whose text said `xml:space=\"default\"`, which is no XML, so a valid document with one such run was refused whole with exit 1, a defect"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_cut_run_that_says_default_says_preserve_once
+
+- id: V35-115
+  what: "a part that declares its encoding `utf8`, a name both implementations take for UTF-8, was not well-formed to Python, whose parser knows none by it, where the JavaScript read the file and repaired it"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_js_parity.py::test_check_decides_each_named_rule_the_same
+    - tests/test_repair_reads_xml_as_xml.py::test_a_part_that_declares_utf8_is_read_as_utf_8
+
+- id: V35-116
+  what: "repair searched a list, or built a set again, for each part it left as it came and for each `<w:noProof/>`, so 2,000 parts in 400 KB took Python 52 seconds and 8,000 runs of code 15"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_repair_asks_of_a_part_it_leaves_it_asks_once
+    - tests/test_repair_reads_xml_as_xml.py::test_code_whose_proofing_is_off_is_told_from_text_in_one_walk
+
+- id: V35-117
+  what: "repair looked for a run's properties at its first byte, so a run that a program had indented was given a second `w:rPr` before its own, which is no WordprocessingML, with an answer of ok; its mark was never taken off, and it was never cut; an empty `<w:rPr/>` kept a run from being cut until a second repair"
+  class: C1
+  found_by: planted-input
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_run_has_the_one_list_of_properties_it_came_with
+
+- id: V35-118
+  what: "rule 8 of ADR 0017, that a local header repeats its entry's name, was held by no test: taken out of both implementations at once, check read a package whose main part has another file's name in its local header, and 214 of 216 tests passed"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_js_parity.py::test_check_decides_each_named_rule_the_same
+
+- id: V35-119
+  what: "repair of a package of 65,536 entries or more, which check reads, ended in exit 1, a defect, in other words in Python than in JavaScript, as the end record it writes counts the entries in two bytes"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_check_holds_its_limits.py::test_a_package_of_more_entries_than_an_end_record_counts_is_refused_alike
+    - tests/test_check_holds_its_limits.py::test_each_limit_is_the_value_both_implementations_state
+
+- id: V35-120
+  what: "repair looked for the complex-script font a document uses most in the parts it edits alone, so with a comment in the body the styles were given this skill's own font, and the warning said the document names none"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_the_fonts_of_a_part_left_as_it_came_are_counted
+
+- id: V35-121
+  what: "where a tag spells `w:val=` or `w:bidi=` in the value of another attribute too, repair in JavaScript set the first of the two places and Python both, so one refused a file the other repaired, or wrote other bytes"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_an_attribute_spelled_in_the_value_of_another_is_set_alike
+
+- id: V35-122
+  what: "repair took the text of the runs in a text box for that of the run that draws it, and the direction a tracked change says a run had for its own, where check reads neither: a sound document with Thai in a text box was written anew as repaired of finding 2, English beside one was marked, and a Thai run once right to left was not"
+  class: C1
+  found_by: planted-input
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_run_is_judged_by_what_is_its_own
+
+- id: V35-123
+  what: "repair knew a Symbol bullet's font in double quotes in an element closed by itself alone, so with single quotes or an end tag finding 5 was still there after the repair and nothing of the document was written"
+  class: C1
+  found_by: planted-input
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_symbol_bullet_is_given_a_font_however_its_tag_is_written

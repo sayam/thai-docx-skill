@@ -396,7 +396,8 @@ function nodeRepair(argv) {
     }
   }
   const [replace, repaired, chosen, leftNames] = repairParts(parts, before.findings, font, thaiLanguage, csAll);
-  const left = leftNames.filter((name) => before.findings.some((f) => f.part === quoted(name))).map((name) => ({ code: "left",
+  const named = new Set(before.findings.map((f) => f.part));
+  const left = leftNames.filter((name) => named.has(quoted(name))).map((name) => ({ code: "left",
     message: quoted(name) + " holds a comment, a CDATA section or a processing instruction; it is left as it came, and its findings with it" }));
   if (!replace.size && !before.findings.length) {
     // a clean file is an answer, not a fault: nothing to repair, so nothing is written
@@ -421,6 +422,11 @@ function nodeRepair(argv) {
     // what is wrong in a part left as it came may well be what this version repairs elsewhere
     result.error = (left.length ? "nothing was repaired: each part the warnings name is left as it came"
       : "nothing here is a repair this version makes") + "; the findings say what is wrong";
+    process.stdout.write(pyDumps(result) + "\n");
+    return 2;
+  }
+  if (ents.length > MAX_ENTRIES) {
+    result.error = "the package holds " + ents.length + " entries; this version writes " + MAX_ENTRIES + " at most, so nothing was written";
     process.stdout.write(pyDumps(result) + "\n");
     return 2;
   }
