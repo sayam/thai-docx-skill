@@ -37,13 +37,15 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from lint_credit_lines import trailer_block  # noqa: E402  one reading of the trailer block, held in one place
 
-__all__ = ["check_author", "commits_in_range", "main", "parse_log", "signers"]
+__all__ = ["check_author", "commits_in_range", "main", "parse_log", "signers", "unread_sign_offs"]
 
 # a `git` that never answers must not eat the job's whole budget (as in lint_commits.py)
 LOCAL_TIMEOUT_SECONDS = 60
 
 # the address of each sign-off, in the shape `git commit -s` writes and lint_commits.py requires
 SIGNER = re.compile(r"^Signed-off-by: [^<>]*<([^<>\s]+)>\s*$", re.MULTILINE)
+# what git, and a page that shows the commit, read as a sign-off: the key in any case, whatever follows
+SIGN_OFF_LINE = re.compile(r"^signed-off-by\s*:.*$", re.IGNORECASE | re.MULTILINE)
 
 # A message holds newlines, so a record ends at a byte no message holds; the same choice, for the
 # same reason, as lint_commits.py makes.
@@ -55,6 +57,11 @@ LOG_FORMAT = "%H%x00%ae%x00%ce%x00%B%x1e"
 def signers(message: str) -> list[str]:
     """The address of every sign-off in a message's trailer block, in the order written."""
     return SIGNER.findall(trailer_block(message, subject=True))
+
+
+def unread_sign_offs(message: str) -> list[str]:
+    """Every line of the trailer block that is shown as a sign-off and is not in the shape one is read in."""
+    return [line for line in SIGN_OFF_LINE.findall(trailer_block(message, subject=True)) if not SIGNER.match(line)]
 
 
 def check_author(address: str, message: str, committer: str | None = None) -> list[str]:
@@ -69,6 +76,10 @@ def check_author(address: str, message: str, committer: str | None = None) -> li
             f"{said} {by} — the author of a commit is a person who signed it (ADR 0013); "
             "as its author, `git commit --amend --reset-author -s` writes both"
         )
+    for line in unread_sign_offs(message):
+        shown = "".join(c if c.isprintable() else "?" for c in line[:80])
+        problems.append(f"holds `{shown}`, which is shown as a sign-off and names no address that can be checked — "
+                        "write `Signed-off-by: Name <address>`, or drop the line")
     if committer is not None:
         hands = {a.lower() for a in (address, committer) if a}
         for stranger in [s for s in signed if s.lower() not in hands]:

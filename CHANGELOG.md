@@ -815,6 +815,15 @@ before two applications were read; the exception and what is owed are in
   build says so. Three goldens move in the grid and cell widths of their tables —
   `thesis-options`, `thesis-layout` and `thesis-auto`
   (`tests/test_build.py::test_a_column_asks_for_more_room_than_its_word_measures`).
+- The checks of commit messages and descriptions read a credit where it is the text of a link or of a
+  picture, stands in an HTML tag, or joins its verb and name with `w/`, and a trailer whose key ends in
+  `-using` or `-via`. Each passed, though the rule was theirs
+  (`tests/test_credit_lines.py::test_a_credit_in_a_link_or_a_tag_is_refused`).
+- A sign-off whose key is in another case, or that gives no address to check, is named. git and a page
+  that shows the commit read it as a sign-off, and the three checks passed it
+  (`tests/test_commit_authors.py::test_a_sign_off_in_another_shape_is_named`).
+- The credit check reads a long link and a run of open credits once: 140 KB took minutes
+  (`tests/test_credit_lines.py::test_a_long_link_and_many_open_credits_are_read_in_linear_time`).
 
 ### Security
 

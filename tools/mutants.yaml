@@ -958,7 +958,8 @@
 - id: credit-keys-are-two-names-again
   file: tools/lint_credit_lines.py
   find: |-
-    return (lower.endswith(("-by", "-with")) or any(word in lower for word in ("session", "generated", "assisted", "co-author", "coauthor"))
+    return (lower.endswith(("-by", "-with", "-using", "-via"))
+                or any(word in lower for word in ("session", "generated", "assisted", "co-author", "coauthor"))
                 or bool(CREDIT_KEY_PARTS.intersection(re.split(r"[-_]", lower))))
   replace: |-
     return lower in ("co-authored-by", "claude-session")
@@ -1352,9 +1353,9 @@
 - id: credit-by-using-or-via-passes
   file: tools/lint_credit_lines.py
   find: |-
-    with|by|using|via)
+    w/(?=\s)|by|using|via)
   replace: |-
-    with|by)
+    w/(?=\s)|by)
   test:
     - tests/test_credit_lines.py::test_a_credit_is_refused_by_its_shape_whatever_the_tool_is_called
   holds:
@@ -1374,9 +1375,9 @@
 - id: credit-behind-a-shortcode-passes
   file: tools/lint_credit_lines.py
   find: |-
-    _LEAD = r"^(?:" + _SHORTCODE + r"|[^\w`:])*"
+    _LEAD = r"^(?:" + _SHORTCODE + r"|" + _TAG + r"|<(?!/?[A-Za-z])|[^\w`:<])*"
   replace: |-
-    _LEAD = r"^(?:[^\w`:])*"
+    _LEAD = r"^(?:" + _TAG + r"|<(?!/?[A-Za-z])|[^\w`:<])*"
   test:
     - tests/test_credit_lines.py::test_a_credit_is_refused_by_its_shape_whatever_the_tool_is_called
   holds:
@@ -1476,9 +1477,9 @@
 - id: page-named-after-a-session-is-a-session
   file: tools/lint_credit_lines.py
   find: |-
-    (?:session|task)[^/?#]*\d"
+    any(word and re.search(r"\d", name[word.end():]) for name, word in words)
   replace: |-
-    (?:session|task)[^/?#]*"
+    any(word for name, word in words)
   test:
     - tests/test_credit_lines.py::test_a_mention_a_path_and_the_signer_s_own_line_pass
   holds:
@@ -4412,3 +4413,69 @@
     - tests/test_js_parity.py::test_the_width_a_column_asks_for_is_the_same
   holds:
     - V35-129
+
+- id: a-link-s-target-is-part-of-the-name
+  file: tools/lint_credit_lines.py
+  find: |-
+    text = text.partition("](")[0]
+  replace: |-
+    text = text.partition("](")[0] if False else text
+  test:
+    - tests/test_credit_lines.py::test_a_credit_in_a_link_or_a_tag_is_refused
+  holds:
+    - V35-131
+
+- id: a-tag-before-a-credit-hides-it
+  file: tools/lint_credit_lines.py
+  find: |-
+    r"|" + _TAG + r"|<(?!/?[A-Za-z])|[^\w`:<])*"
+  replace: |-
+    r"|[^\w`:])*"
+  test:
+    - tests/test_credit_lines.py::test_a_credit_in_a_link_or_a_tag_is_refused
+  holds:
+    - V35-131
+
+- id: a-key-that-ends-in-via-credits-nobody
+  file: tools/lint_credit_lines.py
+  find: |-
+    ("-by", "-with", "-using", "-via")
+  replace: |-
+    ("-by", "-with", "-using")
+  test:
+    - tests/test_credit_lines.py::test_a_credit_in_a_link_or_a_tag_is_refused
+  holds:
+    - V35-131
+
+- id: a-sign-off-is-read-in-one-case
+  file: tools/lint_commit_authors.py
+  find: |-
+    re.compile(r"^signed-off-by\s*:.*$", re.IGNORECASE | re.MULTILINE)
+  replace: |-
+    re.compile(r"^Signed-off-by\s*:.*$", re.MULTILINE)
+  test:
+    - tests/test_commit_authors.py::test_a_sign_off_in_another_shape_is_named
+  holds:
+    - V35-132
+
+- id: a-session-is-looked-for-from-every-name
+  file: tools/lint_credit_lines.py
+  find: |-
+    any(word and re.search(r"\d", name[word.end():]) for name, word in words)
+  replace: |-
+    bool(re.search(r"/[^/?#]*(?:session|task)[^/?#]*\d", path, re.IGNORECASE))
+  test:
+    - tests/test_credit_lines.py::test_a_long_link_and_many_open_credits_are_read_in_linear_time
+  holds:
+    - V35-133
+
+- id: a-verb-alone-copies-the-lines-after-it
+  file: tools/lint_credit_lines.py
+  find: |-
+    following[number - 1].strip()
+  replace: |-
+    "".join(later for later in lines[number:] if later.strip())[:80]
+  test:
+    - tests/test_credit_lines.py::test_a_long_link_and_many_open_credits_are_read_in_linear_time
+  holds:
+    - V35-133
