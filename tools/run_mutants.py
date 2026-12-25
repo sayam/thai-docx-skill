@@ -4,6 +4,7 @@
 
     python3 tools/run_mutants.py              # the whole list
     python3 tools/run_mutants.py --only ID    # one row, while it is being written
+    python3 tools/run_mutants.py --part 3/8   # the third of eight parts, as the workflows run it
 
 A C1 test is one shown to fail — on the code before the fix, or on a mutant of the code after it
 (ADR 0041). That showing was done once, by hand, when the fix was made, and nothing did it again:
@@ -30,6 +31,9 @@ into its own limit would name nothing. A `file` that leads out of the tree, a `f
 or twice, a test or a control that does not exist, is a broken row too, named before anything
 runs. The last line counts all of it: total = killed + survived + broken.
 
+With `--part N/M` the list is dealt into M parts and the Nth is run: every row is in exactly one, and
+rows that name the same tests are in the same one, as those tests run once unchanged for all of them.
+
 Role: decider — exit 0 only when every row is killed.
 """
 
@@ -52,7 +56,7 @@ import time
 import yaml
 from strictyaml import Map, Seq, Str, load
 
-__all__ = ["Outcome", "controls", "faults", "main", "rows", "run"]
+__all__ = ["Outcome", "controls", "dealt", "faults", "main", "part", "rows", "run"]
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIST = pathlib.Path("tools") / "mutants.yaml"
@@ -127,6 +131,26 @@ def faults(row: dict, root: pathlib.Path, known: set[str] | None = None) -> list
         if held not in (controls(root) if known is None else known):
             out.append(f"holds {held}, which is neither a ledger row nor a gate")
     return out
+
+
+def part(text: str) -> tuple[int, int]:
+    """`3/8` as (3, 8)."""
+    m = re.fullmatch(r"([1-9][0-9]?)/([1-9][0-9]?)", text)
+    if m is None or int(m.group(1)) > int(m.group(2)):
+        raise argparse.ArgumentTypeError(f"'{text}' is not a part, as 3/8 is")
+    return int(m.group(1)), int(m.group(2))
+
+
+def dealt(listed: list[dict], nth: int, of: int) -> list[dict]:
+    """The rows of one part of the list: each set of tests, with every row that names it, goes to the part
+    that has the fewest rows so far."""
+    sets: dict[tuple, list[dict]] = {}
+    for row in listed:
+        sets.setdefault(tuple(row["test"]), []).append(row)
+    parts: list[list[dict]] = [[] for _ in range(of)]
+    for together in sets.values():
+        min(parts, key=len).extend(together)
+    return parts[nth - 1]
 
 
 def _copy(root: pathlib.Path) -> pathlib.Path:
@@ -251,11 +275,13 @@ def _outcomes(root: pathlib.Path, chosen: list[tuple[dict, list[str]]], unchange
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--only", metavar="ID", help="run this row alone")
+    parser.add_argument("--part", metavar="N/M", type=part, default=(1, 1), help="run the Nth of M parts of the list")
     parser.add_argument("--root", type=pathlib.Path, default=ROOT, help="the tree to read (a git working tree)")
     parser.add_argument("--list", type=pathlib.Path, help=f"the mutant list (default: {LIST.as_posix()} under the root)")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     listed = rows((args.list or root / LIST).read_text(encoding="utf-8"))
+    listed = dealt(listed, *args.part)
     if args.only is not None and args.only not in {row["id"] for row in listed}:
         print(f"run_mutants: no row is named {args.only}", file=sys.stderr)
         return 2

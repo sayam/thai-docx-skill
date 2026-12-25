@@ -15,12 +15,14 @@ without the change, a control that is not there, a file git does not track or ou
 
 from __future__ import annotations
 
+import argparse
 import pathlib
 import re
 import subprocess
 import sys
 import time
 
+import pytest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -28,8 +30,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import run_mutants as rm  # noqa: E402
 
 ROWS = rm.rows((ROOT / rm.LIST).read_text(encoding="utf-8"))
-MUTANTS_STEP = "python3 tools/run_mutants.py"
-COVERAGE_STEP = "python3 -W error -m coverage combine -q && python3 -m coverage report"
+MUTANTS_STEP = 'python3 tools/run_mutants.py --part "$PART"'
 
 
 def test_every_row_of_the_list_is_well_formed():
@@ -43,17 +44,36 @@ def test_every_row_of_the_list_is_well_formed():
 
 
 def test_the_list_runs_on_every_pull_request_and_at_the_tag():
-    """The run belongs where the suite runs: after the coverage report in the `tests` job of
-    gates.yml, and in `release-check`, so a mutant that survives is seen before a tag — a pushed
-    tag cannot be moved. `tests-newest` does not run it: the list measures the tests, not the
-    runtime."""
-    for workflow, job in (("gates.yml", "tests"), ("release.yml", "release-check")):
+    """In parts that run side by side, since one after the other the rows outgrew the job that ran them.
+    Each workflow runs every part, 1/N to N/N, and what decides waits for all of them: `tests`, which
+    a merge needs, fails unless each passed — skipped, it would count as passed — and `release-check`,
+    which the archive waits for, does not start. A pushed tag cannot be moved, so a mutant that
+    survives is seen before the archive is made."""
+    for workflow, job, waits in (("gates.yml", "mutants", "tests"), ("release.yml", "release-mutants", "release-check")):
         jobs = yaml.safe_load((ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8"))["jobs"]
-        steps = [str(step.get("run", "")) for step in jobs[job]["steps"] if "if" not in step]
-        assert MUTANTS_STEP in steps, (workflow, job)
-        assert steps.index(MUTANTS_STEP) > steps.index(COVERAGE_STEP), (workflow, job)
-        others = [name for name, other in jobs.items() if name != job and MUTANTS_STEP in [str(s.get("run", "")) for s in other["steps"]]]
-        assert others == [], (workflow, others)
+        parts = jobs[job]["strategy"]["matrix"]["part"]
+        assert parts == [f"{n}/{len(parts)}" for n in range(1, len(parts) + 1)] and len(parts) > 1, (workflow, parts)
+        assert jobs[job]["strategy"] == {"fail-fast": False, "matrix": {"part": parts}}, "a part is left out, or stopped by another"
+        steps = [step for step in jobs[job]["steps"] if step.get("run") == MUTANTS_STEP and "if" not in step]
+        assert [step["env"] for step in steps] == [{"PART": "${{ matrix.part }}"}], (workflow, job)
+        assert jobs[waits]["needs"] == job and "if" not in jobs[job], (workflow, waits)
+        assert [name for name, other in jobs.items() if name != job and "run_mutants" in str(other["steps"])] == [], workflow
+        assert all(len(rm.dealt(ROWS, *rm.part(one))) >= 10 for one in parts), "a part has almost nothing to run"
+    tests = yaml.safe_load((ROOT / ".github" / "workflows" / "gates.yml").read_text(encoding="utf-8"))["jobs"]["tests"]
+    assert tests["if"] == "${{ !cancelled() }}"
+    assert (tests["steps"][0]["run"], tests["steps"][0]["env"]) == ('test "$MUTANTS" = success', {"MUTANTS": "${{ needs.mutants.result }}"})
+
+
+def test_each_row_is_in_one_part_with_the_rows_that_share_its_tests():
+    for of in (1, 2, 8):
+        parts = [rm.dealt(ROWS, nth, of) for nth in range(1, of + 1)]
+        assert sorted(row["id"] for one in parts for row in one) == sorted(row["id"] for row in ROWS)
+        named = [{tuple(row["test"]) for row in one} for one in parts]
+        assert sum(map(len, named)) == len(set().union(*named)), "one set of tests is in two parts"
+        assert max(map(len, parts)) - min(map(len, parts)) <= max(len([r for r in ROWS if r["test"] == row["test"]]) for row in ROWS)
+    for text in ("0/8", "9/8", "3", "3/0", "-1/8", "3/8/1", ""):
+        with pytest.raises(argparse.ArgumentTypeError):
+            rm.part(text)
 
 
 # --- the runner, on a tree of its own ------------------------------------------------------------
@@ -204,6 +224,8 @@ def test_the_command_counts_everything_and_passes_only_when_every_mutant_is_kill
     assert out.rstrip().splitlines()[-1].startswith("3 mutants: 1 killed, 1 survived, 1 broken (")
     assert rm.main(["--root", str(root), "--only", "killed"]) == 0
     assert capsys.readouterr().out.rstrip().splitlines()[-1].startswith("1 mutants: 1 killed, 0 survived, 0 broken (")
+    assert rm.main(["--root", str(root), "--part", "1/2"]) == 1 and rm.main(["--root", str(root), "--part", "2/2"]) == 1
+    assert capsys.readouterr().out.count(" mutants: ") == 2
     assert rm.main(["--root", str(root), "--only", "nobody"]) == 2
     assert "no row is named nobody" in capsys.readouterr().err
     listed.write_text("", encoding="utf-8")

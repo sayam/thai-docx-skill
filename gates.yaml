@@ -214,10 +214,15 @@ gates:
     severity: blocking
     enforced_by: {job: tests}
   - id: every-mutant-is-killed
-    title: Every row of tools/mutants.yaml — one change to one tracked file, made in a copy — is killed by the test it names, on every pull request and at the tag, so a C1 test is shown to fail on every change and not once by hand (ADR 0041, 0042)
+    title: Every row of tools/mutants.yaml — one change to one tracked file, made in a copy — is killed by the test it names, on every pull request, so a C1 test is shown to fail on every change and not once by hand (ADR 0041, 0042)
     kind: job
     severity: blocking
-    enforced_by: {job: tests}
+    enforced_by: {job: mutants}
+  - id: every-mutant-is-killed-at-the-tag
+    title: The mutant list is run whole at the tag too, before release-check starts, so a mutant that survives is seen before the archive is made (ADR 0042)
+    kind: job
+    severity: blocking
+    enforced_by: {job: release-mutants}
   - id: mutant-list-proven-two-way
     title: Every row of the mutant list names a file there is, a change found in it exactly once, a test there is and a control there is; and the runner names a mutant that survives, a change found nowhere or twice, one that does not compile, a test that is not there, did not run, did not end or fails without the change, a control that is not there and a file outside the tree, each on a planted tree; and the tests job and release-check each run the list after the coverage report, and no other job of the two workflows does
     kind: test
