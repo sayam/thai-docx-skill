@@ -189,7 +189,10 @@ def test_flags_that_need_the_same_structure_share_one_warning_and_a_duplicate_is
         "--appendix-label and --appendix-numbers changed nothing: no heading carries an appendix letter;"
         " a # heading under <!-- appendices --> does",
     ]
-    twice = _built(DOCUMENTS["toc comment"], ["--toc"])
-    assert [w["message"] for w in twice["warnings"]] == [
-        "--toc: the document places a table of contents with <!-- toc --> as well, so it now has two"]
+    second = "--toc: the document places a table of contents with <!-- toc --> as well, so it now has two"
+    twice = _built(DOCUMENTS["toc comment"] + "\n# หัวข้อ\n", ["--toc"])
+    assert [w["message"] for w in twice["warnings"]] == [second]
+    # with that heading alone, which is the contents' own title, neither table lists anything
+    assert [w["message"] for w in _built(DOCUMENTS["toc comment"], ["--toc"])["warnings"]] == [
+        "--toc has no heading to list: the document has none, so the table of contents is empty", second]
     assert _built(DOCUMENTS["headings"], ["--toc"])["warnings"] == []

@@ -147,8 +147,8 @@ inside a list, quotation or footnote; a font not known to carry Thai; a font's n
 31 characters Word reads, cut to those 31 and less a space it is cut at; a font's name that begins
 or ends with a space, written without it; `--toc` beside `<!-- toc -->`;
 `--toc` with no heading to list; `$…$` math, kept as literal LaTeX; a `--caption-hanging-indent` that leaves a caption boxed by `--caption-matches-object` less than an inch, whose caption then takes the text width; a flag whose
-structure the document has not got; `--thai-language`, `--table-size`, `--thai-digits` or
-`--heading-numbers` with nothing in the document to reach; and a Thai mark
+structure the document has not got; `--thai-language`, `--table-size`, `--thai-digits`,
+`--heading-numbers` or `--page-numbers` with nothing in the document to reach; and a Thai mark
 with no letter before it, a letter with two tone marks, or two marks that stand in one place.
 
 At most 20 warnings of a kind are listed: the same said of another line, another name or another

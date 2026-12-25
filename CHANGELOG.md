@@ -494,6 +494,38 @@ before two applications were read; the exception and what is owed are in
   `findings_omitted`, as `check` does. It printed every one, and a defect in the writer is a
   finding for each run of the document
   (`tests/test_js_parity.py::test_the_findings_of_a_build_its_own_check_stopped_are_listed_to_twenty`).
+- With `--auto-numbering` an appendix is lettered wherever a numbered list stands. Its heading names
+  its list by number, and was given that number while the body was still being written; each ordered
+  list after it — in an appendix, in the pages after them, in a footnote — then moved the numbers
+  on. The heading was left naming one of those lists, or the chapters' own, or, in a document of
+  appendices alone, a list the file does not define, and read `1.`, `บทที่ 2` or nothing where it is
+  `ภาคผนวก ก`. It takes the number now once every list has one. No golden moves: in the one whose
+  numbers an application counts, both lists stand before the appendices
+  (`tests/test_build.py::test_a_counted_appendix_is_lettered_wherever_an_ordered_list_stands`).
+- The contents' own title takes no number and moves none. With `--heading-numbers` and no region
+  comments it read `1. สารบัญ` and the document began at `2.`: the heading above `<!-- toc -->` was
+  known for the title only once every heading had its number. It is known first now, so the document
+  and its contents begin at `1.`, whether the build writes the numbers or `--auto-numbering` leaves
+  them to the application. In the chapters and the appendices the heading above `<!-- toc -->` is one
+  like any other, numbered and listed. `references/chapters.md` says both. No golden moves
+  (`tests/test_build.py::test_the_contents_title_takes_no_number_and_moves_none`).
+- An English contents title is aligned like the headings beside it. Under `--align thai` a paragraph
+  with no Thai in it is set to the left unless its style fixes an alignment, and the new `TOC
+  Heading` style was not known to fix one: `# Contents` stood at the left between `# Abstract` and
+  `# List of Tables`, which `heading-1: text-align: center` centres. It takes the alignment of
+  Heading 1, the style it is based on. The fault came with that style and is in no release
+  (`tests/test_build.py::test_an_english_contents_title_is_aligned_like_the_headings_beside_it`).
+- The entries of a list of tables or figures are in the document's font and size without a table of
+  contents too. They are written in Word's `TOC 1` style, which the file defined only beside
+  `<!-- toc -->` or `--toc`, so in a document with neither an application drew them in a look of
+  its own: LibreOffice set their Thai in Angsana New in a document in Sarabun. `TOC 1` to `TOC 3`
+  are defined wherever any of the three lists is. No golden moves
+  (`tests/test_build.py::test_every_style_the_document_names_is_one_it_defines`).
+- `--page-numbers` says when no page shows them. A region comment with nothing after it, such as
+  `<!-- chapters -->` on the last line, leaves the whole document its cover, and a cover has no page
+  number: the build wrote a header no page uses and said nothing. It now says that the flag reached
+  no page, and why, as `--heading-numbers`, `--table-size`, `--thai-digits` and `--thai-language`
+  do. No document changes (`tests/test_build_writes_what_it_was_given.py::test_page_numbers_no_page_shows_are_named`).
 
 ### Security
 

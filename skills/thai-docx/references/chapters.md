@@ -63,8 +63,8 @@ Table: ผู้ตอบแบบสอบถาม
 - **Pages:** every `#` starts a new page (a section). The cover has no page number; front
   pages count ก ข ค; the chapters restart at 1 and the rest go on from there. Page numbers
   show only when the build is given them (below). A document with no region comments has no
-  sections: nothing starts a new page, and `--heading-numbers` numbers every `#` as 1., 2., 3.
-  — the shape of a short report or a summary.
+  sections: nothing starts a new page, and `--heading-numbers` numbers every `#` but the contents'
+  own title as 1., 2., 3. — the shape of a short report or a summary.
 - **Chapters:** in `chapters`, `#` reads "บทที่ 1 บทนำ" — the comment alone does this; a
   request for "บทที่ 1" or numbered chapters needs no flag.
 - **Appendices:** in `appendices`, `#` reads "ภาคผนวก ก แบบสอบถาม". Headings in the cover,
@@ -86,8 +86,9 @@ Table: ผู้ตอบแบบสอบถาม
   [numbering.md](numbering.md) before you offer it.
 - **Lists:** `<!-- toc -->`, `<!-- list-of-tables -->`, `<!-- list-of-figures -->` are filled in
   by the build; their page numbers appear once fields are updated ([limits.md](limits.md) §3); write the heading above each yourself. The heading just above `<!-- toc -->` is the
-  contents' own title: it is drawn as a level-1 heading and is not listed in them (Word's `TOC
-  Heading`); the heading above a list of tables or figures is listed, as a thesis lists its
+  contents' own title: it is drawn as a level-1 heading, takes no number and is not listed in them
+  (Word's `TOC Heading`). In `chapters` and `appendices` that heading is one like any other, numbered
+  and listed. The heading above a list of tables or figures is listed, as a thesis lists its
   สารบัญตาราง. Do not add `--toc` as
   well: it puts a second table of contents on the cover, and the build warns so. A flag
   whose region or caption the document lacks is warned about too — pass the warning on.

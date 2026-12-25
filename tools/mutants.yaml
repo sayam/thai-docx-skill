@@ -1150,9 +1150,9 @@
 - id: contents-list-their-own-title
   file: skills/thai-docx/scripts/thai_docx/layout.py
   find: |-
-    items[i - 1]["toc_heading"] = True
+    item["toc_heading"] = True
   replace: |-
-    items[i - 1]["toc_heading"] = False
+    item["toc_heading"] = False
   test:
     - tests/test_build.py::test_the_heading_above_the_contents_is_their_title_not_an_entry
   holds:
@@ -1161,9 +1161,9 @@
 - id: js-contents-list-their-own-title
   file: js/48-layout.js
   find: |-
-    items[i - 1].toc_heading = true;
+    item.toc_heading = true;
   replace: |-
-    items[i - 1].toc_heading = false;
+    item.toc_heading = false;
   test:
     - tests/test_js_parity.py::test_command_line_is_the_same
   holds:
@@ -2830,3 +2830,158 @@
     - tests/test_js_parity.py::test_the_findings_of_a_build_its_own_check_stopped_are_listed_to_twenty
   holds:
     - V35-75
+
+- id: a-counted-appendix-names-its-list-before-the-lists-after-it
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    <w:numId w:val="' + APPENDIX_MARK + '"/></w:numPr>'
+  replace: |-
+    <w:numId w:val="' + str(self.heading_num_id() + 1) + '"/></w:numPr>'
+  test:
+    - tests/test_build.py::test_a_counted_appendix_is_lettered_wherever_an_ordered_list_stands
+  holds:
+    - V35-76
+
+- id: js-a-counted-appendix-names-its-list-before-the-lists-after-it
+  file: js/50-writer.js
+  find: |-
+    <w:numId w:val="' + APPENDIX_MARK + '"/></w:numPr>'
+  replace: |-
+    <w:numId w:val="' + (this.headingNumId() + 1) + '"/></w:numPr>'
+  test:
+    - tests/test_js_parity.py::test_a_counted_appendix_is_lettered_the_same
+  holds:
+    - V35-76
+
+- id: the-contents-title-is-counted-with-the-headings
+  file: skills/thai-docx/scripts/thai_docx/layout.py
+  find: |-
+    elif b["t"] == "heading":
+  replace: |-
+    if b["t"] == "heading":
+  test:
+    - tests/test_build.py::test_the_contents_title_takes_no_number_and_moves_none
+  holds:
+    - V35-77
+
+- id: js-the-contents-title-is-counted-with-the-headings
+  file: js/48-layout.js
+  find: |-
+    } else if (b.t === "heading") {
+  replace: |-
+    }
+    if (b.t === "heading") {
+  test:
+    - tests/test_js_parity.py::test_the_contents_title_takes_no_number_in_either
+  holds:
+    - V35-77
+
+- id: a-counted-contents-title-is-asked-for-its-own-level
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    if self.heading_numbering() else ""
+  replace: |-
+    if b["level"] in self.numbered_levels() else ""
+  test:
+    - tests/test_build.py::test_the_contents_title_takes_no_number_and_moves_none
+  holds:
+    - V35-77
+
+- id: js-a-counted-contents-title-is-asked-for-its-own-level
+  file: js/50-writer.js
+  find: |-
+    ppr = this.headingNumbering() ?
+  replace: |-
+    ppr = this.numberedLevels().has(b.level) ?
+  test:
+    - tests/test_js_parity.py::test_the_contents_title_takes_no_number_in_either
+  holds:
+    - V35-77
+
+- id: a-chapter-above-the-contents-is-taken-for-their-title
+  file: skills/thai-docx/scripts/thai_docx/layout.py
+  find: |-
+    if blocks[i]["t"] != "heading" or region in ("chapters", "appendices"):
+  replace: |-
+    if blocks[i]["t"] != "heading":
+  test:
+    - tests/test_build.py::test_the_contents_title_takes_no_number_and_moves_none
+  holds:
+    - V35-77
+
+- id: js-a-chapter-above-the-contents-is-taken-for-their-title
+  file: js/48-layout.js
+  find: |-
+    if (blocks[i].t !== "heading" || region === "chapters" || region === "appendices") return false;
+  replace: |-
+    if (blocks[i].t !== "heading") return false;
+  test:
+    - tests/test_js_parity.py::test_the_contents_title_takes_no_number_in_either
+  holds:
+    - V35-77
+
+- id: the-contents-title-is-no-heading-to-its-alignment
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    {"CodeBlock", "TOCHeading"}
+  replace: |-
+    {"CodeBlock"}
+  test:
+    - tests/test_build.py::test_an_english_contents_title_is_aligned_like_the_headings_beside_it
+  holds:
+    - V35-78
+
+- id: js-the-contents-title-is-no-heading-to-its-alignment
+  file: js/50-writer.js
+  find: |-
+    "CodeBlock", "TOCHeading"]
+  replace: |-
+    "CodeBlock"]
+  test:
+    - tests/test_js_parity.py::test_an_english_contents_title_is_aligned_the_same
+  holds:
+    - V35-78
+
+- id: the-entries-of-a-list-are-styled-only-beside-the-contents
+  file: skills/thai-docx/scripts/thai_docx/parts.py
+  find: |-
+    if any(item["block"]["t"] == "directive" for item in self.items) and not self.opts["toc"]:
+  replace: |-
+    if any(item["block"].get("name") == "toc" for item in self.items) and not self.opts["toc"]:
+  test:
+    - tests/test_build.py::test_every_style_the_document_names_is_one_it_defines
+  holds:
+    - V35-79
+
+- id: js-the-entries-of-a-list-are-styled-only-beside-the-contents
+  file: js/51-parts.js
+  find: |-
+    if (this.items.some((item) => item.block.t === "directive") && !this.opts.toc) {
+  replace: |-
+    if (this.items.some((item) => item.block.name === "toc") && !this.opts.toc) {
+  test:
+    - tests/test_js_parity.py::test_a_list_without_the_contents_names_the_same_styles
+  holds:
+    - V35-79
+
+- id: page-numbers-on-no-page-are-passed-over
+  file: skills/thai-docx/scripts/thai_docx/build.py
+  find: |-
+    ("numbered pages", not writer.regions or any(region != "cover" for region in writer.regions)),
+  replace: |-
+    ("numbered pages", True),
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_page_numbers_no_page_shows_are_named
+  holds:
+    - V35-80
+
+- id: js-page-numbers-on-no-page-are-passed-over
+  file: js/53-build.js
+  find: |-
+    ["numbered pages", writer.regions.length === 0 || writer.regions.some((region) => region !== "cover")],
+  replace: |-
+    ["numbered pages", true],
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_page_numbers_no_page_shows_are_named
+  holds:
+    - V35-80

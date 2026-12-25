@@ -179,11 +179,13 @@ text to Justify or Align Left.
   reaches it.
 - A flag that reaches nothing in the document is named by the build, with what was missing. Pass
   that on. A flag that can write nothing the document does not use — `--indent` with no body
-  paragraph, `--no-repeat-table-header` with no table — "changed nothing". Four say "reached no"
+  paragraph, `--no-repeat-table-header` with no table — "changed nothing". Five say "reached no"
   instead, because each may still write what nothing in the document uses: `--thai-language` with no
   Thai text names the language in the styles, `--table-size` with no table writes its style,
   `--thai-digits` with no page, heading, list, caption or footnote number writes a page-number
-  format, and `--heading-numbers` with no heading it numbers writes the numbering of the `##` and
+  format, `--page-numbers` with nothing after the region comments, where all of the document is its
+  cover and a cover has no number, writes a header or footer no page shows, and
+  `--heading-numbers` with no heading it numbers writes the numbering of the `##` and
   lower levels when `--auto-numbering` numbers a chapter's or an appendix's own `#` heading. Under
   region comments it numbers only the `##` and lower headings in chapters and appendices.
 
@@ -298,9 +300,9 @@ address or a code of up to sixteen characters, measured by the class of each cha
 TH Sarabun New), and a table whose columns cannot all hold their words
 at the width there is, named by the column that falls shortest; a
 `--caption-hanging-indent` that leaves a caption boxed by `--caption-matches-object` less than an
-inch, whose caption takes the text width; `--thai-language`, `--table-size`, `--thai-digits` or
-`--heading-numbers` where the document has nothing for it, which reached no run, table, number or
-heading.
+inch, whose caption takes the text width; `--thai-language`, `--table-size`, `--thai-digits`,
+`--heading-numbers` or `--page-numbers` where the document has nothing for it, which reached no run,
+table, number, heading or page.
 
 **`build` overwrites the output path without asking** — any path but that of a file it reads: the
 Markdown, a picture the Markdown shows, the profile it was given. Give a new name to keep the old

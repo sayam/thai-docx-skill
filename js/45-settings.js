@@ -320,7 +320,7 @@ function settingsWarnings(opts, present) {
   if (opts.toc && !present.has("headings")) {
     out.push("--toc has no heading to list: the document has none, so the table of contents is empty");
   }
-  // three more write bytes that nothing may use, so they too "reached no" (settings.py says why)
+  // four more write bytes that nothing may use, so they too "reached no" (settings.py says why)
   if (opts.heading_numbers && !quiet("heading_numbers") && !present.has("headings it numbers")) {
     out.push("--heading-numbers reached no heading: " + (!present.has("headings") ? "the document has none"
       : "in a document with region comments it numbers the ## and lower headings under <!-- chapters --> or <!-- appendices -->, and there are none"));
@@ -330,6 +330,9 @@ function settingsWarnings(opts, present) {
   }
   if (opts.table_size !== null && !quiet("table_size") && !present.has("tables")) {
     out.push("--table-size reached no table: the document has none, and only the Table Text style carries the size");
+  }
+  if (opts.page_numbers && !quiet("page_numbers") && !present.has("numbered pages")) {
+    out.push("--page-numbers reached no page: with nothing after its region comments the document is all cover, and a cover has no page number");
   }
   for (const s of SETTINGS) {
     if (s.clashes && present.has(s.clashes) && opts[s.key] !== s.default) out.push(s.flag + ": " + CLASHES[s.clashes]);

@@ -101,7 +101,7 @@ def build_text(text: str, opts: dict, read_image) -> tuple[dict, bytes | None]:
         ("numbers", writer.has_ordered_list or any("number" in item or "caption" in item for item in items)),
         ("toc comment", any(item["block"]["t"] == "directive" and item["block"]["name"] == "toc" for item in items)),
         ("thai text", True in writer.scripts),
-        ("headings", any(item["block"]["t"] == "heading" for item in items)),
+        ("headings", any(item["block"]["t"] == "heading" and not item.get("toc_heading") for item in items)),
         # a chapter's or an appendix's own # heading is numbered without --heading-numbers
         ("headings it numbers", any(item["block"]["t"] == "heading" and "number" in item
                                     and (item["block"]["level"] > 1 or not writer.regions) for item in items)),
@@ -111,6 +111,8 @@ def build_text(text: str, opts: dict, read_image) -> tuple[dict, bytes | None]:
         ("numbers shown", bool(opts["page_numbers"] or opts["toc"] or doc.footnote_order or writer.has_ordered_list)
          or any("number" in item or "caption" in item or item["block"]["t"] == "directive" for item in items)),
         ("other text", False in writer.scripts),
+        # a cover has no page number, and a document with region comments is all cover until something follows one
+        ("numbered pages", not writer.regions or any(region != "cover" for region in writer.regions)),
     ) if there}
     warnings, warnings_omitted = check_mod.listed(
         [{"code": "markdown", "message": m} for m in by_line(writer.style_warnings + writer.layout_warnings + doc.warnings)]

@@ -9,7 +9,7 @@ from __future__ import annotations
 from .layout import CAPTION_STYLE, CAPTION_STYLE_NAME, list_entries
 from .ooxml import W
 from .settings import APPENDIX_NUMBERS, FRONT_NUMBERS, half_up
-from .writer import CODE_FONT, DRAWING, NS_R, REL, SECTION_MARK, XML, Writer, attr, esc
+from .writer import APPENDIX_MARK, CODE_FONT, DRAWING, NS_R, REL, SECTION_MARK, XML, Writer, attr, esc
 
 
 # what a picture is written in, declared by every part that can hold one
@@ -211,7 +211,8 @@ class Package(Writer):
                             + CAPTION_STYLE_NAME[kind] + '"/><w:basedOn w:val="Caption"/><w:next w:val="Normal"/></w:style>')
         if any(item["block"]["t"] == "directive" and item["block"]["name"] != "toc" for item in self.items):
             applied += own("TableofFigures", "table of figures")
-        if any(item["block"]["t"] == "directive" and item["block"]["name"] == "toc" for item in self.items) and not self.opts["toc"]:
+        if any(item["block"]["t"] == "directive" for item in self.items) and not self.opts["toc"]:
+            # the entries of all three lists are in these; a list of tables or figures has its own in TOC 1
             applied += own("TOC1", "toc 1") + own("TOC2", "toc 2", '<w:ind w:left="240"/>') + own("TOC3", "toc 3", '<w:ind w:left="480"/>')
         if any(item.get("toc_heading") for item in self.items):
             # the title above the contents, as Word's own TOC Heading: a level-1 heading's look at
@@ -506,6 +507,7 @@ class Package(Writer):
             self.rel(REL + "footnotes", "footnotes.xml")
             overrides.append(("/word/footnotes.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"))
             footnotes = self.footnotes_xml()
+        document = document.replace(APPENDIX_MARK, str(self.heading_num_id() + 1))
         page_parts = []  # (part name, xml)
         for kind in self.page_parts():
             for n, first in (("1", False), ("2", True)) if self.plain_page_part() else (("1", False),):

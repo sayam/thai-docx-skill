@@ -195,7 +195,8 @@ class Package extends Writer {
       }
     }
     if (this.items.some((item) => item.block.t === "directive" && item.block.name !== "toc")) applied += own("TableofFigures", "table of figures");
-    if (this.items.some((item) => item.block.t === "directive" && item.block.name === "toc") && !this.opts.toc) {
+    if (this.items.some((item) => item.block.t === "directive") && !this.opts.toc) {
+      // the entries of all three lists are in these; a list of tables or figures has its own in TOC 1
       applied += own("TOC1", "toc 1") + own("TOC2", "toc 2", '<w:ind w:left="240"/>') + own("TOC3", "toc 3", '<w:ind w:left="480"/>');
     }
     if (this.items.some((item) => item.toc_heading)) {
@@ -461,7 +462,7 @@ class Package extends Writer {
 
   pkg() {
     const body = this.body();
-    const document = this.documentXml(body);
+    let document = this.documentXml(body);
     const overrides = [
       ["/word/document.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"],
       ["/word/styles.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"],
@@ -480,6 +481,7 @@ class Package extends Writer {
       overrides.push(["/word/footnotes.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"]);
       footnotes = this.footnotesXml();
     }
+    document = document.replaceAll(APPENDIX_MARK, String(this.headingNumId() + 1));
     const pageParts = []; // [part name, xml]
     for (const kind of this.pageParts()) {
       for (const [n, first] of this.plainPagePart() ? [["1", false], ["2", true]] : [["1", false]]) {

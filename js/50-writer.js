@@ -16,8 +16,9 @@ function isFormatted(node) {
 
 const CODE_FONT = "Consolas";
 // Styles whose own definition fixes the alignment — the styles part writes a <w:jc> into each
-// of them. A paragraph in one of these takes its style's alignment, so latinJc leaves it alone.
-const STYLE_FIXES_ALIGNMENT = new Set(["Heading1", "Heading2", "Heading3", "Heading4", "Heading5", "Heading6", "CodeBlock"]);
+// of them but TOCHeading, which takes that of the Heading1 it is based on. A paragraph in one of
+// these takes its style's alignment, so latinJc leaves it alone.
+const STYLE_FIXES_ALIGNMENT = new Set(["Heading1", "Heading2", "Heading3", "Heading4", "Heading5", "Heading6", "CodeBlock", "TOCHeading"]);
 const RE_PSTYLE = /<w:pStyle w:val="([^"]+)"\/>/;
 // The box a task list draws, and the font that has it. Not ☐/☑ in Segoe UI Symbol: those
 // characters live only in symbol fonts, and the one Windows has is on no other machine, so the
@@ -34,6 +35,9 @@ const EMU_PER_TWIP = 635;
 // The most pixels a side this writes: a PNG may declare two thousand million, and an extent from
 // that is past what the format can hold, or rounds to nothing once it is made to fit.
 const MAX_SIDE_PX = 20000;
+// In an appendix's heading, for the numId of the appendices' list, which is known once every
+// ordered list has one: pkg() puts it in. Like SECTION_MARK, a character the input cannot hold.
+const APPENDIX_MARK = "\x01";
 
 function imageWithin(wpx, hpx) {
   if (wpx > MAX_SIDE_PX || hpx > MAX_SIDE_PX) {
@@ -534,10 +538,14 @@ class Writer {
     if (!this.numbersAreText()) {
       // the numbering part numbers the heading, through its style or its own list
       let ppr = "";
-      if (this.regions.length && item.region !== "chapters" && this.numberedLevels().has(b.level)) {
+      if (item.toc_heading) {
+        // the contents' title takes no number; its style is based on Heading1, whatever level it is
+        // written at, so where Heading1 carries the list the paragraph steps out of it
+        ppr = this.headingNumbering() ? '<w:numPr><w:numId w:val="0"/></w:numPr>' : "";
+      } else if (this.regions.length && item.region !== "chapters" && this.numberedLevels().has(b.level)) {
         // appendices take their own list ("ภาคผนวก ก"); headings in any other region, none
         ppr = item.region === "appendices"
-          ? '<w:numPr><w:ilvl w:val="' + (b.level - 1) + '"/><w:numId w:val="' + (this.headingNumId() + 1) + '"/></w:numPr>'
+          ? '<w:numPr><w:ilvl w:val="' + (b.level - 1) + '"/><w:numId w:val="' + APPENDIX_MARK + '"/></w:numPr>'
           : '<w:numPr><w:numId w:val="0"/></w:numPr>';
       }
       return [inlines, ppr, this.titleBreak(item)];
