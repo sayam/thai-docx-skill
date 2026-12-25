@@ -6,6 +6,8 @@ on everything outside it. Uses the parser directly; the build tests cover the XM
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from thai_docx import markdown as md
@@ -116,6 +118,32 @@ def test_link_text_keeps_its_own_formatting():
     assert inl("[**b** i](u)") == [("b", "b", "u"), (" i", "", "u")]
 
 
+# links to one address in one paragraph, heading or cell, and the title each piece of text carries
+LINKS_TO_ONE_ADDRESS = [
+    ('[ก](/u "หนึ่ง") กับ [ข](/u "สอง") กับ [ค](/u)', [("ก", "หนึ่ง"), (" กับ ", None), ("ข", "สอง"), (" กับ ", None), ("ค", None)]),
+    ('[ค](/u) กับ [ก](/u "หนึ่ง")', [("ค", None), (" กับ ", None), ("ก", "หนึ่ง")]),
+    # with nothing between them: two links of one title are one text, any other two are two
+    ('[ง](/u)[จ](/u "สาม")[ฉ](/u "สาม")[ช](/u)', [("ง", None), ("จฉ", "สาม"), ("ช", None)]),
+    ('[**ก** ข\nค](/u "หนึ่ง") [ง](/u)', [("ก", "หนึ่ง"), (" ขค", "หนึ่ง"), (" ", None), ("ง", None)]),
+    ('# [ก](/u "หนึ่ง") [ข](/u)', [("ก", "หนึ่ง"), (" ", None), ("ข", None)]),
+    ('| [ก](/u "หนึ่ง") [ข](/u "สอง") |\n|---|', [("ก", "หนึ่ง"), (" ", None), ("ข", "สอง")]),
+    ('[ก][a] [ข][b] [ค][c]\n\n[a]: /u "หนึ่ง"\n[b]: /u "สอง"\n[c]: /u', [("ก", "หนึ่ง"), (" ", None), ("ข", "สอง"), (" ", None), ("ค", None)]),
+]
+
+
+def titles_of(block: dict) -> list[tuple]:
+    inlines = block["rows"][0][0] if block["t"] == "table" else block["inlines"]
+    return [(n["s"], n.get("title")) for n in inlines]
+
+
+def test_links_to_one_address_each_keep_their_own_title():
+    """Titles were kept by address, one to a paragraph, and read back once it was all walked: of
+    three links to one page the first two both took the second's title, the first's was in the
+    document nowhere, and the third, which had none, took it too."""
+    for text, expected in LINKS_TO_ONE_ADDRESS:
+        assert titles_of(md.parse(text).blocks[0]) == expected, text
+
+
 def test_autolinks_and_bare_urls():
     assert inl("<https://a.example/> <me@b.example> www.c.example/p, https://d.example/x.") == [
         ("https://a.example/", "", "https://a.example/"), (" ", "", None),
@@ -128,6 +156,30 @@ def test_autolinks_and_bare_urls():
 def test_image_alt_is_plain_text():
     doc = md.parse("![a **b**](p.png)")
     assert doc.blocks[0]["inlines"] == [{"t": "image", "src": "p.png", "alt": "a b"}]
+
+
+NOT_WRITTEN = "line %d: the link on the image '%s' is not written, only the picture; it led to %s"
+# a link wrapped round a picture, and what the build says of each: nothing where there is no
+# picture inside the link, or no address to lose
+LINKS_ON_PICTURES = [
+    ("ก\n\n[![ป้าย](p.png)](https://e.x/pic) และ [คำ](https://e.x/words)", [NOT_WRITTEN % (3, "p.png", "https://e.x/pic")]),
+    ("[![ก](p.png) คำ **![ข](q.png)**](https://e.x/two)",
+     [NOT_WRITTEN % (1, "p.png", "https://e.x/two"), NOT_WRITTEN % (1, "q.png", "https://e.x/two")]),
+    ("# [![ก](p.png)][r]\n\n[r]: https://e.x/r", [NOT_WRITTEN % (1, "p.png", "https://e.x/r")]),
+    ("| ก |\n|---|\n| [![ก](p.png)](#top) |", [NOT_WRITTEN % (3, "p.png", "#top")]),
+    ("![ก](p.png) [คำ](https://e.x/words) [![ข](q.png)]()", []),
+]
+
+
+def test_a_link_wrapped_round_a_picture_is_named_where_it_is_not_written():
+    """A picture is written with no link, so the address of `[![alt](p.png)](url)` — a badge, a
+    picture to click — was in the document nowhere, and the build said nothing of it. It still
+    writes the picture alone, and now says so, with the address."""
+    for text, said in LINKS_ON_PICTURES:
+        assert md.parse(text).warnings == said, text
+    inlines = md.parse(LINKS_ON_PICTURES[1][0]).blocks[0]["inlines"]
+    assert [(n["t"], n.get("src") or n["s"], n.get("link")) for n in inlines] == [
+        ("image", "p.png", None), ("text", " คำ ", "https://e.x/two"), ("image", "q.png", None)]
 
 
 def test_reference_style_image_is_an_image_not_a_bang_and_a_link():
@@ -144,6 +196,51 @@ def test_allowed_html_inline_tags():
 
 def test_inline_comment_is_removed_and_merged():
     assert inl("ก<!-- x -->ข") == [("กข", "", None)]
+
+
+# an HTML comment, processing instruction, declaration or CDATA section inside a paragraph, and
+# what is read: text where nothing closes it, nothing where a comment is closed (None: refused)
+HTML_OPENERS = [
+    ("x <!-- y", ["x <!-- y"]), ("x <!-- y <!-- z", ["x <!-- y <!-- z"]), ("--> x <!-- y", ["--> x <!-- y"]),
+    ("x <!--> y <!---> z <!-- w", ["x  y  z <!-- w"]), ("x <!-- a <!-- b --> c <!-- d", ["x  c <!-- d"]),
+    ("x <!-- a\n\ny <!-- b --> c\n\n| <!-- d | <!-- e --> f |\n|---|---|", ["x <!-- a", "y  c", "<!-- d", " f"]),
+    ("x <? y <? z", ["x <? y <? z"]), ("x <?> y", ["x <?> y"]), ("x <!a y <!B z", ["x <!a y <!B z"]), ("x <!1> y <!-z> w", ["x <!1> y <!-z> w"]),
+    ("x <![CDATA[ y <![CDATA[ z ]] >", ["x <![CDATA[ y <![CDATA[ z ]] >"]),
+    ("x <!-- a <? b <!c d <![CDATA[ e", ["x <!-- a <? b <!c d <![CDATA[ e"]),
+    ("x <? y ?> z", None), ("x <??>", None), ("x <!a y> z", None), ("x <![CDATA[ y ]]> z", None),
+    ("x <!-- a <? b <? c ?>", None), ("x <? a <!-- b <!c d>", None), ("x <!a <![CDATA[ b ]]>", None),
+]
+
+
+@pytest.mark.parametrize("text,read", HTML_OPENERS)
+def test_an_html_opener_is_text_where_nothing_closes_it(text, read):
+    """What closes an opener is sought once and the answer kept for the rest of its paragraph:
+    the reading is the one the pattern alone gave — a comment closed by `-->` is removed, the
+    other three closed are refused, and one that nothing closes is the text it is."""
+    if read is None:
+        with pytest.raises(md.Unsupported, match="HTML declarations, processing instructions and CDATA are not supported"):
+            md.parse(text)
+    else:
+        assert md.plain_text(md.parse(text).blocks) == read
+
+
+def test_html_openers_that_nothing_closes_are_read_in_a_moment():
+    """`<!--`, `<?`, `<!DOCTYPE` or `<![CDATA[` with nothing after it to close it was read on to
+    the end of the paragraph, and read on again from every one of them: 80 KB of `<!--` took 47 s
+    to build. Held by how the time grows, not by a ceiling, and on the inline parser alone, where
+    nothing else hides it: four times the input may take eight times as long, with a quarter
+    of a second to spare; read on from every opener it takes sixteen. The time is the
+    processor's, which other work on the machine does not make longer."""
+    def read(opener: str, n: int) -> float:
+        block = md.Node("paragraph", 1)
+        block.string_content = "x " + opener * n
+        began = time.process_time()
+        md.InlineParser(md.BlockParser(), 1).parse(block)
+        return time.process_time() - began
+    for opener, n in (("<!--", 2500), ("<?", 4000), ("<!DOCTYPE html ", 4500), ("<![CDATA[", 2000)):
+        # the smaller input three times, and its best time: one slow turn is not the reading
+        small, large = min(read(opener, n) for _ in range(3)), read(opener, 4 * n)
+        assert large < 8 * small + 0.25, (opener, n, small, large)
 
 
 @pytest.mark.parametrize("text,line", [("a\n\nb <span>c</span>", 3), ("<div>\nx\n</div>", 1), ("<script>", 1)])
@@ -186,6 +283,26 @@ def test_thai_digits_are_not_list_markers():
     assert md.parse("๑. ข้อแรก").blocks[0]["t"] == "paragraph"
 
 
+# a numbered line under a line of text, and whether it opens a list there: only a list that
+# starts at 1 may interrupt a paragraph, and 1 is a number, however many zeros are written before it
+NUMBERED_UNDER_TEXT = [
+    ("a\n1. b", True), ("a\n01. b", True), ("a\n001) b", True), ("a\n000000001. b", True),
+    ("a\n2. b", False), ("a\n02. b", False), ("a\n10. b", False), ("a\n0. b", False), ("a\n00) b", False), ("a\n011. b", False),
+]
+
+
+@pytest.mark.parametrize("text,opens", NUMBERED_UNDER_TEXT)
+def test_a_list_numbered_from_one_interrupts_a_paragraph_however_the_one_is_written(text, opens):
+    """commonmark.js asks whether the number is 1 (`match[1] == 1`); the port asked whether it is
+    written "1", so `01.` or `001)` under a line of text stayed in the paragraph."""
+    doc = md.parse(text)
+    if opens:
+        assert [b["t"] for b in doc.blocks] == ["paragraph", "list"] and doc.blocks[1]["start"] == 1, doc.blocks
+        assert md.plain_text(doc.blocks) == ["a", "b"]
+    else:
+        assert [b["t"] for b in doc.blocks] == ["paragraph"], doc.blocks
+
+
 def test_non_breaking_space_at_paragraph_edges_is_kept():
     assert md.plain_text(md.parse("\u00a0ก\u00a0").blocks) == ["\u00a0ก\u00a0"]
 
@@ -198,6 +315,43 @@ def test_link_text_keeps_its_spaces():
 def test_character_references_to_controls_stop(ref):
     with pytest.raises(md.Unsupported, match="character reference"):
         md.parse("a " + ref)
+
+
+# every name in the table that stands for a character the build refuses, or for a line break
+REFUSED_BY_NAME = sorted(name for name, value in md.ENTITIES.items()
+                         if any(ch == "\n" or md.forbidden_char(ch) for ch in value))
+# every place a reference is read, with the line the refusal names: the text, a link's title and
+# where it leads, a picture's alternative text, title and file, a link definition's two, and the
+# word after a code fence
+WHERE_A_REFERENCE_IS_READ = [
+    ("ก\n\nข {} ค", 3),
+    ('ก\n\n[ข](http://e.x/ "ค {} ง")', 3),
+    ("ก\n\n[ข](http://e.x/{})", 3),
+    ("ก\n\n[ข](<http://e.x/{}>)", 3),
+    ("ก\n\n![ข {} ค](p.png)", 3),
+    ('ก\n\n![ข](p.png "ค {} ง")', 3),
+    ("ก\n\n![ข](p{}.png)", 3),
+    ("ก\n\n[ข][r]\n\n[r]: http://e.x/{}", 5),
+    ('ก\n\n[ข][r]\n\n[r]: http://e.x/ "ค {} ง"', 5),
+    ("ก\n\n```{}\nข\n```", 3),
+]
+
+
+def test_a_named_reference_to_a_refused_character_stops_as_its_number_does():
+    """`&shy;`, `&zwj;`, `&ZeroWidthSpace;` and the rest were written into the document, and
+    `&NewLine;` put a raw line feed in it, where `&#xAD;` and `&#10;` stopped the build: the
+    refusal is of the character, whichever way the reference names it."""
+    assert {"shy", "zwj", "zwnj", "lrm", "rlm", "ZeroWidthSpace", "NoBreak", "NewLine"} <= set(REFUSED_BY_NAME)
+    for name in REFUSED_BY_NAME:
+        named, numbered = "&" + name + ";", "&#x%X;" % ord(md.ENTITIES[name])
+        for text, line in WHERE_A_REFERENCE_IS_READ:
+            with pytest.raises(md.Unsupported) as by_number:
+                md.parse(text.format(numbered))
+            assert by_number.value.line == line and by_number.value.what.startswith("character reference " + numbered + " is "), text
+            with pytest.raises(md.Unsupported) as by_name:
+                md.parse(text.format(named))
+            assert (by_name.value.line, by_name.value.what) == (line, by_number.value.what.replace(numbered, named)), (name, text)
+    assert inl("a&Tab;b &nbsp; &bogus;") == [("a\tb \u00a0 &bogus;", "", None)]
 
 
 def test_invalid_code_points_become_replacement_characters():

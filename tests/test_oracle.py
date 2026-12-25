@@ -68,6 +68,22 @@ def test_gfm_dialect_matches_cmark_gfm():
         oracle.gfm_task_presence_only[0] = False
 
 
+def test_a_number_written_with_leading_zeros_is_read_as_commonmark_js_reads_it():
+    """The generated corpus numbers its lists `1.`, `2.`, `3)` and `10.`, so no seed puts a
+    leading zero under a line of text, where commonmark.js compares the number with 1 and this
+    parser compared its digits with "1". The cases are put to the reference here: under a
+    paragraph at the top level, in a quotation and in a list item, and where no paragraph is
+    interrupted at all."""
+    _need_node()
+    texts = ["a\n01. b", "a\n001) b\n", "a\n000000001. b", "a\n1. b", "a\n02. b", "a\n10. b", "a\n0. b", "a\n00) b", "a\n011. b",
+             "> a\n> 01. b", "> a\n01. b", "- a\n  01. b", "- a\n  02. b", "a\n   01. b\n   02. c", "01. a\n02. b", "a\n\n02. b",
+             "# a\n01. b", "a\n01.", "a\n01.b", "ก\n01. ข\nค"]
+    refs = oracle.cm_canon_many(texts)
+    for text, ref in zip(texts, refs, strict=True):
+        assert not isinstance(ref, dict), f"{text!r}: commonmark.js failed: {ref}"
+        assert oracle.ours_canon(md.parse(text), core=True) == ref, text
+
+
 @pytest.mark.parametrize("text,checked", [("- [ ] a", False), ("- [x] a", True), ("- [X] a", True), ("- [ ] a [x]", False)])
 def test_task_checked_state(text, checked):
     # cmark-gfm marks "- [ ] a [x]" checked; the oracle compares presence only, so

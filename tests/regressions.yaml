@@ -1827,3 +1827,56 @@
   test:
     - tests/test_repair_reads_xml_as_xml.py::test_an_element_is_empty_only_of_the_whitespace_xml_names
     - tests/test_js_parity.py::test_command_line_is_the_same
+
+- id: V35-16
+  what: "a character the build refuses went through when a reference named it — `&shy;`, `&zwj;`, `&ZeroWidthSpace;`, fifteen more: exit 1 with no line from the text, written into the file from a link's title or a picture's alternative text, and `&NewLine;` a raw line feed in a run — where the same character by its number stopped the build at its line"
+  class: C0, C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_a_named_reference_to_a_refused_character_stops_as_its_number_does
+    - tests/test_js_parity.py::test_a_named_reference_to_a_refused_character_is_refused_the_same
+    - tests/test_build_writes_what_it_was_given.py::test_a_refused_character_written_by_name_stops_the_build_at_its_line
+
+- id: V35-17
+  what: "a link's title was kept by its address, one to a paragraph, so several links to one page all showed the last one's title: the first title an author wrote was in the document nowhere, and a link with no title was given another's"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_links_to_one_address_each_keep_their_own_title
+    - tests/test_js_parity.py::test_links_to_one_address_are_read_the_same
+    - tests/test_build_writes_what_it_was_given.py::test_links_to_one_address_each_keep_their_own_tip
+
+- id: V35-18
+  what: "a link wrapped round a picture, `[![alt](p.png)](url)`, was written as the picture alone: the address was in no part of the file and the build said nothing of it"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_a_link_wrapped_round_a_picture_is_named_where_it_is_not_written
+    - tests/test_js_parity.py::test_a_link_wrapped_round_a_picture_is_named_the_same
+    - tests/test_build_writes_what_it_was_given.py::test_a_link_wrapped_round_a_picture_is_named_in_the_warnings
+
+- id: V35-19
+  what: "`01.` or `001)` on the line under a line of text was not read as a list, where CommonMark's reference opens one: the port compared the digits with 1, the reference the number"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_a_list_numbered_from_one_interrupts_a_paragraph_however_the_one_is_written
+    - tests/test_oracle.py::test_a_number_written_with_leading_zeros_is_read_as_commonmark_js_reads_it
+    - tests/test_js_parity.py::test_a_number_written_with_leading_zeros_is_read_the_same
+
+- id: V35-20
+  what: "a link label of 500 to 999 characters outside the BMP was a label in Python and text in JavaScript, which counted UTF-16 units in the pattern and in the length it tests: the same Markdown gave two different files, Node's with the definition's line written into it"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_js_parity.py::test_a_link_label_is_measured_in_characters_by_both
+
+- id: V35-21
+  what: "`<!--`, `<?`, `<!a` or `<![CDATA[` that nothing closes was read on to the end of its paragraph, and again from every one of them, so 80 KB of `<!--` took 47 s to build in Python and 3 s in Node, sixteen times as long for four times the text"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_html_openers_that_nothing_closes_are_read_in_a_moment
+    - tests/test_js_parity.py::test_html_openers_that_nothing_closes_are_read_in_a_moment_by_the_javascript
+    - tests/test_markdown.py::test_an_html_opener_is_text_where_nothing_closes_it
+    - tests/test_js_parity.py::test_html_openers_and_what_closes_them_are_read_the_same

@@ -254,12 +254,18 @@ def _decode_entity(ref: str, line: int) -> str:
         cp = int(ref[3:-1], 16) if ref[2] in "xX" else int(ref[2:-1])
         if cp == 0 or 0xD800 <= cp <= 0xDFFF or cp > 0x10FFFF:
             return "\uFFFD"
-        ch = chr(cp)
+        text = chr(cp)
+    elif ref[1:-1] in ENTITIES:
+        text = ENTITIES[ref[1:-1]]
+    else:
+        return ref
+    # what a reference stands for is refused as the same character typed is, whether the
+    # reference gives its number or its name: `&shy;` is `&#xAD;`, and `&NewLine;` is `&#10;`
+    for ch in text:
         label = "a line break" if ch == "\n" else forbidden_char(ch)
         if label is not None:
             raise Unsupported(line, "character reference " + ref + " is " + label + "; the build refuses it (ADR 0015)")
-        return ch
-    return ENTITIES.get(ref[1:-1], ref)
+    return text
 
 
 def unescape_string(s: str, line: int = 0) -> str:
@@ -1019,7 +1025,9 @@ def _parse_list_marker(p, container):
         data["bullet_char"] = m.group(0)[0]
     else:
         m = re_ordered_list_marker.match(rest)
-        if m and (container.type != "paragraph" or m.group(1) == "1"):
+        # only a list that starts at 1 interrupts a paragraph, and 1 is the number, not its
+        # digits: commonmark.js compares `match[1] == 1`, so `01.` and `001)` open a list too
+        if m and (container.type != "paragraph" or int(m.group(1)) == 1):
             data["type"] = "ordered"
             data["start"] = int(m.group(1))
             data["delimiter"] = m.group(2)
@@ -1142,6 +1150,7 @@ class InlineParser:
         self.bp = bp
         self.subject = ""
         self.math_closer: tuple[int, int] | None = None
+        self.last_html_closer: dict[str, int] = {}  # what closes an HTML construct → where the last one stands
         self.pos = 0
         self.delimiters: Delimiter | None = None
         self.brackets: Bracket | None = None
@@ -1184,6 +1193,7 @@ class InlineParser:
     def parse(self, block: Node) -> None:
         self.subject = strip_ws(block.string_content)
         self.math_closer = None
+        self.last_html_closer = {}
         self.line_starts = [0] + [i + 1 for i, ch in enumerate(self.subject) if ch == "\n"]
         self.pos = 0
         self.delimiters = None
@@ -1612,8 +1622,33 @@ class InlineParser:
             return True
         return False
 
+    def html_never_closes(self, start: int) -> bool:
+        """Whether what opens at `start` is an HTML comment, processing instruction, CDATA section
+        or declaration that nothing after it closes: there re_html_tag finds no match, and finds
+        none only by reading on to the end of the text. What closes each of the four is a fixed
+        string, so where the last one stands in the text, found once, says whether one comes
+        after any place. Read on from every opener instead, 80 KB of `<!--` took 47 s."""
+        subj = self.subject
+        if subj.startswith("<!--", start):
+            if subj.startswith("<!-->", start) or subj.startswith("<!--->", start):
+                return False  # the two comments that are closed by their own dashes
+            closer, after = "-->", start + 4
+        elif subj.startswith("<?", start):
+            closer, after = "?>", start + 2
+        elif subj.startswith("<![CDATA[", start):
+            closer, after = "]]>", start + 9
+        elif subj.startswith("<!", start) and _peek(subj, start + 2).isascii() and _peek(subj, start + 2).isalpha():
+            closer, after = ">", start + 3
+        else:
+            return False
+        if closer not in self.last_html_closer:
+            self.last_html_closer[closer] = subj.rfind(closer)
+        return self.last_html_closer[closer] < after
+
     def parse_html_tag(self, block: Node) -> bool:
         start = self.pos
+        if self.html_never_closes(start):
+            return False
         m = re_html_tag.match(self.subject, self.pos)
         if m is None:
             return False
@@ -1690,6 +1725,7 @@ class InlineParser:
     def parse_reference(self, s: str, refmap: dict) -> int:
         self.subject = s
         self.math_closer = None
+        self.last_html_closer = {}
         self.pos = 0
         startpos = self.pos
         match_chars = self.parse_link_label()
@@ -2052,27 +2088,33 @@ def _resolve_inlines(bp: BlockParser, node: Node) -> None:
 def _inlines(bp: BlockParser, block: Node, doc: Document) -> list[dict]:
     out: list[dict] = []
     tags = {"sup": 0, "sub": 0, "u": 0, "kbd": 0}
-    titles: dict[str, str] = {}  # a link's title, written as its tooltip (the review of 0.3.0, B-11)
 
-    def walk(node: Node, flags: dict, link: str | None, extended: bool = False) -> None:
+    # `title` is the title of the link the text stands in, written as its tooltip (the review of
+    # 0.3.0, B-11). It goes down with the text, as the link does: a title looked up by address
+    # is one title for every link to that address, and a block may hold several
+    def walk(node: Node, flags: dict, link: str | None, extended: bool = False, title: str = "") -> None:
         for n in node.children():
             t = n.type
             if t == "text" or t == "code":
                 f = dict(flags)
                 if t == "code":
                     f["code"] = True
-                out.append(("text", n.literal, f, link, dict(tags), extended))
+                out.append(("text", n.literal, f, link, dict(tags), extended, title))
             elif t == "softbreak":
-                out.append(("soft", " ", dict(flags), link, dict(tags), extended))
+                out.append(("soft", " ", dict(flags), link, dict(tags), extended, title))
             elif t == "linebreak":
                 out.append(("hard",))
             elif t in ("emph", "strong", "strikethrough"):
                 key = {"emph": "i", "strong": "b", "strikethrough": "strike"}[t]
-                walk(n, {**flags, key: True}, link)
+                walk(n, {**flags, key: True}, link, False, title)
             elif t == "link":
-                titles[n.destination] = n.title or titles.get(n.destination, "")
-                walk(n, flags, n.destination, n.extended)
+                walk(n, flags, n.destination, n.extended, n.title or "")
             elif t == "image":
+                if link:
+                    # a picture is written with no link: where a link wrapped round one leads is
+                    # said here, since nothing may go from the document in silence
+                    bp.warnings.append("line " + str(block.line) + ": the link on the image '" + n.destination
+                                       + "' is not written, only the picture; it led to " + link)
                 out.append(("image", n.destination, _plain(n), n.title or ""))
             elif t == "footnote_ref":
                 if n.label not in doc.footnotes:
@@ -2106,8 +2148,8 @@ def _inlines(bp: BlockParser, block: Node, doc: Document) -> list[dict]:
                     "strike": bool(flags.get("strike")), "code": bool(flags.get("code") or tags_now["kbd"]),
                     "u": bool(tags_now["u"]), "sup": bool(tags_now["sup"]), "sub": bool(tags_now["sub"]) and not tags_now["sup"],
                     "link": link, "autolink": bool(item[5] and link)}
-            if link and titles.get(link):
-                node["title"] = titles[link]
+            if link and item[6]:
+                node["title"] = item[6]
             result.append(node)
         elif kind == "hard":
             result.append({"t": "hardbreak"})
@@ -2157,7 +2199,8 @@ def _merge(nodes: list[dict]) -> list[dict]:
             continue
         prev = out[-1] if out else None
         if (node["t"] == "text" and prev is not None and prev["t"] == "text"
-                and all(prev[f] == node[f] for f in FLAGS) and prev["link"] == node["link"] and prev["autolink"] == node["autolink"]):
+                and all(prev[f] == node[f] for f in FLAGS) and prev["link"] == node["link"] and prev["autolink"] == node["autolink"]
+                and prev.get("title") == node.get("title")):
             prev["s"] += node["s"]
         else:
             out.append(dict(node))

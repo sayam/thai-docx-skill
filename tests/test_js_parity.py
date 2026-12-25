@@ -13,14 +13,18 @@ import base64
 import json
 import os
 import pathlib
+import random
 import re
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
 import parity
+from test_markdown import (HTML_OPENERS, LINKS_ON_PICTURES, LINKS_TO_ONE_ADDRESS, NUMBERED_UNDER_TEXT, REFUSED_BY_NAME,
+                           WHERE_A_REFERENCE_IS_READ, titles_of)
 from thai_docx import markdown as md
 
 ROOT = parity.ROOT
@@ -184,6 +188,110 @@ def test_a_soft_break_after_a_dot_is_read_the_same():
     js = parity.run_js({"op": "ast", "texts": texts})
     py = [parity.py_ast(t) for t in texts]
     _same(py, js, texts)
+
+
+def test_a_named_reference_to_a_refused_character_is_refused_the_same():
+    """The generated corpus writes a refused character only by its number (`&#10;`, `&#x7F;`), so
+    every name the table gives one, in every place a reference is read, is put to both here: the
+    same refusal, of the same reference, at the same line."""
+    cases = [(name, text.format("&" + name + ";"), line) for name in REFUSED_BY_NAME for text, line in WHERE_A_REFERENCE_IS_READ]
+    texts = [text for _, text, _ in cases]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    py = [parity.py_ast(t) for t in texts]
+    _same(py, js, texts)
+    for (name, text, line), read in zip(cases, py, strict=True):
+        assert read.get("line") == line and read.get("error", "").startswith("character reference &" + name + "; is "), (text, read)
+
+
+def test_links_to_one_address_are_read_the_same():
+    """The generated corpus leads every link to `/u` and titles none, so links to one address with
+    titles of their own are put to both here: each piece of text carries its own link's title."""
+    texts = [text for text, _ in LINKS_TO_ONE_ADDRESS]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    py = [parity.py_ast(t) for t in texts]
+    _same(py, js, texts)
+    assert [titles_of(read["blocks"][0]) for read in js] == [expected for _, expected in LINKS_TO_ONE_ADDRESS]
+
+
+def test_a_link_wrapped_round_a_picture_is_named_the_same():
+    """The generated corpus wraps no link round a picture, so the cases are put to both here: the
+    same tree, and the same warning for each picture whose link is not written."""
+    texts = [text for text, _ in LINKS_ON_PICTURES]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    py = [parity.py_ast(t) for t in texts]
+    _same(py, js, texts)
+    assert [read["warnings"] for read in js] == [said for _, said in LINKS_ON_PICTURES]
+
+
+def test_a_number_written_with_leading_zeros_is_read_the_same():
+    """The generated corpus writes no number with a leading zero, so a numbered line under a line
+    of text is put to both here: a list where the number is 1, however it is written, and the
+    paragraph's own text where it is any other."""
+    texts = [text for text, _ in NUMBERED_UNDER_TEXT] + ["- a\n  01. b", "> a\n> 001) b", "a\n   01. b\n   02. c"]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    py = [parity.py_ast(t) for t in texts]
+    _same(py, js, texts)
+    assert [[b["t"] for b in read["blocks"]] == ["paragraph", "list"] for read in js[:len(NUMBERED_UNDER_TEXT)]] == [
+        opens for _, opens in NUMBERED_UNDER_TEXT]
+
+
+def test_a_link_label_is_measured_in_characters_by_both():
+    """A link label holds 999 characters (CommonMark §6.3), and the Python counts characters. The
+    JavaScript counted UTF-16 units, in the pattern and in the length it tests, so 500 to 999
+    characters outside the BMP — or 334 to 499 of them each behind a backslash — were a label in
+    Python and text in JavaScript, which then wrote the definition's own line into the document.
+    The generated corpus holds no label so long."""
+    face = "\U0001F600"
+    labels = ([face * n for n in (499, 500, 999, 1000)] + [("\\" + face) * n for n in (333, 334, 499, 500)]
+              + ["ก" * n for n in (999, 1000)])
+    texts = [use + "\n\n[" + label + "]: /u\n" for label in labels for use in ("[" + label + "]", "[x][" + label + "]")]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    py = [parity.py_ast(t) for t in texts]
+    _same(py, js, texts)
+    linked = [any(n.get("link") == "/u" for n in read["blocks"][0]["inlines"]) for read in js]
+    # by label: 499, 500 and 999 faces are a label and 1000 are not; behind backslashes 333, 334
+    # and 499 are and 500 are not; and the same two limits in the BMP
+    assert linked == [True] * 6 + [False] * 2 + [True] * 6 + [False] * 2 + [True] * 2 + [False] * 2, linked
+    cases = [{"text": t, "args": []} for t in texts]
+    _same([parity.py_build(c) for c in cases], parity.run_js(parity.js_build_request(cases)), cases)
+
+
+def test_html_openers_that_nothing_closes_are_read_in_a_moment_by_the_javascript():
+    """The JavaScript read on to the end of the paragraph from every `<!--`, `<?`, `<!a` or
+    `<![CDATA[` that nothing closes, as the Python did (tests/test_markdown.py holds the Python):
+    80 KB of `<!--` took Node 3 s, and four times as much sixteen times as long. Held by how the
+    time grows, on the reading alone: four times the input is read within eight times the time
+    and a second, or it is stopped there."""
+    def read(opener: str, n: int, within: float | None = None) -> float:
+        request = json.dumps({"op": "ast", "texts": ["x " + opener * n + "\n"]})
+        began = time.monotonic()
+        done = subprocess.run(["node", str(parity.PARITY_JS)], input=request, capture_output=True, text=True, timeout=within)
+        assert done.returncode == 0 and "blocks" in json.loads(done.stdout)[0], done.stderr[-600:]
+        return time.monotonic() - began
+    for opener, n in (("<!--", 16000), ("<?", 24000), ("<!a", 10000), ("<![CDATA[", 16000)):
+        small = min(read(opener, n) for _ in range(2))  # its best time: one slow start is not the reading
+        try:
+            read(opener, 4 * n, within=8 * small + 1)
+        except subprocess.TimeoutExpired:
+            pytest.fail(f"{n} of {opener} were read in {small:.2f} s, and four times as many not in {8 * small + 1:.2f} s")
+
+
+def test_html_openers_and_what_closes_them_are_read_the_same():
+    """Whether anything closes an HTML comment, processing instruction, declaration or CDATA
+    section is answered by a search each implementation keeps for the rest of a paragraph. The
+    generated corpus holds one closed comment and no other opener, so openers and closers in
+    every order are put to both here, seeded: the same tree, or the same refusal at the same line."""
+    pieces = ["<!--", "-->", "<!-->", "<!--->", "<?", "?>", "<!a", "<!DOCTYPE x", ">", "<![CDATA[", "]]>", "<", "!", "-", "?", "[",
+              "]", "a", " ", "\n", "<u>", "</u>", "ก", "\U0001F600", "\\", "`", "*", " | "]
+    rng = random.Random(0)
+    texts = [text for text, _ in HTML_OPENERS]
+    texts += [rng.choice(["x ", "x\n", "| a |\n|---|\n| ", "> "]) + "".join(rng.choice(pieces) for _ in range(rng.randint(1, 14)))
+              for _ in range(800)]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    py = [parity.py_ast(t) for t in texts]
+    _same(py, js, texts)
+    refused = sum(1 for read in py if read.get("error", "").startswith("HTML declarations, processing instructions and CDATA"))
+    assert refused > 50 and sum(1 for read in py if "blocks" in read) > 300, "the texts are of one kind: too few refused, or too few read"
 
 
 def test_sara_am_written_the_long_way_is_read_the_same():

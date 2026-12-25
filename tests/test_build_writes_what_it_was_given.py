@@ -118,6 +118,26 @@ def test_every_format_character_and_noncharacter_is_refused_by_name(tmp_path):
         assert code == 2 and said in result["error"], (hex(ord(ch)), result)
 
 
+def test_a_refused_character_written_by_name_stops_the_build_at_its_line(tmp_path):
+    """`&shy;` in the text reached the writer and came back as exit 1, a defect of the skill with
+    no line; `&zwj;` in a link's title and `&ZeroWidthSpace;` in a picture's alternative text were
+    written into the file; `&NewLine;` put a line feed in a run. Each is the refusal its number
+    gets: exit 2, the reference and the character named, the line, and no file."""
+    (tmp_path / "p.png").write_bytes(png(96, 40))
+    for text, line, said in (
+            ("ภาษาไทย\n\nภาษา&shy;ไทย\n", 3, "character reference &shy; is U+00AD, a format character; the build refuses it (ADR 0015)"),
+            ("ภาษาไทย\n\nก&NewLine;ข\n", 3, "character reference &NewLine; is a line break; the build refuses it (ADR 0015)"),
+            ('[ลิงก์](http://example.com/ "ก&zwj;ข")\n', 1,
+             "character reference &zwj; is U+200D ZERO WIDTH JOINER; the build refuses it (ADR 0015)"),
+            ('ก\n![ก&ZeroWidthSpace;ข](p.png "ค")\n', 2,
+             "character reference &ZeroWidthSpace; is U+200B ZERO WIDTH SPACE; the build refuses it (ADR 0015)"),
+            ('ก\n\n![ก](p.png "ค&lrm;ง")\n', 3, "character reference &lrm; is U+200E, a format character; the build refuses it (ADR 0015)")):
+        (tmp_path / "in.md").write_text(text, encoding="utf-8")
+        code, result = both(["build", "in.md", "out.docx"], tmp_path)
+        assert (code, result.get("line"), result.get("error")) == (2, line, said), (text, result)
+        assert "findings" not in result and not (tmp_path / "out.docx").exists(), (text, result)
+
+
 def test_the_checker_names_a_format_character_in_a_file_it_did_not_write(tmp_path):
     parts = replaced(good(), "word/document.xml", "ตัวหนา", "ตัว‎หนา")
     (tmp_path / "in.docx").write_bytes(pack(parts))
@@ -390,6 +410,37 @@ def test_a_link_or_picture_title_is_written(tmp_path):
     code, result = both(["build", "in.md", "out.docx"], tmp_path)
     document = part(tmp_path / "out.docx", "word/document.xml")
     assert 'w:tooltip="คำอธิบายลิงก์"' in document and 'title="ชื่อรูป"' in document, document
+
+
+def test_a_link_wrapped_round_a_picture_is_named_in_the_warnings(tmp_path):
+    """A picture is written with no link, and the address of a link wrapped round one —
+    `[![alt](p.png)](url)`, a badge in a README — went with no word: `"warnings": []`. The build
+    still writes the picture alone; the warning says so and gives the address, and it is true of
+    the file."""
+    (tmp_path / "p.png").write_bytes(png(96, 40))
+    (tmp_path / "in.md").write_text("ป้าย\n\n[![สถานะ](p.png)](https://example.com/on-the-picture) และ "
+                                    "[คำ](https://example.com/on-words)\n", encoding="utf-8")
+    code, result = both(["build", "in.md", "out.docx"], tmp_path)
+    assert code == 0 and result["counts"]["images"] == 1 and result["counts"]["links"] == 1, result
+    assert result["warnings"] == [{"code": "markdown", "message": "line 3: the link on the image 'p.png' is not written, only the"
+                                   " picture; it led to https://example.com/on-the-picture"}], result
+    with zipfile.ZipFile(tmp_path / "out.docx") as z:
+        written = b"".join(z.read(name) for name in z.namelist())
+    assert b"https://example.com/on-words" in written and b"on-the-picture" not in written
+
+
+def test_links_to_one_address_each_keep_their_own_tip(tmp_path):
+    """A title was kept by the address it went with, one to a paragraph: three links to one page
+    all showed the second's tip, the first's was written nowhere, and a link with no title took
+    another's. Each link shows its own, and two links side by side are two unless they share a tip."""
+    there = "http://x.example/"
+    (tmp_path / "in.md").write_text(f'[ก]({there} "หนึ่ง") กับ [ข]({there} "สอง") กับ [ค]({there})\n\n'
+                                    f'[ง]({there})[จ]({there} "สาม")[ฉ]({there} "สาม")[ช]({there})\n', encoding="utf-8")
+    code, result = both(["build", "in.md", "out.docx"], tmp_path)
+    assert code == 0 and result["warnings"] == [] and result["counts"]["links"] == 6, result
+    links = re.findall(r"<w:hyperlink ([^>]*)>(.*?)</w:hyperlink>", part(tmp_path / "out.docx", "word/document.xml"))
+    tips = [("".join(re.findall(r"<w:t[^>]*>([^<]*)</w:t>", runs)), "".join(re.findall(r'w:tooltip="([^"]*)"', attrs))) for attrs, runs in links]
+    assert tips == [("ก", "หนึ่ง"), ("ข", "สอง"), ("ค", ""), ("ง", ""), ("จฉ", "สาม"), ("ช", "")], tips
 
 
 def test_marks_stacked_on_one_letter_are_named(tmp_path):

@@ -408,7 +408,9 @@ class Writer:
             n = nodes[i]
             if n["t"] == "text" and n.get("link"):
                 j = i
-                while j < len(nodes) and nodes[j]["t"] == "text" and nodes[j].get("link") == n["link"]:
+                # one hyperlink runs as far as the text shares both its address and its title
+                while (j < len(nodes) and nodes[j]["t"] == "text" and nodes[j].get("link") == n["link"]
+                       and nodes[j].get("title") == n.get("title")):
                     j += 1
                 rid = self.rel(REL + "hyperlink", uri(n["link"]), external=True)
                 self.counts["links"] += 1

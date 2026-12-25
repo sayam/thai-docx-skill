@@ -47,7 +47,8 @@ Thai character, before a Thai character: `พ.` and `ศ.` on two lines are `พ
 the space stays.
 
 What the build warns about rather than refuses: an image with nothing between the brackets
-of `![]`, a heading level skipped, a link definition nobody refers to, **ำ written the long way
+of `![]`, a link wrapped round an image (`[![alt](p.png)](url)` — the picture is written, its
+link is not, and the warning gives the address), a heading level skipped, a link definition nobody refers to, **ำ written the long way
 as `ํ` + `า`**, **a Thai mark with no letter before it** (`นำ้`, a vowel or tone mark at the start
 of a word), **a letter with two tone marks**, **a letter with two marks that stand in one place**
 (two vowels above it or below it, a tone mark with `์`, `ำ` twice), and a paragraph that opens with `ตาราง:` or `รูป:` where a caption would go — the prefix is `Table:` or `Figure:`,

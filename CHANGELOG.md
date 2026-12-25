@@ -211,6 +211,50 @@ before two applications were read; the exception and what is owed are in
   JavaScript now names the whitespace the Python reads, and an element holding any other
   character is not an empty one in either
   (`tests/test_repair_reads_xml_as_xml.py::test_an_element_is_empty_only_of_the_whitespace_xml_names`).
+- A character the build refuses is refused when a reference names it, as when a reference gives
+  its number. `&shy;`, `&zwj;`, `&zwnj;`, `&lrm;`, `&rlm;`, `&ZeroWidthSpace;` and the twelve other
+  names that stand for a format character went past the refusal `&#xAD;` and `&#x200B;` get: in
+  the text the build then ended with exit 1, a defect of the skill, with no line; in a link's
+  title, or a picture's alternative text or title, the character was written into the file and
+  `check` passed it. `&NewLine;` put a line feed inside a run where `&#10;` stops the build. Each
+  now stops it with exit 2, the reference and the character named, at its line
+  (`tests/test_markdown.py::test_a_named_reference_to_a_refused_character_stops_as_its_number_does`,
+  `tests/test_build_writes_what_it_was_given.py::test_a_refused_character_written_by_name_stops_the_build_at_its_line`).
+- Each link shows its own title. The build kept a title by the address it went with, one to a
+  paragraph, heading or cell, so of several links to one page every one showed the title of the
+  last: `[ก](u "หนึ่ง") [ข](u "สอง") [ค](u)` gave all three the tip `สอง`, wrote `หนึ่ง` nowhere,
+  and gave the third a tip it never had. A title now goes with its own link; two links side by
+  side with different titles are two hyperlinks, and a bare address takes no written link's
+  title. No golden holds the case, so no golden moves
+  (`tests/test_markdown.py::test_links_to_one_address_each_keep_their_own_title`,
+  `tests/test_build_writes_what_it_was_given.py::test_links_to_one_address_each_keep_their_own_tip`).
+- A link wrapped round a picture is named where it is not written. `[![alt](p.png)](url)` — a
+  badge in a README, a picture to click — was written as the picture alone, with `url` in no part
+  of the file and `"warnings": []`. The picture is still written without the link, and the build
+  now says so and gives the address: "the link on the image 'p.png' is not written, only the
+  picture; it led to …". No byte of any file moves
+  (`tests/test_markdown.py::test_a_link_wrapped_round_a_picture_is_named_where_it_is_not_written`,
+  `tests/test_build_writes_what_it_was_given.py::test_a_link_wrapped_round_a_picture_is_named_in_the_warnings`).
+- A numbered list that starts at 1 opens under a line of text however its 1 is written. Only a
+  list from 1 may interrupt a paragraph, and the build compared the digits with `1` where
+  CommonMark's reference compares the number: `01. ข้อแรก` or `001) ข้อแรก` on the line under a
+  sentence stayed in that sentence's paragraph. It is the list GitHub shows. No golden holds
+  the case, so no golden moves
+  (`tests/test_markdown.py::test_a_list_numbered_from_one_interrupts_a_paragraph_however_the_one_is_written`,
+  `tests/test_oracle.py::test_a_number_written_with_leading_zeros_is_read_as_commonmark_js_reads_it`).
+- The JavaScript implementation measures a link label in characters, as the Python does. It
+  counted UTF-16 units, so a label of 500 to 999 characters outside the BMP — emoji, mathematical
+  letters, the rarer Chinese characters — was a label to Python and text to Node, which then
+  wrote the line of the definition, `[label]: address`, into the document: two different files
+  from one Markdown. Both now give the file Python gave
+  (`tests/test_js_parity.py::test_a_link_label_is_measured_in_characters_by_both`).
+- A paragraph holding many `<!--`, `<?`, `<!DOCTYPE` or `<![CDATA[` that nothing closes builds
+  in a moment. Each one was read on to the end of its paragraph for what would close it, and
+  the next one read on again: 80 KB of `<!--` took 47 s in Python and 3 s in Node, and four
+  times the text sixteen times as long. Whether anything closes one is now found once for the
+  paragraph; what is read is the same, text for text
+  (`tests/test_markdown.py::test_html_openers_that_nothing_closes_are_read_in_a_moment`,
+  `tests/test_js_parity.py::test_html_openers_that_nothing_closes_are_read_in_a_moment_by_the_javascript`).
 
 ### Security
 
