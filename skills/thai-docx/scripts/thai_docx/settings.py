@@ -162,8 +162,8 @@ SETTINGS: tuple[dict, ...] = (
      "read": ("choice", ("equal", "auto")), "takes": "equal or auto",
      "needs": "tables",
      "report": ("table_widths", "value"),
-     "doc": ("table column widths", "equal", "`--table-widths auto` (wider for longer text, and never narrower than a column's longest word:"
-             " a Thai word of up to eight letters, a date, an address or a code of up to sixteen characters)")},
+     "doc": ("table column widths", "equal", "`--table-widths auto` (wider for longer text: a column asks for the width of its longest word,"
+             " as [tables.md](tables.md) counts one, and the build says where the page has too little for all)")},
     {"key": "table_size", "flag": "--table-size", "kind": "option", "default": None, "layer": 3,  # None: the body size
      "read": ("points", 1, 400), "takes": "a number of points from 1 to 400", "usage": "PT",
      "report": ("table_size_pt", "value"),

@@ -301,10 +301,11 @@ search for `ำ` will not find; a Thai mark with no letter before it, a letter w
 marks, or a letter with two marks that stand in one place, each left as typed; a `Table:` or `Figure:` line in a place where it is not a caption;
 a Thai caption prefix, which is not one — the prefix is `Table:`/`Figure:` in every language;
 a region comment inside a list, quotation or footnote, or one misspelled (`<!-- chapter -->`), read as an ordinary comment; a front-matter key that looks like a heading style's but is not one (`h1`, `Heading-1`); `$…$` math kept as literal LaTeX; a
-table column narrower than its longest word under equal widths, which an application breaks
-inside the word (`--table-widths auto` holds a Thai word of up to eight letters, or a date, an
-address or a code of up to sixteen characters, measured by the class of each character in
-TH Sarabun New), and a table whose columns cannot all hold their words
+table column that may be narrower than its longest word under equal widths, which an application
+then breaks inside the word (`--table-widths auto` asks for the width of at most eight letters of a
+Thai word, or sixteen characters of a date, an address or a code, estimated by the class of each
+character in TH Sarabun New: a longer word, or one in code, in bold or of wide letters, can still be
+broken with nothing said), and a table whose columns may not all hold their words
 at the width there is, named by the column that falls shortest; a
 `--caption-hanging-indent` that leaves a caption boxed by `--caption-matches-object` less than an
 inch, whose caption takes the text width; `--thai-language`, `--table-size`, `--thai-digits`,

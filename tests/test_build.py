@@ -458,8 +458,9 @@ def test_an_auto_column_is_never_narrower_than_its_longest_word(tmp_path):
     grid = [int(x) for x in re.findall(r'<w:gridCol w:w="(\d+)"/>', zipfile.ZipFile(out).read("word/document.xml").decode())]
     assert grid == [width // 7] * 7, "equal widths are the flag's promise"
     assert [w["message"] for w in result["warnings"]] == [
-        "line 1: column 2 of the table is narrower than its longest word, 10 characters long, which an application breaks"
-        " inside the word; --table-widths auto gives the column its width"], result["warnings"]
+        "line 1: column 2 of the table may be narrower than its longest word, 10 characters long, which an application"
+        " then breaks inside the word; --table-widths auto shares the page by what each column needs; a smaller"
+        " --table-size, --landscape or fewer columns help where that is not enough"], result["warnings"]
     # every column asking more than the text width holds: the asks above the floor are cut in
     # proportion, every column keeps its floor, and the build names the column shortest of its word
     full = "| " + " | ".join(["ผู้รับผิดชอบ"] * 7) + " |\n|---|---|---|---|---|---|---|\n| " + " | ".join(["สำนักงานอธิการบดี"] * 7) + " |\n"
@@ -469,9 +470,9 @@ def test_an_auto_column_is_never_narrower_than_its_longest_word(tmp_path):
     assert result["ok"] and sum(grid) == width and min(grid) >= width // 28 and max(grid) - min(grid) < 7, grid
     assert [w["message"] for w in result["warnings"]] == [
         # the header's ผู้รับผิดชอบ, eight letters, asks more than the first eight of สำนักงานอธิการบดี
-        "line 1: the table's 7 columns cannot all hold their longest word at this width; column 1, whose longest word is"
-        " 12 characters long, falls shortest of it, and an application breaks inside the word; a smaller --table-size, --landscape or"
-        " fewer columns would hold it"], result["warnings"]
+        "line 1: the table's 7 columns may not all hold their longest word at this width; column 1, whose longest"
+        " word is 12 characters long, falls shortest of it, and an application then breaks inside the word; a smaller"
+        " --table-size, --landscape or fewer columns help"], result["warnings"]
     # a Thai run of more than eight letters is a phrase an application breaks by dictionary: it
     # asks for eight; a run of other characters — a date, an address — asks for up to sixteen
     # — seen under equal widths, where a fifth of the text width (1661 twips) holds eight ก
@@ -479,6 +480,119 @@ def test_an_auto_column_is_never_narrower_than_its_longest_word(tmp_path):
     for long_word, warns in (("ก" * 40, False), ("1" * 40, True)):
         result, out = build(tmp_path, "| ก | ข | ค | ง | จ |\n|---|---|---|---|---|\n| " + long_word + " | x | y | z | w |\n")
         assert result["ok"] and bool(result["warnings"]) == warns, (long_word[:3], result["warnings"])
+
+
+# A word, and the width `--table-widths auto` counts it by: the class advances of
+# writer.advance_milli, in thousandths of an em. tests/test_js_parity.py reads the list too.
+WORDS_MEASURED = [
+    ("ผู้รับผิดชอบ", 8 * 406),  # eight letters: a mark above or below one is not counted
+    ("สำนักงานอธิการบดี", 6 * 406 + 2 * 308),  # fourteen are a phrase, which asks for its first eight, two of them vowels
+    ("10/12/2569", 8 * 362 + 2 * 198),
+    ("๑๐/๑๒/๒๕๖๙", 8 * 449 + 2 * 198),
+    ("๑,๒๓๔,๕๖๗.๘๙", 9 * 449 + 3 * 198),
+    ("๐๘๑๒๓๔๕๖๗๘", 10 * 449),
+    ("ศธ๐๒๐๑/๑๒๓๔", 2 * 406 + 8 * 449 + 198),  # a number with the letters joined to it
+    ("เลขที่DOC-2026-0001", 308 + 3 * 406 + 3 * 401 + 2 * 198 + 7 * 362),  # seventeen: its first sixteen
+    ("ค่าเดินทาง฿100", 5 * 406 + 3 * 308 + 500 + 3 * 362),  # eight letters: the sign of the baht is no letter
+    ("๑" * 40, 16 * 449),
+    ("๑" * 10 + "ก" * 9, 10 * 449),  # what stands beside a phrase asks for a width of its own
+    ("ก" * 9 + "๑" * 10, 10 * 449),
+    ("\U0001F600" * 3 + "ก" * 9 + "๑" * 10, 10 * 449),  # and behind characters that JavaScript counts as two
+]
+
+
+def _grid(out: pathlib.Path) -> list[int]:
+    """The widths, in twips, of the columns of the one table a file holds."""
+    with zipfile.ZipFile(out) as made:
+        return [int(x) for x in re.findall(r'<w:gridCol w:w="(\d+)"/>', made.read("word/document.xml").decode())]
+
+
+def _asked(milli: int) -> int:
+    """The twips a column asks for beside its margins, at 16 pt, for a word of that width."""
+    return (milli * 32 * 10 + 500) // 1000
+
+
+def test_a_number_in_thai_digits_is_no_thai_word(tmp_path):
+    """A register in Thai digits drew "๑๐/๑๒/๒๕๖" with its last digit on a line of its own: a word
+    that held any Thai character was a Thai word, of which `auto` holds eight letters, and a date,
+    an amount and the number of a document have more. Eight is the most of a run of Thai letters; a
+    digit in either script, a sign, a Latin letter and a short Thai word joined to them are held
+    together, up to sixteen (outside review, 2026-12-25)."""
+    for word, milli in WORDS_MEASURED:
+        assert wr.widest_word(word, 32)[0] == _asked(milli), word
+    table = ("| ที่ | วันที่ | เลขที่ | จำนวนเงิน | ผู้รับ | หมายเหตุ |\n|---|---|---|---|---|---|\n"
+             "| ๑ | ๑๐/๑๒/๒๕๖๙ | ศธ๐๒๐๑/๑๒๓๔ | ๑,๒๓๔,๕๖๗.๘๙ | นายตัวอย่าง | รอเอกสารเพิ่มเติมจากหน่วยงานต้นสังกัดก่อนดำเนินการ |\n")
+    result, out = build(tmp_path, table, **dict(b.DEFAULTS, table_widths="auto"))
+    grid, measured = _grid(out), dict(WORDS_MEASURED)
+    for ci, word in ((1, "๑๐/๑๒/๒๕๖๙"), (2, "ศธ๐๒๐๑/๑๒๓๔"), (3, "๑,๒๓๔,๕๖๗.๘๙")):
+        assert grid[ci] - wr.CELL_MARGIN_TWIPS >= _asked(measured[word]), (word, grid)
+    assert result["ok"] and result["warnings"] == [], result["warnings"]
+
+
+# A register of seven columns, as a user writes one: the table the record of 2026-12-12 measured
+# (docs/evidence/2026-12-12-model-equivalence-on-the-tables-reference.md). And a code longer than
+# the sixteen characters a column holds. tests/test_js_parity.py reads both too.
+REGISTER = """| รหัสเอกสาร | วันที่รับ | ผู้ส่ง | หน่วยงาน | เรื่อง | สถานะ | หมายเหตุ |
+|---|---|---|---|---|---|---|
+| DOC-2026-0001 | 2026-12-08 09:15 | สมชาย ตัวอย่าง | ฝ่ายพัสดุ | ขออนุมัติจัดซื้อเครื่องพิมพ์สำหรับห้องประชุมชั้นสอง | รอพิจารณา | ต้องแนบใบเสนอราคาเพิ่มอีกหนึ่งราย |
+| DOC-2026-0002 | 2026-12-09 13:40 | สมหญิง ทดสอบ | ฝ่ายบุคคล | รายงานผลการอบรมการใช้ระบบสารสนเทศประจำไตรมาส | อนุมัติแล้ว | ส่งสำเนาให้ฝ่ายแผนงาน |
+| DOC-2026-0003 | 2026-12-10 06:46 | วิชัย สมมุติ | ฝ่ายอาคาร | แจ้งซ่อมเครื่องปรับอากาศห้อง 192.0.2.10 | ดำเนินการ | ช่างเข้าตรวจวันจันทร์ |
+"""
+LONG_CODE = """| ที่ | ผู้ส่ง | ผู้รับ | เรื่อง | เลขอ้างอิง |
+|---|---|---|---|---|
+| 1 | สมชาย | สมหญิง | ส่งสำเนาเอกสารให้ฝ่ายแผนงานตามที่ขอมาในเดือนก่อน | A1B2C3D4E5F6G7H8I9J0K1L2 |
+"""
+
+
+def test_a_warning_on_widths_promises_nothing_the_next_build_may_not_give(tmp_path):
+    """Under `equal` the build said that `--table-widths auto` "gives the column its width". On the
+    register the release's own record measured, `auto` then said that the columns cannot all hold
+    their words; on a code of 24 characters it said nothing, and the code broke all the same. The
+    warning says what `auto` does and what helps where that is not enough, and both warnings say
+    "may": a width is measured by the class of a character, not drawn (outside review, 2026-12-25)."""
+    then = ("line 1: the table's 7 columns may not all hold their longest word at this width; column 1, whose longest word is 13"
+            " characters long, falls shortest of it, and an application then breaks inside the word; a smaller --table-size,"
+            " --landscape or fewer columns help")
+    for table, column, length, auto in ((REGISTER, 1, 13, [then]), (LONG_CODE, 5, 24, [])):
+        result, _ = build(tmp_path, table)
+        assert [w["message"] for w in result["warnings"]] == [
+            f"line 1: column {column} of the table may be narrower than its longest word, {length} characters long, which an"
+            " application then breaks inside the word; --table-widths auto shares the page by what each column needs; a smaller"
+            " --table-size, --landscape or fewer columns help where that is not enough"], result["warnings"]
+        result, _ = build(tmp_path, table, **dict(b.DEFAULTS, table_widths="auto"))
+        assert [w["message"] for w in result["warnings"]] == auto, result["warnings"]
+
+
+# Tables whose first column is not the one that matters: seven columns the page has too little for,
+# the fifth asking the most; and two columns of seven short of their word, the sixth by more.
+# tests/test_js_parity.py reads both too.
+OVERFULL = ("| ผู้รับผิดชอบ | ผู้รับผิดชอบ | ผู้รับผิดชอบ | ผู้รับผิดชอบ | 1234567890123456 | ผู้รับผิดชอบ | ผู้รับผิดชอบ |\n"
+            "|---|---|---|---|---|---|---|\n| ก | ข | ค | ง | จ | ฉ | ช |\n")
+TWO_SHORT = "| ก | 2026-12-10 | ข | ค | ง | 1234567890123456 | จ |\n|---|---|---|---|---|---|---|\n| 1 | 2 | 3 | 4 | 5 | 6 | 7 |\n"
+
+
+def test_the_column_shortest_of_its_word_is_the_one_named(tmp_path):
+    """The two warnings were held on tables whose columns are all alike or whose first is the
+    short one, so column 1 was the answer of any reckoning, and a table the page has too little
+    for could have been cut into equal shares: six changes to the code passed every test. The column
+    named is the one furthest from what it asks, and what each asks above a quarter of an equal
+    share is cut in the same proportion (outside review, 2026-12-25)."""
+    width = b.PAPER["a4"][0] - 1440 - 2160
+    result, out = build(tmp_path, OVERFULL, **dict(b.DEFAULTS, table_widths="auto"))
+    need = [8, 8, 8, 8, 16, 8, 8]  # the letters of the longest line, the marks above and below not counted
+    asks = [_asked(n * (362 if n == 16 else 406)) + wr.CELL_MARGIN_TWIPS for n in need]
+    floor = width // 28
+    base = [floor + (ask - floor) * (width - 7 * floor) // (sum(asks) - 7 * floor) for ask in asks]
+    expected = [column + (width - sum(base)) * n // sum(need) for column, n in zip(base, need, strict=True)]
+    expected[-1] += width - sum(expected)
+    assert sum(asks) > width and _grid(out) == expected, _grid(out)
+    assert [w["message"].split(", falls shortest")[0] for w in result["warnings"]] == [
+        "line 1: the table's 7 columns may not all hold their longest word at this width; column 5, whose longest word is 16"
+        " characters long"], result["warnings"]
+    result, out = build(tmp_path, TWO_SHORT)
+    assert _grid(out) == [width // 7] * 7
+    assert [w["message"].split(", which")[0] for w in result["warnings"]] == [
+        "line 1: column 6 of the table may be narrower than its longest word, 16 characters long"], result["warnings"]
 
 
 def test_the_heading_above_the_contents_is_their_title_not_an_entry(tmp_path):

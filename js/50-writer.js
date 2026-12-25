@@ -151,11 +151,11 @@ const CELL_MARGIN_TWIPS = 216; // the two cell margins, which a cell's text does
 // in TH Sarabun New (writer.py's advance_milli says where the figures come from).
 const THAI_VOWEL_LETTERS = new Set("ฯะาำเแโใไๅๆ");
 // a Thai word of up to eight advancing letters, or a run of other characters of up to sixteen, is
-// held on one line (writer.py says why a longer Thai run asks for eight)
+// held on one line (writer.py says why a longer Thai run asks for eight, and what a Thai digit is)
 const UNBROKEN_THAI = 8;
 const UNBROKEN_OTHER = 16;
-const WORD_BREAK = /[ \t\n]+/;
-const THAI_RANGE = /[฀-๿]/;
+const RE_WORD = /[^ \t\n]+/g;
+const RE_THAI_RUN = /[\u0e01-\u0e3a\u0e40-\u0e4e]+/g;
 
 function advanceMilli(ch) {
   const o = ch.codePointAt(0);
@@ -170,25 +170,34 @@ function advanceMilli(ch) {
   return 500;
 }
 
-// The width in twips of the widest word in `text` — text between spaces or line breaks, its
-// first UNBROKEN_CHARS advancing characters — at `hp` half-points, and the word itself.
+// The width in twips of the widest word in `text` at `hp` half-points, and the word itself
+// (writer.py's widest_word says how a word is read).
 function widestWord(text, hp) {
+  const advances = [];
+  for (const c of text) {
+    advances.push(advanceMilli(c));
+    if (c.length === 2) advances.push(0); // its second unit, so that an index is one of the text
+  }
   let widest = 0;
   let word = "";
-  for (const token of text.split(WORD_BREAK)) {
-    let milli = 0;
-    let n = 0;
-    const cap = THAI_RANGE.test(token) ? UNBROKEN_THAI : UNBROKEN_OTHER;
-    for (const c of token) {
-      const a = advanceMilli(c);
-      if (a === 0) continue;
-      n += 1;
-      if (n > cap) break;
-      milli += a;
+  for (const m of text.matchAll(RE_WORD)) {
+    const pieces = [];
+    let start = m.index;
+    for (const thai of m[0].matchAll(RE_THAI_RUN)) {
+      const at = m.index + thai.index;
+      const end = at + thai[0].length;
+      if (advances.slice(at, end).filter((a) => a !== 0).length > UNBROKEN_THAI) {
+        pieces.push([start, at, UNBROKEN_OTHER], [at, end, UNBROKEN_THAI]);
+        start = end;
+      }
     }
-    if (milli > widest) {
-      widest = milli;
-      word = token;
+    pieces.push([start, m.index + m[0].length, UNBROKEN_OTHER]);
+    for (const [at, end, cap] of pieces) {
+      const milli = advances.slice(at, end).filter((a) => a !== 0).slice(0, cap).reduce((sum, a) => sum + a, 0);
+      if (milli > widest) {
+        widest = milli;
+        word = m[0];
+      }
     }
   }
   return [Math.floor((widest * hp * 10 + 500) / 1000), word];
@@ -781,10 +790,9 @@ class Writer {
     return out.join("");
   }
 
-  // Twips per column, filling the text width. `auto`: each column a quarter of an equal
-  // share, and the rest shared by the longest line of text the column holds.
-  // Twips per column, filling the text width (writer.py's column_widths says why a column is
-  // never narrower than its longest word under `auto`, and warns under `equal`).
+  // Twips per column, filling the text width. `auto`: each column a quarter of an equal share, or
+  // the width of its longest word where that is more, and the rest shared by the longest line of
+  // text the column holds (writer.py's column_widths says what the two warnings may promise).
   columnWidths(b) {
     const n = b.aligns.length;
     const width = this.textWidthTwips;
@@ -812,9 +820,10 @@ class Writer {
       const short = [...Array(n).keys()].filter((ci) => hold[ci] > share);
       if (short.length) {
         const ci = short.reduce((best, k) => (hold[k] - share > hold[best] - share ? k : best), short[0]);
-        this.layoutWarnings.push("line " + b.line + ": column " + (ci + 1) + " of the table is narrower than its" +
-          " longest word, " + codePointLength(word[ci]) + " characters long, which an application breaks inside the word;" +
-          " --table-widths auto gives the column its width");
+        this.layoutWarnings.push("line " + b.line + ": column " + (ci + 1) + " of the table may be narrower than its" +
+          " longest word, " + codePointLength(word[ci]) + " characters long, which an application then" +
+          " breaks inside the word; --table-widths auto shares the page by what each column needs;" +
+          " a smaller --table-size, --landscape or fewer columns help where that is not enough");
       }
       return new Array(n).fill(share);
     }
@@ -830,10 +839,10 @@ class Writer {
       sumBase = base.reduce((a, k) => a + k, 0);
       let ci = 0;
       for (let k = 1; k < n; k++) if (hold[k] - base[k] > hold[ci] - base[ci]) ci = k;
-      this.layoutWarnings.push("line " + b.line + ": the table's " + n + " columns cannot all hold their longest" +
+      this.layoutWarnings.push("line " + b.line + ": the table's " + n + " columns may not all hold their longest" +
         " word at this width; column " + (ci + 1) + ", whose longest word is " + codePointLength(word[ci]) +
-        " characters long, falls shortest of it, and an" +
-        " application breaks inside the word; a smaller --table-size, --landscape or fewer columns would hold it");
+        " characters long, falls shortest of it, and an application then breaks inside the word;" +
+        " a smaller --table-size, --landscape or fewer columns help");
     }
     const spare = width - sumBase;
     const total = need.reduce((a, k) => a + k, 0);

@@ -23,6 +23,7 @@ import time
 import pytest
 
 import parity
+from test_build import LONG_CODE, OVERFULL, REGISTER, TWO_SHORT, WORDS_MEASURED
 from test_markdown import (FENCES, HTML_OPENERS, LINKS_ON_PICTURES, LINKS_TO_ONE_ADDRESS, NUMBERED_UNDER_TEXT, REFUSED_BY_NAME,
                            WHERE_A_REFERENCE_IS_READ, fenced, titles_of)
 from test_markdown import AFTER_DEFINITIONS, AROUND_A_REFERENCE, DOT_APART_CASES, EQUATIONS, MARKED_LABELS, NOTES_IN_NOTES
@@ -583,6 +584,29 @@ def test_a_link_label_is_measured_in_characters_by_both():
     assert linked == [True] * 6 + [False] * 2 + [True] * 6 + [False] * 2 + [True] * 2 + [False] * 2, linked
     cases = [{"text": t, "args": []} for t in texts]
     _same([parity.py_build(c) for c in cases], parity.run_js(parity.js_build_request(cases)), cases)
+
+
+def test_the_width_a_column_asks_for_is_the_same():
+    """The tables of the generated corpus hold a few letters to a cell, so each word whose width
+    tests/test_build.py writes down is put to both here, in a column of its own beside one of
+    text: the same widths under `--table-widths auto`, to the byte."""
+    row = "| {} | ข้อความที่ยาวกว่าคำในช่องแรก และเขียนต่อไปอีกหนึ่งบรรทัด |\n"
+    tables = [{"text": row.format("ก") + "|---|---|\n" + row.format(word), "args": ["--table-widths", "auto"]} for word, _ in WORDS_MEASURED]
+    js = parity.run_js(parity.js_build_request(tables))
+    py = [parity.py_build(t) for t in tables]
+    _same(py, js, tables)
+    assert all(built["bytes"] for built in py)
+
+
+def test_the_warnings_on_the_widths_of_a_table_are_the_same():
+    """No table of the generated corpus or of the command line's runs has a word too wide for its
+    column, so each kind of warning is put to both here: the same words, and the same file."""
+    tables = [{"text": table, "args": ["--table-widths", widths]}
+              for table in (REGISTER, LONG_CODE, OVERFULL, TWO_SHORT) for widths in ("equal", "auto")]
+    js = parity.run_js(parity.js_build_request(tables))
+    py = [parity.py_build(t) for t in tables]
+    _same(py, js, tables)
+    assert [len(built["result"]["warnings"]) for built in py] == [1, 1, 1, 0, 1, 1, 1, 0]
 
 
 def test_html_openers_that_nothing_closes_are_read_in_a_moment_by_the_javascript():

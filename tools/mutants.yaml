@@ -4203,3 +4203,168 @@
     - tests/test_repair_reads_xml_as_xml.py::test_a_symbol_bullet_is_given_a_font_however_its_tag_is_written
   holds:
     - V35-123
+
+- id: a-thai-digit-is-a-letter-of-a-word
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    _THAI_RUN = re.compile("[\u0e01-\u0e3a\u0e40-\u0e4e]+")
+  replace: |-
+    _THAI_RUN = re.compile("[\u0e01-\u0e5b]+")
+  test:
+    - tests/test_build.py::test_a_number_in_thai_digits_is_no_thai_word
+  holds:
+    - V35-124
+
+- id: what-follows-a-phrase-is-not-measured
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    for at, end, cap in [*pieces, (start, m.end(), UNBROKEN_OTHER)]:
+  replace: |-
+    for at, end, cap in pieces or [(start, m.end(), UNBROKEN_OTHER)]:
+  test:
+    - tests/test_build.py::test_a_number_in_thai_digits_is_no_thai_word
+  holds:
+    - V35-124
+
+- id: js-a-thai-digit-is-a-letter-of-a-word
+  file: js/50-writer.js
+  find: |-
+    const RE_THAI_RUN = /[\u0e01-\u0e3a\u0e40-\u0e4e]+/g;
+  replace: |-
+    const RE_THAI_RUN = /[\u0e01-\u0e5b]+/g;
+  test:
+    - tests/test_js_parity.py::test_the_width_a_column_asks_for_is_the_same
+  holds:
+    - V35-124
+
+- id: equal-widths-promise-what-auto-may-not-give
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    --table-widths auto shares the page by what each column needs;
+  replace: |-
+    --table-widths auto gives the column its width;
+  test:
+    - tests/test_build.py::test_a_warning_on_widths_promises_nothing_the_next_build_may_not_give
+  holds:
+    - V35-125
+
+- id: js-equal-widths-promise-what-auto-may-not-give
+  file: js/50-writer.js
+  find: |-
+    --table-widths auto shares the page by what each column needs;
+  replace: |-
+    --table-widths auto gives the column its width;
+  test:
+    - tests/test_js_parity.py::test_the_warnings_on_the_widths_of_a_table_are_the_same
+  holds:
+    - V35-125
+
+- id: settings-reference-promises-a-column-its-word
+  file: skills/thai-docx/references/settings.md
+  find: |-
+    a column asks for the width of its longest word, as [tables.md](tables.md) counts one,
+  replace: |-
+    never narrower than a column's longest word,
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_no_page_promises_a_column_the_width_of_its_word
+  holds:
+    - V35-125
+
+- id: tables-reference-counts-a-picture
+  file: skills/thai-docx/references/tables.md
+  find: |-
+    A picture is not counted:
+  replace: |-
+    A picture is counted too:
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_a_picture_in_a_table_is_said_not_to_be_counted
+  holds:
+    - V35-126
+
+- id: the-column-that-falls-shortest-is-always-the-first
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    ci = max(range(n), key=lambda ci: hold[ci] - base[ci])
+  replace: |-
+    ci = 0
+  test:
+    - tests/test_build.py::test_the_column_shortest_of_its_word_is_the_one_named
+  holds:
+    - V35-127
+
+- id: under-equal-the-first-short-column-is-named
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    ci = max(short, key=lambda ci: hold[ci] - share)
+  replace: |-
+    ci = short[0]
+  test:
+    - tests/test_build.py::test_the_column_shortest_of_its_word_is_the_one_named
+  holds:
+    - V35-127
+
+- id: columns-with-too-little-room-get-equal-shares
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    base = [floor + (h - floor) * room // asked for h in base]
+  replace: |-
+    base = [width // n for h in base]
+  test:
+    - tests/test_build.py::test_the_column_shortest_of_its_word_is_the_one_named
+  holds:
+    - V35-127
+
+- id: an-upper-case-letter-is-as-narrow-as-a-lower-case-one
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    return 401
+  replace: |-
+    return 335
+  test:
+    - tests/test_build.py::test_a_number_in_thai_digits_is_no_thai_word
+  holds:
+    - V35-127
+
+- id: js-equal-widths-never-warn
+  file: js/50-writer.js
+  find: |-
+    if (short.length) {
+  replace: |-
+    if (false) {
+  test:
+    - tests/test_js_parity.py::test_the_warnings_on_the_widths_of_a_table_are_the_same
+  holds:
+    - V35-127
+
+- id: js-columns-with-too-little-room-get-equal-shares
+  file: js/50-writer.js
+  find: |-
+    base = base.map((h) => floor + Math.floor(((h - floor) * room) / asked));
+  replace: |-
+    base = base.map(() => Math.floor(width / n));
+  test:
+    - tests/test_js_parity.py::test_the_warnings_on_the_widths_of_a_table_are_the_same
+  holds:
+    - V35-127
+
+- id: js-the-column-that-falls-shortest-is-always-the-first
+  file: js/50-writer.js
+  find: |-
+    for (let k = 1; k < n; k++) if (hold[k] - base[k] > hold[ci] - base[ci]) ci = k;
+  replace: |-
+    for (let k = 1; k < 1; k++) ci = k;
+  test:
+    - tests/test_js_parity.py::test_the_warnings_on_the_widths_of_a_table_are_the_same
+  holds:
+    - V35-127
+
+- id: js-under-equal-the-first-short-column-is-named
+  file: js/50-writer.js
+  find: |-
+    const ci = short.reduce((best, k) => (hold[k] - share > hold[best] - share ? k : best), short[0]);
+  replace: |-
+    const ci = short[0];
+  test:
+    - tests/test_js_parity.py::test_the_warnings_on_the_widths_of_a_table_are_the_same
+  holds:
+    - V35-127
