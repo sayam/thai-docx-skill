@@ -182,6 +182,37 @@ def png(width: int, height: int) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)) + chunk(b"IEND", b"")
 
 
+def test_a_picture_the_build_refuses_is_refused_at_its_line(tmp_path):
+    """SKILL.md has the agent tell the user the line of a picture that is missing, and the refusal
+    of a picture was the one refusal of something in the Markdown that gave none. Every reason a
+    picture is refused for gives it, and the line is the picture's own: not the first of a
+    paragraph that runs over several, nor that of the definition a reference leads to."""
+    (tmp_path / "good.png").write_bytes(png(96, 40))
+    (tmp_path / "text.png").write_text("ไม่ใช่รูป", encoding="utf-8")
+    (tmp_path / "cut.png").write_bytes(png(96, 40)[:-12])
+    (tmp_path / "flat.png").write_bytes(png(0, 40))
+    (tmp_path / "huge.png").write_bytes(png(20001, 1))
+    (tmp_path / "folder.png").mkdir()
+    for src, said in (("missing.png", ": No such file or directory"), ("folder.png", ": Is a directory"),
+                      ("../out.png", " lies outside the Markdown file's directory; pass --allow-dir for its directory (ADR 0040 §4)"),
+                      ("https://example.org/p.png", ": remote images are not supported; only local PNG or JPEG files"),
+                      ("//host.invalid/p.png", ": a network path is never read (ADR 0040 §4)"),
+                      ("text.png", " is not a PNG or JPEG file (by its bytes, not its name)"),
+                      ("cut.png", " stops partway: a PNG ends with its IEND chunk and this one does not"),
+                      ("flat.png", " has no width or height"),
+                      ("huge.png", " is 20001 by 1 pixels; this skill writes none wider or taller than 20000")):
+        (tmp_path / "in.md").write_text(f"ก\n\n![ก](good.png)\nข ![ข]({src})\n", encoding="utf-8")
+        code, result = both(["build", "in.md", "out.docx"], tmp_path)
+        assert (code, result["error"], result.get("line")) == (2, "image '" + src + "'" + said, 4), result
+    for text, line in (("# ก\n\n## ![ข](no.png)\n", 3), ("| ก |\n|---|\n| 1 |\n| ![ข](no.png) |\n", 4),
+                       ("- ก\n- ข\n  ![ข](no.png)\n", 3), ("ก[^1]\n\n[^1]: ข\n    ![ข](no.png)\n\nค\n", 4),
+                       ("ก ![ข][r]\n\n[r]: no.png\n", 1)):
+        (tmp_path / "in.md").write_text(text, encoding="utf-8")
+        code, result = both(["build", "in.md", "out.docx"], tmp_path)
+        assert (code, result["error"], result.get("line")) == (2, "image 'no.png': No such file or directory", line), (text, result)
+    assert not (tmp_path / "out.docx").exists()
+
+
 def test_a_picture_is_fitted_to_the_page_and_never_to_nothing(tmp_path):
     (tmp_path / "tall.png").write_bytes(png(1, 20000))
     (tmp_path / "wide.png").write_bytes(png(20000, 1))
@@ -265,6 +296,8 @@ def test_grill_says_what_it_did_not_read(tmp_path):
 def test_grill_asks_in_the_language_most_of_the_words_are_in(tmp_path):
     assert both(["grill", "--said", "thai-docx grill for a doc titled รายงาน"], tmp_path)[1]["language"] == "en"
     assert both(["grill", "--said", "ขอ thai-docx grill หน่อย"], tmp_path)[1]["language"] == "th"
+    assert both(["grill", "--said", "thai-docx grill รายงาน report"], tmp_path)[1]["language"] == "th", "one word of each: a tie"
+    assert both(["grill", "--said", "thai-docx grill"], tmp_path)[1]["language"] == "en", "no word of either"
 
 
 # --- the review of 0.3.0: what the writer put where -------------------------------------------

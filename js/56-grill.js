@@ -55,7 +55,8 @@ function grillPlain(message) {
 }
 
 // The language the questions are asked in: the one most of the user's words are in, the phrase
-// aside — Thai on a tie. One Thai title in an English request is not a Thai request.
+// aside — Thai on a tie, English where there is no word to count, as in the phrase alone. One
+// Thai title in an English request is not a Thai request.
 function grillLanguage(message) {
   let said = grillPlain(message);
   const at = GRILL_PHRASE.exec(said);
@@ -134,11 +135,14 @@ function grillSame(a, b) {
 }
 
 // The flags that make a choice true against the settings in force: nothing for what already
-// holds, `--default` for a setting going back to its default, its flag otherwise.
+// holds, `--default` for a setting going back to its default, its flag otherwise. A setting the
+// start holds that needs one going back goes back with it (grill.py says why).
 function grillArgs(chosen, now) {
   const changed = {};
   for (const [k, v] of Object.entries(chosen)) if (!grillSame(v, now[k])) changed[k] = v;
-  const reset = Object.keys(changed).filter((k) => grillSame(changed[k], DEFAULTS[k]));
+  let reset = Object.keys(changed).filter((k) => grillSame(changed[k], DEFAULTS[k]));
+  reset = reset.concat(SETTINGS.filter((s) => reset.includes(s.needs) && !has(chosen, s.key) && !grillSame(now[s.key], s.default))
+    .map((s) => s.key));
   const kept = {};
   for (const [k, v] of Object.entries(changed)) if (!reset.includes(k)) kept[k] = v;
   const out = profileAsFlags(kept);

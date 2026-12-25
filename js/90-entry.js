@@ -407,7 +407,14 @@ function nodeRepair(argv) {
     const [remaining, omitted] = listed(before.findings);
     result.remaining = remaining;
     if (omitted.length) result.remaining_omitted = omitted;
-    result.error = "nothing here is a repair this version makes; the findings say what is wrong";
+    if (left.length) {
+      const [warnings, warningsOmitted] = listed(left);
+      result.warnings = warnings;
+      if (warningsOmitted.length) result.warnings_omitted = warningsOmitted;
+    }
+    // what is wrong in a part left as it came may well be what this version repairs elsewhere
+    result.error = (left.length ? "nothing was repaired: each part the warnings name is left as it came"
+      : "nothing here is a repair this version makes") + "; the findings say what is wrong";
     process.stdout.write(pyDumps(result) + "\n");
     return 2;
   }

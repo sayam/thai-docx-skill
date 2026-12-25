@@ -6,6 +6,8 @@ profile it starts from, the name it saves to, and what each answer means against
 
 from __future__ import annotations
 
+import functools
+import itertools
 import json
 import pathlib
 import subprocess
@@ -14,6 +16,7 @@ import sys
 import pytest
 
 from thai_docx import grill as g
+from thai_docx import profiles as pf
 from thai_docx import settings as st
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -126,6 +129,73 @@ def test_the_answers_run_as_next_says_give_the_settings_chosen(home):
     # the same answers without saving: the start profile, less what --default takes back
     once = run("build", "in.md", "c.docx", "--profile", "thesis", *args)
     assert once["sha256"] == spelled_out["sha256"] and once["settings"]["toc"] is False
+
+
+def answer_sets(asked: dict, now: dict):
+    """Every way to answer the questions that set a setting — each with one of its fixed choices,
+    or left alone — as (the args of the answers, in question order; the settings a build then
+    holds). A choice that holds already is its question left alone, the same command, and is
+    taken once. A build then holds what the answers name and every other setting as the start had
+    it — but one that needs a setting the answers put back to its default: the build takes it
+    only with that setting, so it is at its default too."""
+    registry = {q["key"]: q for q in st.QUESTIONS}
+    per_question = []
+    for said in asked["questions"]:
+        fixed = [(c["set"], a["args"]) for c, a in zip(registry[said["key"]]["choices"], said["choices"], strict=True)
+                 if "set" in c and not a["current"]]
+        if fixed:
+            per_question.append([({}, [])] + fixed)
+    for answers in itertools.product(*per_question):
+        held = dict(now)
+        for chosen, _args in answers:
+            held.update(chosen)
+        for s in st.SETTINGS:
+            needed = s.get("needs")
+            if needed in st.DEFAULTS and g._same(held[needed], st.DEFAULTS[needed]):
+                held[s["key"]] = s["default"]
+        yield [a for _chosen, args in answers for a in args], held
+
+
+# Where an interview starts — the defaults, the profile the skill ships, one a user began from
+# it as references/profiles.md says, and one with page numbers and nothing that needs them: the
+# name, the flags `profile save` makes it from, and what a "no" to page numbers then takes.
+STARTS = (
+    (None, None, []),
+    ("thesis", None, ["--default", "page_numbers,page_number_on_first"]),
+    ("thesis-mine", ["--from", "thesis", "--font", "Angsana New"], ["--default", "page_numbers,page_number_on_first"]),
+    ("numbered", ["--page-numbers", "--toc"], ["--default", "page_numbers"]),
+)
+
+
+@pytest.mark.parametrize("start, made_from, no_page_numbers", STARTS)
+def test_every_set_of_answers_gives_args_the_build_takes_and_they_make_the_answers_true(start, made_from, no_page_numbers,
+                                                                                         tmp_path, monkeypatch):
+    """ADR 0029: a choice's args are the exact flags that make it true against the start. The
+    profile the skill ships shows no page number on a section's first page, which the build takes
+    only with page numbers; a "no" to page numbers gave `--default page_numbers` alone, and
+    `build` and `profile save` refused the args the command itself had handed out — from that
+    profile and from every profile a user made from it (E-01, outside review, 2026-12-25). Every set of
+    answers goes where `build` puts its arguments, and the setting that needs page numbers goes
+    back with them only where the start holds it."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    if made_from is not None:
+        assert run("profile", "save", start, *made_from)["ok"]
+    base = ["--profile", start] if start else []
+    asked = g.run(["--said", "thai-docx grill" + (" from " + start if start else "")])
+    assert asked["ok"] and (asked["start"] is None) is (start is None)
+    now = st.parse_args(pf.expand(base + ["in.md", "out.docx"])[0])[0]
+    monkeypatch.setattr(pf, "load", functools.cache(pf.load))  # read once: the sweep is of arguments, not of the disk
+    answered = list(answer_sets(asked, now))
+    assert len(answered) >= 1296, "eight questions, each answered every way it can be"
+    for args, held in answered:
+        try:
+            opts = st.parse_args(pf.expand(base + args + ["in.md", "out.docx"])[0])[0]
+        except (st.BuildError, pf.ProfileError) as exc:
+            pytest.fail(f"from {start}: the build refuses the args of the answers, {args}: {exc.what}")
+        assert all(g._same(opts[key], held[key]) for key in st.DEFAULTS), (start, args)
+    assert _choice(asked, "page-numbers", "a")["args"] == no_page_numbers
 
 
 def test_a_message_the_command_did_not_see_is_no_message():

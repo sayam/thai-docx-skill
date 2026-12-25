@@ -155,7 +155,7 @@ def test_autolinks_and_bare_urls():
 
 def test_image_alt_is_plain_text():
     doc = md.parse("![a **b**](p.png)")
-    assert doc.blocks[0]["inlines"] == [{"t": "image", "src": "p.png", "alt": "a b"}]
+    assert doc.blocks[0]["inlines"] == [{"t": "image", "src": "p.png", "alt": "a b", "line": 1}]
 
 
 NOT_WRITTEN = "line %d: the link on the image '%s' is not written, only the picture; it led to %s"
@@ -184,7 +184,47 @@ def test_a_link_wrapped_round_a_picture_is_named_where_it_is_not_written():
 
 def test_reference_style_image_is_an_image_not_a_bang_and_a_link():
     doc = md.parse("![alt][pic]\n\n[pic]: p.png")
-    assert doc.blocks[0]["inlines"] == [{"t": "image", "src": "p.png", "alt": "alt"}]
+    assert doc.blocks[0]["inlines"] == [{"t": "image", "src": "p.png", "alt": "alt", "line": 1}]
+
+
+# where a picture may stand, and the line each one opens on
+PICTURES_AT_THEIR_LINES = [
+    ("ก\n\n![ก](p.png)", [3]),
+    ("ก\n\nข\nค ![ก](p.png)\nง\n![ข](q.png) ![ค](p.png)", [4, 6, 6]),  # in a paragraph of several lines, its own
+    ("ก\n\n![คำอธิบาย\nสองบรรทัด](p.png) ![ก\n![ใน](q.png)](p.png)", [3, 4]),
+    ("![ก][r]\n![r]\n\n[r]: p.png", [1, 2]),  # where it stands, not where its address does
+    ("# ![ก](p.png)\n\nข\n![ข](q.png)\n---", [1, 4]),
+    ("| ก | ข |\n|---|---|\n| 1 | ![ก](p.png) |\n| ![ข](q.png) | 2 |", [3, 4]),
+    ("- ก\n\n  ข\n  ![ก](p.png)\n\n> ก\n> **![ข](q.png)**\n\n- [ ] ![ค](p.png)", [4, 7, 9]),
+    ("ก[^1]\n\n[^1]: ข\n    ![ก](p.png)", [4]),
+    ("---\ntitle: ก\n---\n\n[![ก](p.png)](https://e.x/)", [5]),
+]
+
+
+def lines_of_pictures(read: dict) -> list[int | None]:
+    """The line of every picture in a tree, as parity.py_ast gives it, footnotes last."""
+    found: list[int | None] = []
+
+    def walk(node) -> None:
+        if isinstance(node, (list, tuple)):
+            for one in node:
+                walk(one)
+        elif isinstance(node, dict):
+            if node.get("t") == "image":
+                found.append(node.get("line"))
+            for value in node.values():
+                walk(value)
+
+    walk([read["blocks"], read["footnotes"]])
+    return found
+
+
+def test_a_picture_carries_the_line_it_opens_on():
+    """What refuses a picture is the writer, which reads it from the disk and sees a tree, not the
+    Markdown: the line it names is the one the parser left on the picture."""
+    for text, lines in PICTURES_AT_THEIR_LINES:
+        doc = md.parse(text)
+        assert lines_of_pictures({"blocks": doc.blocks, "footnotes": list(doc.footnotes.items())}) == lines, text
 
 
 def test_allowed_html_inline_tags():

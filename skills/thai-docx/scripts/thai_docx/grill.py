@@ -73,7 +73,8 @@ def plain(message: str) -> str:
 
 def language(message: str) -> str:
     """The language the questions are asked in: the one most of the user's words are in, the
-    phrase aside — Thai on a tie. One Thai title in an English request is not a Thai request."""
+    phrase aside — Thai on a tie, English where there is no word to count, as in the phrase
+    alone. One Thai title in an English request is not a Thai request."""
     at = PHRASE.search(plain(message))
     said = plain(message)
     said = said[:at.start()] + said[at.end():] if at else said
@@ -170,9 +171,13 @@ def _same(a, b) -> bool:
 
 def _args(chosen: dict, now: dict) -> list[str]:
     """The flags that make a choice true against the settings in force: nothing for what
-    already holds, `--default` for a setting going back to its default, its flag otherwise."""
+    already holds, `--default` for a setting going back to its default, its flag otherwise.
+    A setting the start holds that needs one going back goes back with it: the build takes it
+    only with that setting, and refuses the profile left holding it alone."""
     changed = {k: v for k, v in chosen.items() if not _same(v, now[k])}
     reset = [k for k in changed if _same(changed[k], st.DEFAULTS[k])]
+    reset += [s["key"] for s in st.SETTINGS
+              if s.get("needs") in reset and s["key"] not in chosen and not _same(now[s["key"]], s["default"])]
     out = pf.as_flags({k: v for k, v in changed.items() if k not in reset})
     return out + (["--default", ",".join(reset)] if reset else [])
 
