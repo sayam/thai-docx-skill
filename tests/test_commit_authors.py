@@ -210,3 +210,19 @@ def test_a_sign_off_by_somebody_who_never_handled_the_commit_is_named(repo):
     assert red.returncode == 1 and "<bot@example.invalid>, who neither wrote nor committed it" in red.stdout
     _commit(repo, "fix: rebased", f"{SIGNED}\nSigned-off-by: {OTHER[0]} <{OTHER[1]}>", committer=OTHER)
     assert _run(repo, "HEAD~1..HEAD").returncode == 0, "the committer who applied it may sign"
+
+
+@pytest.mark.parametrize("line", [
+    "signed-off-by: Some Tool <bot@example.invalid>",
+    "SIGNED-OFF-BY: Some Tool <bot@example.invalid>",
+    "Signed-off-by: Some Tool",
+    "Signed-off-by: Some Tool (bot@example.invalid)",
+    "Signed-off-by:Some Tool <bot@example.invalid>",
+    "Signed-off-by: Some Tool <bot@example.invalid> (automated)",
+])
+def test_a_sign_off_in_another_shape_is_named(line):
+    """git reads a trailer's key in any case, and a page that shows the commit shows the line as a
+    sign-off; the checks read the one shape `git commit -s` writes, so a second one went through."""
+    problems = lint_commit_authors.check_author(SIGNER[1], f"fix: a thing\n\n{SIGNED}\n{line}", SIGNER[1])
+    assert len(problems) == 1 and line in problems[0], problems
+    assert lint_commit_authors.check_author(SIGNER[1], f"fix: a thing\n\n{line}\n\n{SIGNED}", SIGNER[1]) == [], "text, above the trailers"
