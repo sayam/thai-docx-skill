@@ -30,6 +30,10 @@ after the coverage report, and `release-check` runs it at the tag — so a mutan
 seen before a tag, which cannot be moved (`.github/workflows/gates.yml`, `release.yml`;
 `tests/test_mutants.py` holds the list to its shape and the runner to its verdicts).
 
+> **Later (2026-12-26):** the list outgrew the job. It is dealt into eight parts that run side by side,
+> in a job of their own (`mutants`, and `release-mutants` at the tag; `tools/run_mutants.py --part N/M`),
+> and `tests` and `release-check`, which decide, pass only when every part has.
+
 What the list holds, and how it grows:
 
 1. It began with the mutants the reviews of 0.2.0 planted by hand — the limits at their values,

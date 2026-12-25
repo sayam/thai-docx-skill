@@ -120,7 +120,7 @@ the rest is marked `export-ignore` (`docs/adr/0018`).
   `tools/mutants.yaml` (the file, the text to find there once, the text to put in its place, the
   test, and the ledger row or gate it holds), so it is planted and goes red again on every pull
   request and at the tag (`docs/adr/0042`). `python3 tools/run_mutants.py` runs the list,
-  `--only ID` the row you are writing.
+  `--only ID` the row you are writing; the workflows run it in eight parts, `--part N/8`.
 - **A fixed finding is a row, and a `Fixed` line names its test.** Add the finding to
   `tests/regressions.yaml` with its class and its test, and name the test in the changelog's
   `### Fixed` line as `tests/<file>.py::<test>` — a fault is closed by what holds it closed, not

@@ -254,6 +254,10 @@ supplies as `check` shows one, and `profile list` lists at most a hundred rows o
 `check` says a font's name that begins or ends with a space; the tag check reads `PROMPT.th.md`;
 and `SKILL.md` says a setting asked for without a value takes its default and the answer after a
 repair passes on the warnings `repair` gives.
+- The mutant list runs in eight parts side by side, on a pull request and at the tag: with a row for
+  every finding it takes longer than the job that ran it was given. `tools/run_mutants.py --part N/M`
+  runs one part; `tests` and `release-check` pass only when every part has
+  (`tests/test_mutants.py::test_the_list_runs_on_every_pull_request_and_at_the_tag`).
 
 ### Changed
 

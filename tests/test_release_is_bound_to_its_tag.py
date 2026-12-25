@@ -77,7 +77,9 @@ def release_faults(text: str) -> list[str]:
     def said(step: dict) -> str:
         return str(step.get("run", "")) + " " + str(step.get("uses", ""))
 
-    check = " ".join(said(s) for s in steps("release-check"))
+    if jobs.get("release-check", {}).get("needs") != "release-mutants":
+        out.append("release-check does not wait for every mutant")
+    check = " ".join(said(s) for job in ("release-mutants", "release-check") for s in steps(job))
     # every command a pull request's gates run, but the commit lint (a pull request's range of
     # commits, which a tag has not) and the newest runtimes (run on every push to main)
     gates = yaml.safe_load(GATES)["jobs"]
@@ -86,6 +88,8 @@ def release_faults(text: str) -> list[str]:
             continue
         for step in job.get("steps", []):
             command = said(step).strip()
+            if command == 'test "$MUTANTS" = success':  # there `needs` says it: a job skipped stops the archive
+                continue
             if command and not str(step.get("uses", "")).startswith(("actions/", "docker://")) and command not in check:
                 out.append("release-check does not run: " + command)
     if "osv-scanner" not in check:
@@ -119,11 +123,12 @@ def test_a_release_that_skips_its_gates_is_named():
     """The mutations of F-01, each one caught."""
     mutations = {
         "    needs: release-check\n": "",
+        "    needs: release-mutants\n": "",
         '        run: python3 tools/package_skill.py --tag "$TAG"\n': '        run: "true"\n',
         "permissions:\n  contents: read\n": "permissions:\n  contents: write\n",
         '            echo "a tampered archive verified — the verifier reads nothing"; exit 1': '            echo "x"; exit 0',
         "      - run: python3 -m coverage run -m pytest -q tests\n": "      # - run: python3 -m coverage run -m pytest -q tests\n",
-        "      - run: python3 tools/run_mutants.py\n": "      # - run: python3 tools/run_mutants.py\n",
+        '      - run: python3 tools/run_mutants.py --part "$PART"\n': '      - run: python3 tools/run_mutants.py --help\n',
         '      - name: the run is on the tag it builds\n': '      - name: the run is on the tag it builds\n        if: false\n',
         '      - name: the tag is annotated and signed with a key the account lists\n':
             '      - name: the tag is annotated and signed with a key the account lists\n        if: false\n',

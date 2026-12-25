@@ -36,11 +36,12 @@ PASTED = re.compile(r"\$\{\{(?!\s*steps\.[\w-]+\.outputs\.[\w-]+\s*\}\})")
 
 TAG_COMMIT = 'test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$TAG^{commit}")"'
 DOCTOR = "python3 tools/gates_doctor.py"
+ALWAYS = "${{ !cancelled() }}"
 LINTS = ["python3 -m ruff check --no-cache skills/thai-docx/scripts tools tests",
          "tests/js/node_modules/.bin/eslint --config tests/js/eslint.config.cjs js"]
 SUITE = ["python3 -m coverage run -m pytest -q tests",
-         "python3 -W error -m coverage combine -q && python3 -m coverage report",
-         "python3 tools/run_mutants.py"]
+         "python3 -W error -m coverage combine -q && python3 -m coverage report"]
+MUTANTS = 'python3 tools/run_mutants.py --part "$PART"'
 OSV = ("docker://ghcr.io/google/osv-scanner-action",
        {"entrypoint": "osv-scanner",
         "args": "scan source --lockfile=requirements.txt:requirements/dev.txt --lockfile=tests/js/package-lock.json"})
@@ -48,7 +49,8 @@ OSV = ("docker://ghcr.io/google/osv-scanner-action",
 DECIDES = {
     "scans": [DOCTOR],
     "commits": [f'python3 tools/{tool}.py --range "$range"' for tool in ("lint_commits", "lint_commit_authors", "lint_credit_lines")],
-    "tests": SUITE,
+    "tests": ['test "$MUTANTS" = success', *SUITE],
+    "mutants": [MUTANTS],
     "tests-newest": ["python3 -m pytest -q tests"],
     "lint": LINTS,
     "deps": [OSV],
@@ -56,6 +58,7 @@ DECIDES = {
     "codeql": [("github/codeql-action/init", {"languages": "python, javascript-typescript, actions", "queries": "security-extended",
                                               "config": "paths-ignore:\n  - tests/js/node_modules\n"}),
                ("github/codeql-action/analyze", {})],
+    "release-mutants": [TAG_COMMIT, MUTANTS],
     "release-check": [TAG_COMMIT, DOCTOR, *LINTS, *SUITE, OSV],
     "release-archive": [TAG_COMMIT, 'python3 tools/package_skill.py --tag "$TAG"'],
 }
@@ -129,7 +132,9 @@ def undecided(texts: dict[str, str]) -> list[str]:
            if events(flows.get(name, {})) != wanted]
     for name, wanted in DECIDES.items():
         job = jobs.get(name, {})
-        run = [] if {"if", "continue-on-error"} & set(job) else [command for step in job.get("steps", []) for command in commands(step)]
+        # a job that runs whatever came of the one it waits for is not one that a condition leaves out
+        left_out = "continue-on-error" in job or job.get("if", ALWAYS) != ALWAYS
+        run = [] if left_out else [command for step in job.get("steps", []) for command in commands(step)]
         out += [f"job {name} does not run {command}" for command in wanted if command not in run]
     return out
 
@@ -259,7 +264,10 @@ def _run(command: str) -> str:
     # a step made unable to fail its job
     ("gates.yml", _run(SUITE[0]), _run(SUITE[0]) + "        continue-on-error: true\n", "job tests does not run " + SUITE[0]),
     ("release.yml", _run(SUITE[0]), _run(SUITE[0]) + "        continue-on-error: true\n", "job release-check does not run " + SUITE[0]),
-    ("release.yml", _run(SUITE[2]), _run(SUITE[2]) + "        if: false\n", "job release-check does not run " + SUITE[2]),
+    ("release.yml", _run(MUTANTS), _run(MUTANTS) + "        if: false\n", "job release-mutants does not run " + MUTANTS),
+    ("gates.yml", _run(MUTANTS), _run(MUTANTS + " || true"), "job mutants does not run " + MUTANTS),
+    ("gates.yml", "        run: test \"$MUTANTS\" = success\n", "        run: test -n \"$MUTANTS\"\n", "job tests does not run test "),
+    ("gates.yml", "    if: ${{ !cancelled() }}\n", "    if: ${{ success() }}\n", "job tests does not run "),
     ("gates.yml", _run(DOCTOR), _run(DOCTOR + " || true"), "job scans does not run " + DOCTOR),
     ("release.yml", _run(DOCTOR), _run(DOCTOR + " || true"), "job release-check does not run " + DOCTOR),
     ("gates.yml", _run("python3 -m pytest -q tests"), _run("python3 -m pytest -q tests || true"), "job tests-newest does not run "),

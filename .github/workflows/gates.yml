@@ -56,11 +56,45 @@ jobs:
           python3 tools/lint_commit_authors.py --range "$range"
           python3 tools/lint_credit_lines.py --range "$range"
 
+  # Every mutant in tools/mutants.yaml is killed by the test it names (ADR 0042): a C1 test is shown
+  # to fail here on every change, not once by hand when the fix was made. The list is dealt into
+  # parts that run side by side; `tests` below, which a merge needs, passes only if each of them did.
+  mutants:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+      - run: python3 -m pip install --require-hashes -r requirements/dev.txt
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: tests/js
+      - run: python3 tools/run_mutants.py --part "$PART"
+        env:
+          PART: ${{ matrix.part }}
+
   # Runs the suite on the oldest Python the skill promises (ADR 0008).
   tests:
+    # a job skipped because one it needs failed counts as passed to a merge, so this one runs and fails
+    needs: mutants
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      - name: every part of the mutant list passed
+        run: test "$MUTANTS" = success
+        env:
+          MUTANTS: ${{ needs.mutants.result }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -78,9 +112,6 @@ jobs:
       # and a data file combine cannot read fails the job, not a warning that loses its lines
       - run: python3 -m coverage run -m pytest -q tests
       - run: python3 -W error -m coverage combine -q && python3 -m coverage report
-      # every mutant in tools/mutants.yaml is killed by the test it names (ADR 0042): a C1 test is
-      # shown to fail here on every change, not once by hand when the fix was made
-      - run: python3 tools/run_mutants.py
 
   # And on the newest the skill promises: the docs say Python 3.11 or later and Node 22 or later,
   # and a newer runtime's expat, zlib or Unicode tables are where the two ends part (ADR 0017).
