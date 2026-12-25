@@ -134,7 +134,8 @@ It stops rather than writes a file it is unsure of, and names the line — for a
 - a footnote defined but never referenced, or defined twice; a table row with more cells than its
   header; region comments out of order or twice;
 - an image that is missing, remote, not PNG or JPEG, not whole, wider or taller than 20,000
-  pixels, outside the Markdown's folder (unless `--allow-dir` names one), or too large for a .docx;
+  pixels, outside the Markdown's folder (unless `--allow-dir` names one), too large for a .docx, or
+  the very file named as the output;
 - a front matter declaration or a flag value outside what [settings.md](settings.md) allows.
 
 ## What only warns

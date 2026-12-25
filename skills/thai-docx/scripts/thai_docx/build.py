@@ -194,11 +194,13 @@ def _inside(path: str, directory: str) -> bool:
     return path == directory or path.startswith(directory if directory.endswith(os.sep) else directory + os.sep)
 
 
-def image_reader(md_dir: str, allow_dirs: list[str], at_root: bool = False):
+def image_reader(md_dir: str, allow_dirs: list[str], at_root: bool = False, out_path: str | None = None):
     """`read(src)` for the writer. A Markdown file at the filesystem's root allows no picture by
     where it stands — that would be every picture on the machine, which `--allow-dir /` is refused
     for (the review of 0.3.0, D-17). The pictures read add up to at most a package's size, and the
-    one that crosses it is named before the rest are read (D-15)."""
+    one that crosses it is named before the rest are read (D-15). A picture is an input the build
+    learns of only here, so an `out_path` that would be the end of one is refused here: the
+    document is not written until every picture is read."""
     roots = allow_dirs if at_root else [md_dir] + allow_dirs
     seen: set[str] = set()
     total = [0]
@@ -219,6 +221,9 @@ def image_reader(md_dir: str, allow_dirs: list[str], at_root: bool = False):
                                  " filesystem's root, which allows no picture by itself; pass --allow-dir for its directory"
                                  " (ADR 0040 §4)")
             raise BuildError("image '" + src + "' lies outside the Markdown file's directory; pass --allow-dir for its directory (ADR 0040 §4)")
+        refused = None if out_path is None else over_input("the picture", path, out_path)
+        if refused is not None:
+            raise BuildError("image '" + src + "': " + refused)
         try:
             data = package.read_regular(path, MAX_IMAGE)
         except OSError as exc:
@@ -287,7 +292,7 @@ def build(md_path, out_path, opts: dict, allow_dirs: list, profile: str | None =
         result["error"] = "--allow-dir names the filesystem's root, which would allow every picture on the machine"
         return result
     md_dir = _parent(resolved, _split_root(resolved)[0])
-    reader = image_reader(md_dir, allowed, at_root=md_dir == _split_root(md_dir)[0])
+    reader = image_reader(md_dir, allowed, at_root=md_dir == _split_root(md_dir)[0], out_path=out_path)
     outcome, data = build_text(text, opts, reader)
     result.update(outcome)
     if data is None:

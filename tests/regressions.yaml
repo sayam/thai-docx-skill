@@ -1982,3 +1982,18 @@
   test:
     - tests/test_js_parity.py::test_neither_language_is_asked_what_a_space_a_letter_or_a_digit_is
     - tests/test_js_parity.py::test_the_reading_catches_each_old_form_put_back
+
+- id: V35-36
+  what: "an output path that was a picture the Markdown shows had the build replace that picture with the document, and one whose OUT.partial was the picture had it removed, both answered ok: the output was compared with the Markdown alone"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_what_a_command_takes.py::test_a_picture_the_build_reads_is_never_its_output
+    - tests/test_js_parity.py::test_command_line_is_the_same
+
+- id: V35-37
+  what: "`profile save NAME --from NAME`, to change a setting of a profile, dropped the title, description, version, source and maintainer its owner had written in the file, and said only that the profile was replaced"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_what_a_command_takes.py::test_a_profile_saved_over_itself_keeps_what_its_owner_wrote_about_it

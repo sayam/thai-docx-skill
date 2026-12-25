@@ -265,7 +265,8 @@ remote (a URL; a drive path such as `C:\…` is a path, and read as one), is wid
 Markdown's own directory unless `--allow-dir` names one — through at most 40 symbolic links; a
 Markdown file at the filesystem's root allows no picture by where it is; an image path, or a link
 to one, that begins with two separators (`//host/…`, `\\host\…`), which is a network share on
-Windows and is never looked up; pictures that together pass 64 MiB, named at the one that crosses; a table row
+Windows and is never looked up; pictures that together pass 64 MiB, named at the one that crosses; a
+picture that is the output itself, or stands at its `.partial`; a table row
 with more cells than its header; region comments out of order or twice; a front-matter or flag
 value outside its range; a caption label holding `%`, `"` or `\`, or a table or figure label
 holding a space under `--auto-numbering` (Word's counter takes one word); margins, an indent or a
@@ -301,10 +302,10 @@ inch, whose caption takes the text width; `--thai-language`, `--table-size`, `--
 `--heading-numbers` where the document has nothing for it, which reached no run, table, number or
 heading.
 
-**`build` overwrites the output path without asking** — any path but the Markdown's own and that of
-the profile it was given. Give a new name to keep the old file. The file is written as `OUT.partial`
-first, and what a run stopped halfway left under that name is removed; the Markdown or the profile
-there is refused, never removed.
+**`build` overwrites the output path without asking** — any path but that of a file it reads: the
+Markdown, a picture the Markdown shows, the profile it was given. Give a new name to keep the old
+file. The file is written as `OUT.partial` first, and what a run stopped halfway left under that name
+is removed; a file the build reads there is refused, never removed.
 
 **`repair` and `profile export` overwrite the path they write too, without asking** — `repair` any
 OUT but the file it was given, `profile export` the path typed, or `./NAME.json` when none is. None
