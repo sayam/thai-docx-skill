@@ -42,10 +42,12 @@ footnotes.
 
 **Markdown made from text that already exists** — an HTML page, a report typed elsewhere — needs
 CommonMark's own escapes, and nothing of this skill's: a paragraph that opens with `1.` or `1)`
-and a space is a list; `#`, `>`, `-` or `+` at the start of a line opens a heading, a quotation
-or a list; `*`, `_`, `[`, `]`, `<` and `` ` `` inside the text may open formatting. A backslash
-before the character (`1\.`, `\*`, `\<`) keeps it text, and `|` inside a table cell is `\|`.
-The build reads what CommonMark reads, and changes none of it.
+and a space is a list, written `1.` either way; `#`, `>`, `-`, `+` or `*` at the start of a line opens
+a heading, a quotation or a list; a line of `---` or `===` just under a line of text makes that line a
+heading, so put a blank line between; four spaces or a tab before a paragraph, after a blank line,
+make it code, so take them off; `*`, `_`, `[`, `]`, `<` and `` ` `` inside the text may open
+formatting. A backslash before the character (`1\.`, `\*`, `\<`) keeps it text, and `|` inside a
+table cell is `\|`. The build reads what CommonMark reads, and changes nothing else of it.
 
 A line break inside a paragraph between two Thai characters joins them with no space, so a line
 wrapped at a space between them loses that space: `นายสมชาย` and `ใจดี` on two lines are
@@ -71,7 +73,8 @@ will not find the long form.
 The Thai in the text is read in Unicode's composed form (NFC) before anything else, as the two
 implementations must agree on it. That changes one thing: marks typed in another order on one
 letter are put in the canonical one — a tone mark typed before `ุ` or `ู` comes after it. The
-letters, and what a reader sees, are the same. Text that is not Thai is left exactly as typed.
+letters, and what a reader sees, are the same. Text that is not Thai is left exactly as typed. A
+label, a header or a footer given by a flag or a profile is read so too; a font's name is not.
 
 A link's title (`[text](url "title")`) is written as the tip Word shows when the link is pointed
 at, and a picture's (`![alt](p.png "title")`) as the picture's title beside its alternative text.
@@ -82,7 +85,8 @@ more than 100 deep. Nothing is dropped silently.
 **Where this reading and GitHub's differ, on purpose.** GitHub drops or bends these; the build
 stops and names the line: a comment never closed, or text after a comment on its line; a table
 row with more cells than its header — a `|` inside `` `code` `` in a table is written `\|`; a
-footnote defined twice or never referenced; `<?…?>`, `<!DOCTYPE …>`, `<![CDATA[…]]>`. A
+footnote defined twice or never referenced; a reference to a footnote in a footnote's own text,
+since a .docx cannot hold one inside another; `<?…?>`, `<!DOCTYPE …>`, `<![CDATA[…]]>`. A
 non-breaking space at the edge of a paragraph is kept, as CommonMark says. In a bare address
 GitHub reads the source as written: an entity inside one is written as the character it stands
 for, and `*` or `~` inside one may be read as formatting instead. A link's label may hold 999

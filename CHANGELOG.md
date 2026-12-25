@@ -596,6 +596,109 @@ before two applications were read; the exception and what is owed are in
   up by the whole path to it, so a path of 450 KB took 10 seconds in Python and more than 40 in
   Node to be told `cannot be read`, the words it still gets
   (`tests/test_what_a_command_takes.py::test_a_path_no_system_opens_is_not_looked_up`).
+- An equation between `$$` ends where it is closed, and the document goes on after it. The build took
+  for its end only a line holding `$$` alone, or a `$$…$$` with nothing after it, so `$$x^2$$, as shown`,
+  `\end{aligned}$$` at the end of the last line and `$$ (1)`, and a line of text that opens with `$$$`,
+  each turned everything below them — headings, lists, tables — into lines of code, in a file
+  answered `ok`. The first `$$` after the one that opened it ends an equation now: on lines of its
+  own it is the block of code it was, on a line with words it is read within the line, and words
+  after the closing `$$` of a block are a paragraph. An equation in the two forms that were read
+  right gives the same bytes as before
+  (`tests/test_markdown.py::test_an_equation_ends_where_it_is_closed_and_the_document_goes_on`,
+  `tests/test_js_parity.py::test_an_equation_ends_at_the_same_place`).
+- A footnote that refers to a footnote in its own text stops the build, with the line and the two
+  labels. `[^2]: ดูเชิงอรรถ [^1]` was written as it reads, a reference inside `word/footnotes.xml`; a
+  .docx has no place for one, so LibreOffice opened nothing of the file, while `build` and `check`
+  answered `ok`, and a note that only another note named was on no page. The refusal says what to
+  do: name the note in words. `references/markdown.md`, `references/specs.md` and
+  `references/limits.md` §9 say so, among the places where the build stops and GitHub does not
+  (`tests/test_markdown.py::test_a_reference_in_the_text_of_a_footnote_stops_with_its_line`,
+  `tests/test_js_parity.py::test_a_reference_in_the_text_of_a_footnote_is_refused_the_same`,
+  `tests/test_build_writes_what_it_was_given.py::test_where_this_reading_and_githubs_differ_the_build_stops_at_the_line`,
+  `tests/test_the_docs_say_what_the_skill_does.py::test_a_reference_in_a_footnotes_own_text_is_said_to_stop_the_build`).
+- A table's header with bold in part of a cell is built, and so is a link with no destination. What
+  the Markdown gives as two texts can be written alike: `| Total **(THB)** |` in a header row, which
+  is bold throughout; the words of `See [the report]() for details`; a link beside the bare address
+  it leads to. Each was two runs of one formatting side by side, which the checker refuses because
+  an application may break a word there, so the build wrote no file and answered exit 1, a defect of
+  its own, for Markdown that is valid; so did a numbered heading with no words. They are one run now,
+  whatever made them two. A file that was built before is the same, but for a few that held such a
+  pair and passed by the script of its letters: there a space joins the run beside it, and no word
+  changes
+  (`tests/test_build_writes_what_it_was_given.py::test_text_that_is_written_alike_is_one_run_whatever_it_was_in_the_markdown`,
+  `tests/test_build_writes_what_it_was_given.py::test_text_that_is_written_apart_stays_apart`).
+- A paragraph, a heading, a bullet, a quotation or a cell that holds nothing but a footnote's mark is
+  built. The build reads back what it wrote and compares it with the Markdown, and there such a
+  paragraph was passed over as one that holds nothing, so the count was one short and a file
+  written right was refused: exit 1, a defect of the skill, and no file. The mark counts as content
+  now, as a picture does; no file that was built changes
+  (`tests/test_build_writes_what_it_was_given.py::test_a_paragraph_that_holds_only_the_mark_of_a_footnote_is_built`).
+- A footnote's label may hold a pair of emphasis marks: `[^__init__]`, `[^*a*]`. The marks were paired
+  after the label had been taken out of the text, and the build stopped with exit 1, a defect of its
+  own, for a footnote GitHub shows. A label is a name now whatever is in it, and the marks in it
+  open and close nothing in the text around it
+  (`tests/test_markdown.py::test_the_marks_in_a_footnotes_label_open_and_close_nothing`,
+  `tests/test_oracle.py::test_a_footnote_whose_label_holds_marks_is_read_as_github_reads_it`,
+  `tests/test_js_parity.py::test_a_footnote_whose_label_holds_marks_is_read_the_same`).
+- A document with more than 125,000 lines in one block is built by the JavaScript as it is by the
+  Python. The JavaScript handed the lines of a code block, a list, a quotation or a table to a call as
+  its arguments, of which an engine takes only so many, and so stopped with exit 1, a defect of its
+  own, where the Python wrote the file; 65,000 addresses in one paragraph did the same. The two write
+  the same bytes now, and the tests name any such call in the sources
+  (`tests/test_js_parity.py::test_no_call_is_given_a_lists_members_as_its_arguments`,
+  `tests/test_js_parity.py::test_a_document_of_more_lines_than_a_call_takes_arguments_is_read_the_same`).
+- A label, a header or a footer is read as the Markdown's text is. A tone mark typed before the vowel
+  under its letter, which looks the same on a screen, is put after it in the Markdown (NFC), but was
+  kept as typed in `--chapter-label`, `--appendix-label`, `--table-label` and `--figure-label`, and the
+  build then refused its own file: exit 1, a defect of the skill, with a message about the Markdown.
+  All six are put in order now, from a flag or a profile; a font's name is kept as given, because it
+  must be the installed font's own. `references/markdown.md` says so
+  (`tests/test_build_writes_what_it_was_given.py::test_text_given_by_a_flag_is_put_in_its_normal_form_as_the_markdowns_is`).
+- A tone mark and a vowel written as character references, `ก&#3656;&#3641;`, or parted from their letter
+  by a line break or by bold, may stand in either order. The build compares the text it wrote with the
+  Markdown's after normalisation (ADR 0023), and normalised only one of the two, so such a mark made
+  it refuse its own file: exit 1, a defect of the skill. Both are normalised now, and the file holds
+  the marks as they were written
+  (`tests/test_build_writes_what_it_was_given.py::test_marks_that_meet_out_of_order_only_in_the_document_are_no_difference`).
+- A refusal or a warning about text that follows link definitions names the line the text is on. The
+  definitions a paragraph opens with were taken off its text and not off its line number, so a tag
+  on line 2 was refused as one on line 1, and two definitions over an underlined heading were both
+  called line 1; the review of 0.3.0 had put this right for the definitions alone (C-08). No file
+  changes
+  (`tests/test_markdown.py::test_what_stands_after_link_definitions_is_named_by_its_own_line`,
+  `tests/test_markdown.py::test_a_block_after_link_definitions_begins_where_its_text_does`,
+  `tests/test_js_parity.py::test_what_stands_after_link_definitions_is_named_by_the_same_line`).
+- A picture with nothing between the brackets of `![]` is named wherever it stands, at the line it is
+  on. The pages promised the warning for every picture, and the build looked only at the paragraphs and
+  headings of the top level: in a list, a quotation, a table's cell or a footnote a picture was
+  written with an empty description, which tells a reader who cannot see it nothing, and nothing was
+  said; and one further down a paragraph was named by the paragraph's first line. No file changes
+  (`tests/test_build_writes_what_it_was_given.py::test_a_picture_with_no_text_is_named_wherever_it_stands`).
+- `grill` reads a phrase and what it asks for wherever they stand in a long message. It reads the
+  first 20,000 characters and the last 20,000 and says how many it left out; in a message of up to
+  40,000 none is left out, yet a `thai-docx grill` that lay across the 20,000th character was in
+  neither part, and the agent built at once with nothing said. A request cut there was read as
+  another: `from thesis-v2` began from the profile `thesis`. A message with nothing left out is read
+  as one now, and a request is read whole
+  (`tests/test_build_writes_what_it_was_given.py::test_grill_reads_a_phrase_across_the_place_a_long_message_is_cut`,
+  `tests/test_build_writes_what_it_was_given.py::test_grill_reads_a_request_whole_where_a_long_message_is_cut`).
+- The tests hold where the join after a dot stops: a picture, a hard break, a footnote's mark or
+  another soft break between the Thai letter and the dot keeps the space, as ADR 0043 says. The
+  build did so, and no test had anything but text there: one that looked past a picture passed them
+  all in both implementations
+  (`tests/test_markdown.py::test_a_dot_parted_from_thai_by_a_picture_or_a_break_keeps_its_space`).
+- `references/markdown.md` names the rest of what text typed elsewhere turns into: `*` at the start of a
+  line opens a list, as `-` does; dashes or equals signs just under a line make that line a heading; four
+  spaces or a tab before a paragraph make it code; and a list typed `1)` is written `1.`. The
+  paragraph an agent reads before it makes Markdown from a report left these out, and the build says
+  nothing of them, since each is what CommonMark says
+  (`tests/test_the_docs_say_what_the_skill_does.py::test_what_text_typed_elsewhere_may_turn_into_is_said_and_is_so`).
+- A quotation that holds only a comment or link definitions leaves nothing in the document. It writes
+  no paragraph, and was still taken for what its region holds, so where a region held nothing else
+  its section had no paragraph to end in: the Python stopped with exit 1, a defect of its own, and the
+  JavaScript wrote a file whose body begins with a section's properties, which the schema does not
+  allow, and answered `ok`. The document is now the one without the quotation, byte for byte
+  (`tests/test_build_writes_what_it_was_given.py::test_a_quotation_that_holds_nothing_leaves_nothing_in_the_document`).
 
 ### Security
 

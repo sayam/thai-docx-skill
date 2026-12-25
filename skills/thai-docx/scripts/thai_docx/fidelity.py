@@ -42,14 +42,16 @@ def paragraphs(root, out: list[str]) -> None:
             elif tag == w("br"):
                 pieces.append("\n")
                 seen = True
-            elif tag == w("drawing"):
+            elif tag in (w("drawing"), w("footnoteReference")):  # content, and no text
                 seen = True
         if seen:
             out.append("".join(pieces))
 
 
 def docx_text(parts: dict[str, bytes], footnote_count: int) -> list[str]:
-    """Every paragraph's text from the package, in the order plain_text() gives it."""
+    """Every paragraph's text from the package, in the order plain_text() gives it. Its Thai is in
+    NFC, as expected_text() gives its own: the two are compared after normalisation (ADR 0023), for a
+    mark written as a character reference meets its letter only when the Markdown has been read."""
     out: list[str] = []
     paragraphs(ET.fromstring(parts["word/document.xml"]), out)
     if footnote_count:
@@ -57,7 +59,7 @@ def docx_text(parts: dict[str, bytes], footnote_count: int) -> list[str]:
         for note in root.iter(w("footnote")):
             if note.get(w("type")) is None:
                 paragraphs(note, out)
-    return out
+    return [md.nfc_thai(s) for s in out]
 
 
 def expected_text(doc: md.Document, opts: dict | None = None) -> list[str]:

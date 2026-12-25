@@ -508,7 +508,7 @@ class Package extends Writer {
       ["word/theme/theme1.xml", this.themeXml()],
     ];
     if (footnotes !== null) parts.push(["word/footnotes.xml", footnotes]);
-    parts.push(...pageParts);
+    extend(parts, pageParts);
     parts.push(["word/_rels/document.xml.rels", relationshipsXml(this.rels)]);
     if (this.footnoteRels.length) parts.push(["word/_rels/footnotes.xml.rels", relationshipsXml(this.footnoteRels)]);
     for (const m of this.media) parts.push(m);

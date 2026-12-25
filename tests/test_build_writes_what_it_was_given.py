@@ -21,6 +21,8 @@ import time
 import zipfile
 import zlib
 
+import pytest
+
 from docx_fixture import good, pack, replaced
 from growth import python_in_proportion, seconds
 from test_what_a_command_takes import JS, PY, _node, both  # noqa: F401  the fixture runs here too
@@ -147,6 +149,48 @@ def test_a_list_asked_for_again_and_again_is_gathered_once():
         return layout.layout(markdown.parse("<!-- toc -->\n\n" * n), dict(build.DEFAULTS))[0]
 
     python_in_proportion(lambda items: [layout.list_entries(items, "toc") for _ in items], arranged, 1000, "a contents list with nothing to list")
+
+
+# --- one text, one run -----------------------------------------------------------------------------
+
+# text the Markdown gives in pieces that are written alike, and the paragraphs it must come out as: a
+# header cell is bold whatever part of it is marked bold, a link with no destination is written as the
+# words around it, a link stands beside the bare address it leads to, and a heading of no words is its number
+WRITTEN_ALIKE = [
+    ("| ลำดับ **ที่** | Total **(THB)** | **ก**ข *ค* **ง** |\n|---|---|---|\n| 1 **2** | 3 | 4 |\n", [],
+     ["ลำดับ ที่", "Total (THB)", "กข ค ง", "1 2", "3", "4"]),
+    ("| [ก **ข**](http://e.example) | `x` **`y`** |\n|---|---|\n| 1 | 2 |\n", [], ["ก ข", "x y", "1", "2"]),
+    ("See [the report]() for details.\n\n**See** [x](<>) **y** [**z**]() [the *report*][r].\n\n[r]: <>\n", [],
+     ["See the report for details.", "See x y z the report."]),
+    ("# ดู [ก]() ข\n\n| ค [ง]() จ |\n|---|\n| ฉ [ช]() ซ |\n", ["--heading-numbers"], ["1. ดู ก ข", "ค ง จ", "ฉ ช ซ"]),
+    ("Table: See [the]() table\n\n| ค |\n|---|\n| 1 |\n", [], ["ตารางที่ 1 See the table", "ค", "1"]),
+    ("<a@b.example>a@b.example\n\n[site](http://www.e.example)www.e.example\n\nhttp://e.example<http://e.example>\n", [],
+     ["a@b.examplea@b.example", "sitewww.e.example", "http://e.examplehttp://e.example"]),
+    ("<!-- chapters -->\n\n#\n\nข้อความ\n", [], ["บทที่ 1 ", "ข้อความ"]),
+    ("#\n\n## \n", ["--heading-numbers"], ["1. ", "1.1 "]),
+    ("#\n\n# ก\n", ["--heading-numbers", "--thai-digits"], ["๑. ", "๒. ก"]),
+]
+
+
+@pytest.mark.parametrize("text,flags,paragraphs", WRITTEN_ALIKE)
+def test_text_that_is_written_alike_is_one_run_whatever_it_was_in_the_markdown(tmp_path, text, flags, paragraphs):
+    """Two runs of one formatting side by side are a word an application may break (cause 4 of ADR
+    0004), so the checker refused the build's own file, exit 1, for Markdown that is valid."""
+    (tmp_path / "in.md").write_text(text, encoding="utf-8")
+    code, result = both(["build", "in.md", "out.docx", *flags], tmp_path)
+    assert code == 0 and result["findings"] == [], result
+    written = [re.sub(r"<w:t(?: [^>]*)?>([^<]*)</w:t>|<[^>]*>", r"\1", p)
+               for p in re.findall(r"<w:p>.*?</w:p>", part(tmp_path / "out.docx", "word/document.xml"))]
+    assert [p for p in written if p] == paragraphs
+
+
+def test_text_that_is_written_apart_stays_apart(tmp_path):
+    """The same words side by side with a difference a reader sees or meets: bold in the text, a
+    link's address, the tip of a link."""
+    (tmp_path / "in.md").write_text('ก **ข** [ค](http://a.example)[ง](http://b.example)[จ](http://b.example "ฉ")\n', encoding="utf-8")
+    code, result = both(["build", "in.md", "out.docx"], tmp_path)
+    assert code == 0 and result["counts"]["links"] == 3, result
+    assert texts(tmp_path / "out.docx") == ["ก ", "ข", " ", "ค", "ง", "จ"]
 
 
 # --- what the text holds ---------------------------------------------------------------------------
@@ -528,6 +572,35 @@ def test_grill_says_what_it_did_not_read(tmp_path):
     assert result["start"] is None and result["warnings"][0].startswith("'จาก thesis' was not read"), result
 
 
+def _said(tmp_path, before: str, after: str, length: int) -> dict:
+    """The answer to a message of `length` characters, the first 20,000 of which end with `before`."""
+    start = "x" * (19_999 - len(before)) + " " + before + after
+    code, answer = both(["grill", "--said", start + " " + "y" * (length - len(start) - 1)], tmp_path)
+    assert code in (0, 2), answer
+    return answer
+
+
+def test_grill_reads_a_phrase_across_the_place_a_long_message_is_cut(tmp_path):
+    """A long message is read at its first 20,000 characters and its last 20,000. One of up to 40,000
+    is all read, yet a phrase that lay across the 20,000th was in neither part, and nothing was said,
+    since no character had been left out."""
+    for before, after in (("thai-docx", " grill"), ("t", "hai-docx grill"), ("thai-docx gril", "l")):
+        assert _said(tmp_path, before, after, 40_000)["mode"] == "grill", before
+        cut = _said(tmp_path, before, after, 40_001)
+        assert cut["mode"] == "build" and "1 between them were not read" in cut["warnings"][0], cut
+
+
+def test_grill_reads_a_request_whole_where_a_long_message_is_cut(tmp_path):
+    """Where the phrase ended before the cut, what it asked for was cut there and read as another
+    request: `from thesis-v2` began from `thesis`, and `only 1,2` asked question 1."""
+    for length in (40_000, 60_000):
+        missing = _said(tmp_path, "thai-docx grill from thesis", "-v2", length)
+        assert missing.get("error", "").startswith("no profile named 'thesis-v2'"), (length, missing)
+        only = _said(tmp_path, "thai-docx grill only 1", ",2", length)
+        assert [q["number"] for q in only["questions"]] == [1, 2], length
+        assert _said(tmp_path, "thai-docx grill save", " to v2", length)["save_to"] == "v2", length
+
+
 def test_grill_asks_in_the_language_most_of_the_words_are_in(tmp_path):
     assert both(["grill", "--said", "thai-docx grill for a doc titled รายงาน"], tmp_path)[1]["language"] == "en"
     assert both(["grill", "--said", "ขอ thai-docx grill หน่อย"], tmp_path)[1]["language"] == "th"
@@ -581,6 +654,38 @@ def test_a_footnote_holds_its_own_links_and_pictures(tmp_path):
                 cut.writestr(info, z.read(info))
     code, result = both(["check", "cut.docx"], tmp_path)
     assert code == 2 and result["findings"][0]["code"] == "package" and "rId" in result["findings"][0]["message"], result
+
+
+@pytest.mark.parametrize("text,marks", [
+    ("[^1]\n", 1), ("# [^1]\n", 1), ("- [^1]\n", 1), ("> [^1]\n", 1), ("**[^1]**\n", 1), ("[^1][^1] [^1]\n", 3), ("[^1]<!-- ก -->\n", 1),
+    ("| [^1] | ข |\n|---|---|\n| ค | [^1] |\n", 2), ("1. [^1]\n", 1), ("ก\n\n[^1]\n\nข\n", 1), ("Table: [^1]\n\n| ก |\n|---|\n| 1 |\n", 1),
+])
+def test_a_paragraph_that_holds_only_the_mark_of_a_footnote_is_built(tmp_path, text, marks):
+    """The mark is content and no text, as a picture is. Read back, such a paragraph was passed over
+    as one that holds nothing, so the count of paragraphs did not match the Markdown's and the
+    build refused its own file, exit 1."""
+    (tmp_path / "in.md").write_text(text + "\n[^1]: ข้อความของเชิงอรรถ\n", encoding="utf-8")
+    code, result = both(["build", "in.md", "out.docx"], tmp_path)
+    assert code == 0 and result["findings"] == [] and result["counts"]["footnotes"] == 1, result
+    assert part(tmp_path / "out.docx", "word/document.xml").count("<w:footnoteReference ") == marks
+
+
+@pytest.mark.parametrize("text", [
+    "@<!-- chapters -->\n\n# ก\n\nข\n", "<!-- chapters -->\n\n@# ก\n", "<!-- front -->\n\n@<!-- chapters -->\n\n# ก\n",
+    "<!-- chapters -->\n\n# ก\n\n<!-- appendices -->\n\n@# ข\n", "<!-- chapters -->\n\n# ก\n\n<!-- back -->\n\n@", "ก\n\n@ข\n",
+])
+def test_a_quotation_that_holds_nothing_leaves_nothing_in_the_document(tmp_path, text):
+    """A quotation of a comment or of link definitions alone writes no paragraph, but it was counted as
+    what its region holds, and the region's section had none to end in: the Python stopped with
+    exit 1, and the JavaScript wrote a file whose body begins with the properties of a section and
+    answered `ok`. The document is the one without the quotation, byte for byte."""
+    made = []
+    for quotation in ("", "> <!-- ค -->\n\n", "> > [r]: /u\n>\n> <!-- ค -->\n\n"):
+        (tmp_path / "in.md").write_text(text.replace("@", quotation), encoding="utf-8")
+        code, result = both(["build", "in.md", "out.docx"], tmp_path)
+        assert code == 0 and result["findings"] == [], (quotation, result)
+        made.append(result["sha256"])
+    assert made[0] == made[1] == made[2]
 
 
 def test_a_picture_in_a_list_or_a_quotation_keeps_its_place_under_center_images(tmp_path):
@@ -671,6 +776,52 @@ def test_only_thai_is_put_in_its_normal_form(tmp_path):
     assert code == 0 and "郎" in document and "Å" in document and "é" in document, result
 
 
+# a tone mark typed before the vowel under the letter, as many keyboards let it be, and the order NFC gives
+TYPED, IN_ORDER = "คก\u0e48\u0e39", "คก\u0e39\u0e48"
+
+
+def test_text_given_by_a_flag_is_put_in_its_normal_form_as_the_markdowns_is(tmp_path):
+    """A label was written as typed and compared in NFC, so a build with one typed out of order was
+    refused as a defect of the skill, though the same letters in the Markdown are put in order. A
+    header and a footer were written as typed. A font's name is one to match, and stays as typed."""
+    (tmp_path / "in.md").write_text("<!-- chapters -->\n\n# ก\n\n" + CAPTIONED + "\n![ก](p.png)\n\nFigure: ข\n\n<!-- appendices -->\n\n# ค\n",
+                                    encoding="utf-8")
+    (tmp_path / "p.png").write_bytes(png(96, 40))
+    labels = ["--chapter-label", "--appendix-label", "--table-label", "--figure-label"]
+    for way in ([], ["--auto-numbering"]):
+        for flag in labels:
+            code, result = both(["build", "in.md", "out.docx", flag, TYPED, *way], tmp_path)
+            assert code == 0 and result["settings"][flag[2:].replace("-", "_")] == IN_ORDER, (flag, way, result)
+            with zipfile.ZipFile(tmp_path / "out.docx") as z:
+                written = "".join(z.read(name).decode("utf-8") for name in z.namelist() if name.endswith(".xml"))
+            assert IN_ORDER in written and TYPED not in written, (flag, way)
+    code, result = both(["build", "in.md", "out.docx", "--header", TYPED, "--footer", TYPED], tmp_path)
+    with zipfile.ZipFile(tmp_path / "out.docx") as z:
+        edges = [z.read(name).decode("utf-8") for name in z.namelist() if re.match(r"word/(header|footer)\d", name)]
+    assert code == 0 and len(edges) >= 2 and all(IN_ORDER in edge and TYPED not in edge for edge in edges), result
+    code, result = both(["build", "in.md", "out.docx", "--font", TYPED], tmp_path)
+    assert code == 0 and result["settings"]["font"] == TYPED and 'w:cs="' + TYPED + '"' in part(tmp_path / "out.docx", "word/styles.xml")
+    (tmp_path / "p.json").write_text('{"schema": 1, "settings": {"table_label": "' + TYPED + '"}}', encoding="utf-8")
+    code, result = both(["build", "in.md", "out.docx", "--profile", "p.json"], tmp_path)
+    assert code == 0 and result["settings"]["table_label"] == IN_ORDER, result
+
+
+@pytest.mark.parametrize("text", [
+    "ก&#3656;&#3641;\n", "# ก&#x0E48;&#x0E39;\n", "ก\u0e48\n\u0e39ข\n", "ก\u0e48**\u0e39**ข\n", "- ก\u0e48<!-- ค -->\u0e39\n",
+    "Table: ก&#3656;&#3641;\n\n| ก&#3656;&#3641; |\n|---|\n| ก\u0e48*\u0e39* |\n", "ก[^1]\n\n[^1]: ก&#3656;&#3641;\n",
+])
+def test_marks_that_meet_out_of_order_only_in_the_document_are_no_difference(tmp_path, text):
+    """The Markdown's Thai is put in NFC as it is read; a mark written as a character reference, or
+    parted from its letter by a line break or by formatting, meets it only afterwards. The text the
+    build expects was in NFC and the text it read back was not, and it refused its own file. ADR 0023
+    compares the two after NFC: the file holds the marks as they were written."""
+    (tmp_path / "in.md").write_text(text, encoding="utf-8")
+    code, result = both(["build", "in.md", "out.docx"], tmp_path)
+    assert code == 0 and result["findings"] == [], result
+    written = re.sub(r"<[^>]*>", "", part(tmp_path / "out.docx", "word/footnotes.xml" if "[^1]" in text else "word/document.xml"))
+    assert "ก\u0e48\u0e39" in written
+
+
 def test_a_link_or_picture_title_is_written(tmp_path):
     """B-11: a title given to a link or a picture was read and dropped in silence."""
     (tmp_path / "p.png").write_bytes(png(96, 40))
@@ -695,6 +846,23 @@ def test_a_link_wrapped_round_a_picture_is_named_in_the_warnings(tmp_path):
     with zipfile.ZipFile(tmp_path / "out.docx") as z:
         written = b"".join(z.read(name) for name in z.namelist())
     assert b"https://example.com/on-words" in written and b"on-the-picture" not in written
+
+
+def test_a_picture_with_no_text_is_named_wherever_it_stands(tmp_path):
+    """Three pages say the build names a picture with nothing between the brackets of `![]`, and set
+    no condition. It looked at the paragraphs and headings of the top level alone, so one in an item,
+    a quotation, a cell or a footnote was written with an empty description and no word; and it gave
+    the line the paragraph begins on, not the picture's."""
+    (tmp_path / "p.png").write_bytes(png(96, 40))
+    text = ("# ก ![](p.png)\n\nข\nค\n![](p.png) ง **![](p.png)**\n\n- จ\n- ฉ\n\n  1. ![](p.png)\n\n> ช\n>\n> - ซ\n>   ![](p.png)\n\n"
+            "| ![](p.png) | ญ |\n|---|---|\n| ฎ | ![](p.png) |\n\nฏ[^1]\n\n[^1]: ฐ\n\n    ![](p.png)\n\n[a]: /1\n![](p.png) [a]\n")
+    at = [n for n, line in enumerate(text.split("\n"), 1) for _ in range(line.count("![]("))]
+    assert len(at) == 9
+    for md_text, lines in ((text, at), (text.replace("![]", "![รูป]"), [])):
+        (tmp_path / "in.md").write_text(md_text, encoding="utf-8")
+        code, result = both(["build", "in.md", "out.docx"], tmp_path)
+        assert code == 0 and [w["message"] for w in result["warnings"]] == [
+            f"line {n}: the image 'p.png' has no text between the brackets of ![]; a reader who cannot see it is told nothing" for n in lines]
 
 
 def test_links_to_one_address_each_keep_their_own_tip(tmp_path):
@@ -890,6 +1058,7 @@ def test_where_this_reading_and_githubs_differ_the_build_stops_at_the_line(tmp_p
         ("| ก |\n|---|\n| 1 | 2 |\n", 3, "table row has 2 cells; the header has 1"),
         ("ก[^1]\n\n[^1]: a\n\n[^1]: b\n", 5, "footnote [^1] is defined twice"),
         ("ก\n\n[^1]: a\n", 3, "footnote [^1] is defined but never referenced"),
+        ("ก[^1] ข[^2]\n\n[^1]: ค\n\n[^2]: ดู\nเชิงอรรถ [^1]\n", 6, "footnote [^2] refers to footnote [^1] in its own text"),
         ("<?x?>\n", 1, "HTML blocks are not supported"),
         ("<!DOCTYPE x>\n", 1, "HTML blocks are not supported"),
         ("<![CDATA[x]]>\n", 1, "HTML blocks are not supported"),

@@ -252,7 +252,7 @@ function profileSurrogateIn(data) {
     if (typeof value === "string") {
       if (/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(value)) return true;
     } else if (Array.isArray(value)) {
-      pending.push(...value);
+      extend(pending, value);
     } else if (value !== null && typeof value === "object" && !(value instanceof PyFloat)) {
       for (const k of Object.keys(value)) pending.push(k, value[k]);
     }

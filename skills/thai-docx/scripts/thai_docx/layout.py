@@ -342,6 +342,22 @@ class Items(list):
         self.lists: dict[str, list[tuple[int, str]]] = {}
 
 
+def _writes_nothing(b: dict) -> bool:
+    """A quotation of a comment or of link definitions alone: no paragraph of the document comes of it."""
+    return b["t"] == "quote" and all(_writes_nothing(inner) for inner in b["blocks"])
+
+
+def _inlines_in(blocks: list[dict]):
+    """Every inline the blocks hold, however deep: a paragraph's, a cell's, an item's, a quotation's."""
+    for b in blocks:
+        yield from b.get("inlines", [])
+        for row in b.get("rows", []):
+            for cell in row:
+                yield from cell
+        for inner in (b.get("blocks", []), *b.get("items", [])):
+            yield from _inlines_in(inner)
+
+
 def layout(doc: md.Document, opts: dict) -> tuple[Items, list[str], list[str]]:
     """The top-level blocks as ADR 0021 arranges them → (items, the region of each section,
     warnings). No region comment: no sections, and captions numbered through the document."""
@@ -371,6 +387,8 @@ def layout(doc: md.Document, opts: dict) -> tuple[Items, list[str], list[str]]:
         if b["t"] == "directive" and b["name"] in REGIONS:
             pending = b["name"]
             continue
+        if _writes_nothing(b):
+            continue  # a section that held it alone would have no paragraph to end in
         heading1 = b["t"] == "heading" and b["level"] == 1
         item: dict = {"block": b, "region": region if pending is None else pending}
         if sectioned and has_content and (pending is not None or heading1):
@@ -397,11 +415,6 @@ def layout(doc: md.Document, opts: dict) -> tuple[Items, list[str], list[str]]:
                 held.more("numbers", number)
             if number is not None:
                 item["number"] = number
-        for n in b.get("inlines", []):
-            # FONT_SPACES is every space the input takes: a text of nothing else tells a reader nothing
-            if n["t"] == "image" and not n["alt"].strip(FONT_SPACES):
-                warnings.append("line " + str(b["line"]) + ": the image '" + quoted_path(n["src"])
-                                + "' has no text between the brackets of ![]; a reader who cannot see it is told nothing")
         if b["t"] == "heading":
             if b["level"] > last_level + 1 and last_level:
                 warnings.append("line " + str(b["line"]) + ": a heading of level " + str(b["level"])
@@ -445,6 +458,11 @@ def layout(doc: md.Document, opts: dict) -> tuple[Items, list[str], list[str]]:
             else:
                 items[-1]["keep_next"] = True
         items.append(item)
+    for n in _inlines_in([*blocks, *(b for label in doc.footnote_order for b in doc.footnotes[label])]):
+        # FONT_SPACES is every space the input takes: a text of nothing else tells a reader nothing
+        if n["t"] == "image" and not n["alt"].strip(FONT_SPACES):
+            warnings.append("line " + str(n["line"]) + ": the image '" + quoted_path(n["src"])
+                            + "' has no text between the brackets of ![]; a reader who cannot see it is told nothing")
     return items, regions, warnings
 
 

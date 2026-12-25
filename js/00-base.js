@@ -179,6 +179,12 @@ function codePointLength(s) {
   return n;
 }
 
+// The members of `items` at the end of `list`, as Python's extend puts them. Not list.push(...items):
+// that hands them over as arguments, of which an engine takes only so many (125,000 in Node).
+function extend(list, items) {
+  for (const item of items) list.push(item);
+}
+
 function stripChars(s, chars) {
   let a = 0;
   let b = s.length;

@@ -32,6 +32,9 @@ USAGE = 'usage: thai_docx grill --said "the user\'s own message, word for word"'
 # words — so the pattern allows it there and nowhere else.
 PHRASE = re.compile(r"thai[- ]docx grill")
 MAX_CHARS = 20000
+# what is read past the first MAX_CHARS where a phrase stands in them, so that the request after it is
+# whole: more than a path of 4,096 characters, a name of 64 and the key of every question come to
+REQUEST_CHARS = 5000
 # the words that may follow the phrase (ADR 0029): part → (English, Thai)
 PARTS = {"from": ("from", "จาก"), "save_to": ("save to", "บันทึกเป็น"), "only": ("only", "เฉพาะ")}
 
@@ -217,10 +220,11 @@ def run(argv: list[str]) -> dict:
     # the first 20,000 characters and the last 20,000, in this one call: the agent once ran it
     # again on the last part itself, and a phrase between the two was read by neither, with no
     # word of it (the review of 0.3.0, E-01). A cap that says nothing is a trap, so what lies
-    # between is counted (ADR 0029).
-    head, tail = said[:MAX_CHARS], said[-MAX_CHARS:] if len(said) > MAX_CHARS else ""
+    # between is counted (ADR 0029). Where nothing does, the message is read as one: a phrase
+    # across the place it would be cut is in neither part.
     between = max(0, len(said) - 2 * MAX_CHARS)
-    message = head if mode(head) == "grill" else tail if tail and mode(tail) == "grill" else None
+    head, tail = (said[:MAX_CHARS], said[-MAX_CHARS:]) if between else (said, "")
+    message = said[:len(head) + REQUEST_CHARS] if mode(head) == "grill" else tail if tail and mode(tail) == "grill" else None
     if message is None:
         answer = {"ok": True, "mode": "build",
                   "next": "build at once with the announced defaults; ask nothing first but the value of a"

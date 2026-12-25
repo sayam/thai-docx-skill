@@ -193,6 +193,12 @@ function codePointLength(s) {
   return n;
 }
 
+// The members of `items` at the end of `list`, as Python's extend puts them. Not list.push(...items):
+// that hands them over as arguments, of which an engine takes only so many (125,000 in Node).
+function extend(list, items) {
+  for (const item of items) list.push(item);
+}
+
 function stripChars(s, chars) {
   let a = 0;
   let b = s.length;
@@ -2051,8 +2057,7 @@ const reOrderedListMarker = /^([0-9]{1,9})([.)])/;
 const reAtxHeadingMarker = /^#{1,6}(?:[ \t]+|$)/;
 const reCodeFence = /^`{3,}(?!`)(?![\s\S]*`)|^~{3,}/; // all the backticks: not tried again with one fewer each time
 const reClosingCodeFence = /^(?:`{3,}|~{3,})(?=[ \t]*$)/;
-const reMathFence = /^\$\$/;
-const reClosingMathFence = /^\$\$[ \t]*$/;
+const reMathFence = /^\$\$(?!\$)/; // `$$$` is text: no equation is opened by three
 const reSetextHeadingLine = /^(?:=+|-+)[ \t]*$/;
 const reFootnoteDef = /^\[\^([^\] ]+)\]:/;
 const reTask = /^\[([ xX])\][ \t]+/;
@@ -2250,6 +2255,22 @@ class BlockParser {
   }
 
   addLine() {
+    const closer = this.tip.math ? this.line.indexOf("$$", this.offset) : -1;
+    if (closer !== -1) {
+      // an equation ends at the first `$$` after the one that opened it, wherever that stands on
+      // its line, as parseMath reads one within a line; words after it are a paragraph
+      const line = this.line;
+      this.line = rstripChars(line.slice(0, closer), " \t");
+      if (this.offset < this.line.length) this.addLine();
+      this.finalize(this.tip, this.lineNumber);
+      this.line = line;
+      this.advanceOffset(closer + 2 - this.offset, false);
+      if (reNonSpace.test(line.slice(this.offset))) {
+        this.addChild("paragraph");
+        this.addLine();
+      }
+      return;
+    }
     if (this.partiallyConsumedTab) {
       this.offset += 1;
       const charsToTab = 4 - (this.column % 4);
@@ -2462,18 +2483,10 @@ const CONTINUE = {
     const ln = p.line;
     const indent = p.indent;
     if (c.isFenced) {
-      let closing;
-      let lengthOk;
       if (indent <= 3) {
-        const rest = ln.slice(p.nextNonspace);
-        if (c.math) {
-          closing = reClosingMathFence.exec(rest);
-          lengthOk = closing !== null;
-        } else {
-          closing = peekCh(ln, p.nextNonspace) === c.fenceChar ? reClosingCodeFence.exec(rest) : null;
-          lengthOk = closing !== null && closing[0].length >= c.fenceLength;
-        }
-        if (closing !== null && lengthOk) {
+        const rest = ln.slice(p.nextNonspace); // an equation has no fenceChar: addLine sees where it ends
+        const closing = peekCh(ln, p.nextNonspace) === c.fenceChar ? reClosingCodeFence.exec(rest) : null;
+        if (closing !== null && closing[0].length >= c.fenceLength) {
           p.lastLineLength = p.offset + indent + closing[0].length;
           p.finalize(c, p.lineNumber);
           return 2;
@@ -2527,6 +2540,7 @@ function takeReferences(p, b) {
     at += pos;
   }
   b.lines = b.lines.slice(dropped);
+  b.line += dropped; // the paragraph begins where what is left of it does, and is named by that line
   b.stringContent = content.slice(at);
   return at > 0 && !reNonSpace.test(b.stringContent);
 }
@@ -2630,7 +2644,8 @@ function startFencedCode(p) {
 
 function startMathFence(p) {
   if (!p.indented && reMathFence.test(p.line.slice(p.nextNonspace))) {
-    const rest = p.line.slice(p.nextNonspace + 2);
+    const closer = p.line.indexOf("$$", p.nextNonspace + 2);
+    if (closer !== -1 && reNonSpace.test(p.line.slice(closer + 2))) return 0; // words after `$$…$$` on its line: it stands in a line of text, where parseMath reads it
     p.closeUnmatchedBlocks();
     const c = p.addChild("code_block");
     c.isFenced = true;
@@ -2639,13 +2654,6 @@ function startMathFence(p) {
     p.warnings.push("line " + p.lineNumber + ": display math kept as literal LaTeX; typeset math is not written by this skill");
     p.advanceNextNonspace();
     p.advanceOffset(2, false);
-    const stripped = rstripChars(rest, " \t");
-    if (stripped.endsWith("$$") && stripWs(stripped).length > 2) {
-      c.stringContent = stripWs(stripped.slice(0, -2)) + "\n";
-      p.advanceOffset(p.line.length - p.offset, false);
-      p.finalize(c, p.lineNumber);
-      return 2;
-    }
     return 2;
   }
   return 0;
@@ -2758,12 +2766,15 @@ function startSetextHeading(p, container) {
       p.closeUnmatchedBlocks();
       let content = container.stringContent; // read as takeReferences reads it
       let at = 0;
+      let dropped = 0;
       while (peekCh(content, at) === "[") {
-        const pos = new InlineParser(p, container.line).parseReference(content, p.refmap, at);
+        const pos = new InlineParser(p, container.line + dropped).parseReference(content, p.refmap, at);
         if (!pos) break;
+        dropped += countChar(content, "\n", at, at + pos);
         at += pos;
       }
-      container.lines = container.lines.slice(countChar(content, "\n", 0, at));
+      container.lines = container.lines.slice(dropped);
+      container.line += dropped;
       content = content.slice(at);
       if (reNonSpace.test(content)) {
         const heading = new Node("heading", container.line);
@@ -3354,6 +3365,9 @@ class InlineParser {
     if (defined !== undefined) {
       const node = new Node("footnote_ref");
       node.label = defined.label; // the definition's, as written: one footnote, one name
+      node.line = this.lineAt(startpos);
+      // the marks in the label are paired, and so done with, while they still stand in the block
+      this.processEmphasis(opener.previousDelimiter);
       let tmp = opener.node.next;
       while (tmp !== null) {
         const nxt = tmp.next;
@@ -3361,7 +3375,6 @@ class InlineParser {
         tmp = nxt;
       }
       block.appendChild(node);
-      this.processEmphasis(opener.previousDelimiter);
       this.removeBracket();
       if (isImage) opener.node.literal = "!";
       else opener.node.unlink();
@@ -3713,7 +3726,7 @@ function splitEmails(s) {
 function splitAutolinks(s, entities) {
   const pieces = [];
   for (const [text, url] of splitUrls(s, entities || new Map())) {
-    if (url === null) pieces.push(...splitEmails(text));
+    if (url === null) extend(pieces, splitEmails(text));
     else pieces.push([text, url]);
   }
   return pieces;
@@ -3774,6 +3787,7 @@ class MdDocument {
     this.frontMatterLines = new Map(); // key -> the line it was last given on
     this.warnings = [];
     this.pending = new Map();
+    this.inNote = null; // the footnote whose text is being read
   }
 }
 
@@ -3921,6 +3935,11 @@ function toInlines(bp, block, doc) {
         }
         out.push(["image", n.destination, plainOf(n), n.title || "", n.line]);
       } else if (t === "footnote_ref") {
+        if (doc.inNote !== null) {
+          // LibreOffice opens no file that holds one, whichever note it names
+          throw new Unsupported(n.line, "footnote [^" + quoted(doc.inNote) + "] refers to footnote [^" + quoted(n.label) + "] in its own text;" +
+            " a .docx cannot hold a footnote inside a footnote: say in words which note is meant");
+        }
         if (!doc.footnotes.has(n.label)) {
           doc.footnoteOrder.push(n.label);
           doc.footnotes.set(n.label, []);
@@ -4092,7 +4111,10 @@ function toBlocks(bp, node, doc) {
       const rows = child.rows.map((row) => row.map((cell) => toInlines(bp, cell, doc)));
       out.push({ t: "table", aligns: child.aligns, rows, line: child.line });
     } else if (t === "footnote_def") {
+      const outer = doc.inNote; // one may be defined within another's quotation
+      doc.inNote = child.label;
       doc.pending.set(child.label, toBlocks(bp, child, doc));
+      doc.inNote = outer;
     }
   }
   if (node.type === "document") {
@@ -4118,8 +4140,8 @@ function plainText(blocks, numbersAreText, thai) {
   for (const b of blocks) {
     const t = b.t;
     if (t === "paragraph" || t === "heading") out.push(inlineText(b.inlines));
-    else if (t === "code") out.push(...(b.lines.length ? b.lines : [""]));
-    else if (t === "quote") out.push(...plainText(b.blocks, numbersAreText, thai));
+    else if (t === "code") extend(out, b.lines.length ? b.lines : [""]);
+    else if (t === "quote") extend(out, plainText(b.blocks, numbersAreText, thai));
     else if (t === "list") {
       for (let n = 0; n < b.items.length; n++) {
         const item = b.items[n];
@@ -4131,12 +4153,12 @@ function plainText(blocks, numbersAreText, thai) {
         }
         if (!item.length || item[0].t !== "paragraph") {
           out.push(marker);
-          out.push(...plainText(item, numbersAreText, thai));
+          extend(out, plainText(item, numbersAreText, thai));
           continue;
         }
         const lines = plainText(item, numbersAreText, thai);
-        if (lines.length) out.push(marker + lines[0], ...lines.slice(1));
-        else out.push(marker);
+        out.push(marker + (lines.length ? lines[0] : ""));
+        extend(out, lines.slice(1));
       }
     } else if (t === "table") {
       for (const row of b.rows) for (const cell of row) out.push(inlineText(cell));
@@ -4332,7 +4354,8 @@ function readSetting(s, value) {
     for (const c of value) if (how[2].includes(c) || forbiddenChar(c) !== null) bad = true;
     if (s.key === "font" && fontStripped([...value]).length === 0) bad = true; // spaces alone name no font
     if (bad) throw refused();
-    return value;
+    // its Thai marks in the order the Markdown's are read in (ADR 0015); a font is found by its name as given
+    return s.key === "font" ? value : nfcThai(value);
   }
   if (how[0] === "choice" || how[0] === "position") {
     if (!how[1].includes(value)) throw refused();
@@ -4837,6 +4860,20 @@ function imageOnly(b) {
     b.inlines.every((n) => n.t === "image" || (n.t === "text" && !stripChars(n.s, " \t")));
 }
 
+// A quotation of a comment or of link definitions alone: no paragraph of the document comes of it.
+function writesNothing(b) {
+  return b.t === "quote" && b.blocks.every(writesNothing);
+}
+
+// Every inline the blocks hold, however deep: a paragraph's, a cell's, an item's, a quotation's.
+function* inlinesIn(blocks) {
+  for (const b of blocks) {
+    yield* b.inlines || [];
+    for (const row of b.rows || []) for (const cell of row) yield* cell;
+    for (const inner of [b.blocks || [], ...(b.items || [])]) yield* inlinesIn(inner);
+  }
+}
+
 // The top-level blocks as ADR 0021 arranges them → [items, the region of each section,
 // warnings]. No region comment: no sections, and captions numbered through the document.
 function layout(doc, opts) {
@@ -4876,6 +4913,7 @@ function layout(doc, opts) {
       pending = b.name;
       return;
     }
+    if (writesNothing(b)) return; // a section that held it alone would have no paragraph to end in
     const heading1 = b.t === "heading" && b.level === 1;
     const item = { block: b, region: pending === null ? region : pending };
     if (sectioned && hasContent && (pending !== null || heading1)) {
@@ -4904,13 +4942,6 @@ function layout(doc, opts) {
       const number = headingNumber(b.level, sub, sectioned ? region : "chapters", sectioned, chapter, appendix, opts);
       if (number !== null && !opts.auto_numbering) held.more("numbers", number);
       if (number !== null) item.number = number;
-    }
-    for (const n of b.inlines || []) {
-      // FONT_SPACES is every space the input takes: a text of nothing else tells a reader nothing
-      if (n.t === "image" && !stripChars(n.alt, FONT_SPACES)) {
-        warnings.push("line " + b.line + ": the image '" + quotedPath(n.src)
-          + "' has no text between the brackets of ![]; a reader who cannot see it is told nothing");
-      }
     }
     if (b.t === "heading") {
       if (b.level > lastLevel + 1 && lastLevel) {
@@ -4956,6 +4987,13 @@ function layout(doc, opts) {
     }
     items.push(item);
   });
+  for (const n of inlinesIn([...blocks, ...doc.footnoteOrder.flatMap((label) => doc.footnotes.get(label))])) {
+    // FONT_SPACES is every space the input takes: a text of nothing else tells a reader nothing
+    if (n.t === "image" && !stripChars(n.alt, FONT_SPACES)) {
+      warnings.push("line " + n.line + ": the image '" + quotedPath(n.src)
+        + "' has no text between the brackets of ![]; a reader who cannot see it is told nothing");
+    }
+  }
   return [items, regions, warnings];
 }
 
@@ -5389,7 +5427,23 @@ class Writer {
     return this.runs(node.s, this.runProps(node, bold), context[0], context[1], proofless);
   }
 
-  inlines(nodes, bold) {
+  // The inlines with texts side by side that are written alike as one text, since they are one run
+  // (cause 4; writer.py's written_alike says which the reader cannot know).
+  writtenAlike(nodes, bold) {
+    const groups = [];
+    let last = null;
+    for (const n of nodes) {
+      const how = n.t === "text"
+        ? JSON.stringify([this.runProps(n, bold), n.link || null, n.title || null, Boolean(n.code || n.no_proof)]) : null;
+      if (how !== null && how === last) groups[groups.length - 1].push(n);
+      else groups.push([n]);
+      last = how;
+    }
+    return groups.map((g) => (g.length === 1 ? g[0] : { ...g[0], s: g.map((n) => n.s).join("") }));
+  }
+
+  inlines(given, bold) {
+    const nodes = this.writtenAlike(given, bold);
     // each text node's nearest letters outside it in the paragraph (writer.py says why: B-04)
     const context = nodes.map(() => ["", ""]);
     let last = "";
@@ -5588,6 +5642,7 @@ class Writer {
       return [[{ ...inlines[0], s: item.number + " " + inlines[0].s }, ...inlines.slice(1)], "", ""];
     }
     const text = brk ? item.number : item.number + " ";
+    if (!inlines.length && !brk) return [[{ t: "text", s: text }], "", ""]; // a heading of no words: its number is the whole of it, one run
     return [inlines, "", this.runs(text) + brk];
   }
 
@@ -6413,7 +6468,7 @@ class Package extends Writer {
       ["word/theme/theme1.xml", this.themeXml()],
     ];
     if (footnotes !== null) parts.push(["word/footnotes.xml", footnotes]);
-    parts.push(...pageParts);
+    extend(parts, pageParts);
     parts.push(["word/_rels/document.xml.rels", relationshipsXml(this.rels)]);
     if (this.footnoteRels.length) parts.push(["word/_rels/footnotes.xml.rels", relationshipsXml(this.footnoteRels)]);
     for (const m of this.media) parts.push(m);
@@ -6453,7 +6508,7 @@ function paragraphsInto(root, out) {
       } else if (tag === w("br")) {
         pieces.push("\n");
         seen = true;
-      } else if (tag === w("drawing")) {
+      } else if (tag === w("drawing") || tag === w("footnoteReference")) { // content, and no text
         seen = true;
       }
     }
@@ -6461,6 +6516,8 @@ function paragraphsInto(root, out) {
   }
 }
 
+// Every paragraph's text from the package, its Thai in NFC as expectedText gives its own
+// (fidelity.py's docx_text says why).
 function docxText(parts, footnoteCount) {
   const out = [];
   paragraphsInto(parseXml(fromUtf8(parts.get("word/document.xml"))), out);
@@ -6468,7 +6525,7 @@ function docxText(parts, footnoteCount) {
     const root = parseXml(fromUtf8(parts.get("word/footnotes.xml")));
     for (const note of root.iter(w("footnote"))) if (note.get(w("type")) === null) paragraphsInto(note, out);
   }
-  return out;
+  return out.map(nfcThai);
 }
 
 // The text of every part a reader sees — body, headers, footers, notes, comments — each
@@ -6485,24 +6542,24 @@ function expectedText(doc, opts) {
   const [items] = layout(doc, opts);
   // one answer for the whole document, as the writer takes it (ADR 0036)
   const numbersAreText = !opts.auto_numbering;
-  if (opts.toc) out.push(...listEntries(items, "toc").map(([, text]) => text)); // the entries the field carries
+  if (opts.toc) extend(out, listEntries(items, "toc").map(([, text]) => text)); // the entries the field carries
   for (const item of items) {
     if (item.caption) out.push(captionText(item.caption));
     else if (item.block.t === "directive" && LIST_FIELDS[item.block.name] !== undefined) {
-      out.push(...listEntries(items, item.block.name).map(([, text]) => text));
+      extend(out, listEntries(items, item.block.name).map(([, text]) => text));
     } else if (item.block.t === "heading" && item.number !== undefined && numbersAreText) {
       // the number is text in the heading's own paragraph, not one an application draws (ADR 0036)
       const join = opts.chapter_title_on_new_line && chapterTitle(item) ? "\n" : " ";
-      out.push(...plainText([item.block], true, opts.thai_digits).map((line) => item.number + join + line));
+      extend(out, plainText([item.block], true, opts.thai_digits).map((line) => item.number + join + line));
     } else if (opts.chapter_title_on_new_line && chapterTitle(item)) {
       // the application draws the number; the break after it is still the build's
-      out.push(...plainText([item.block]).map((line) => "\n" + line));
-    } else out.push(...plainText([item.block], numbersAreText, opts.thai_digits));
+      extend(out, plainText([item.block]).map((line) => "\n" + line));
+    } else extend(out, plainText([item.block], numbersAreText, opts.thai_digits));
   }
   for (const label of doc.footnoteOrder) {
     const blocks = doc.footnotes.get(label);
     if (!blocks.length || blocks[0].t !== "paragraph") out.push("");
-    out.push(...plainText(blocks, numbersAreText, opts.thai_digits));
+    extend(out, plainText(blocks, numbersAreText, opts.thai_digits));
   }
   return out.map(nfcThai);
 }
@@ -7575,7 +7632,7 @@ function profileSurrogateIn(data) {
     if (typeof value === "string") {
       if (/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(value)) return true;
     } else if (Array.isArray(value)) {
-      pending.push(...value);
+      extend(pending, value);
     } else if (value !== null && typeof value === "object" && !(value instanceof PyFloat)) {
       for (const k of Object.keys(value)) pending.push(k, value[k]);
     }
@@ -8021,6 +8078,7 @@ const GRILL_USAGE = "usage: thai_docx grill --said \"the user's own message, wor
 // own words — so the pattern allows it there and nowhere else.
 const GRILL_PHRASE = /thai[- ]docx grill/;
 const GRILL_MAX_CHARS = 20000;
+const GRILL_REQUEST_CHARS = 5000; // read past a phrase that ends there (grill.py says why)
 // the words that may follow the phrase (ADR 0029): part → [English, Thai]
 const GRILL_PARTS = { from: ["from", "จาก"], save_to: ["save to", "บันทึกเป็น"], only: ["only", "เฉพาะ"] };
 
@@ -8212,10 +8270,11 @@ function grillRun(argv) {
   // and one character, and Python counts it as one (ADR 0029, ADR 0008)
   const said = [...message];
   // the first 20,000 characters and the last 20,000, in this one call (grill.py says why: E-01)
-  const head = said.slice(0, GRILL_MAX_CHARS).join("");
-  const tail = said.length > GRILL_MAX_CHARS ? said.slice(-GRILL_MAX_CHARS).join("") : "";
   const between = Math.max(0, said.length - 2 * GRILL_MAX_CHARS);
-  message = grillMode(head) === "grill" ? head : tail && grillMode(tail) === "grill" ? tail : null;
+  const head = between ? said.slice(0, GRILL_MAX_CHARS) : said;
+  const tail = between ? said.slice(-GRILL_MAX_CHARS).join("") : "";
+  message = grillMode(head.join("")) === "grill" ? said.slice(0, head.length + GRILL_REQUEST_CHARS).join("")
+    : tail && grillMode(tail) === "grill" ? tail : null;
   if (message === null) {
     const answer = { ok: true, mode: "build",
                      next: "build at once with the announced defaults; ask nothing first but the value of a setting named without one; a .docx the user has goes to check" };

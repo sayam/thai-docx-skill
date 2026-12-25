@@ -399,7 +399,25 @@ class Writer:
         proofless = self.run_props(node, bold, True) if node.get("code") or node.get("no_proof") else None
         return self.runs(node["s"], self.run_props(node, bold), *context, proofless=proofless)
 
+    def written_alike(self, nodes: list[dict], bold: bool) -> list[dict]:
+        """The inlines with texts side by side that are written alike as one text: they are one run,
+        or an application may break the word between two (cause 4). The reader cannot know which are:
+        a header cell is bold whatever part of it is marked bold, a link with no destination is
+        written as the words around it, and a link may stand beside the bare address it leads to."""
+        groups: list[list[dict]] = []
+        last = None
+        for n in nodes:
+            how = ((self.run_props(n, bold), n.get("link") or None, n.get("title"), bool(n.get("code") or n.get("no_proof")))
+                   if n["t"] == "text" else None)
+            if how is not None and how == last:
+                groups[-1].append(n)
+            else:
+                groups.append([n])
+            last = how
+        return [g[0] if len(g) == 1 else dict(g[0], s="".join(n["s"] for n in g)) for g in groups]
+
     def inlines(self, nodes: list[dict], bold: bool = False) -> str:
+        nodes = self.written_alike(nodes, bold)
         # each text node's nearest letters outside it in the paragraph, through the text nodes
         # beside it: what a mark at its edge reads (B-04)
         context = [("", "")] * len(nodes)
@@ -606,6 +624,8 @@ class Writer:
         if not brk and inlines and inlines[0]["t"] == "text" and not _formatted(inlines[0]):
             return [dict(inlines[0], s=item["number"] + " " + inlines[0]["s"])] + inlines[1:], "", ""
         text = item["number"] if brk else item["number"] + " "
+        if not inlines and not brk:  # a heading of no words: its number is the whole of it, one run
+            return [{"t": "text", "s": text}], "", ""
         return inlines, "", (self.runs(text) + brk)
 
     def body(self) -> str:

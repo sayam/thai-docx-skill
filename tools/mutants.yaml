@@ -3325,9 +3325,11 @@
 - id: javascript-the-lines-of-a-paragraph-are-copied-for-each-definition
   file: js/40-markdown.js
   find: |-
-    dropped += countChar(content, "\n", at, at + pos);
+    if (!pos) break;
+        dropped += countChar(content, "\n", at, at + pos);
   replace: |-
-    dropped += countChar(content, "\n", at, at + pos);
+    if (!pos) break;
+        dropped += countChar(content, "\n", at, at + pos);
         b.lines = b.lines.slice();
   test:
     - tests/test_markdown.py::test_link_definitions_are_read_in_proportion_to_the_text
@@ -3512,3 +3514,329 @@
     - tests/test_what_a_command_takes.py::test_a_path_no_system_opens_is_not_looked_up
   holds:
     - V35-130
+
+- id: py-an-equation-with-words-after-it-opens-a-block
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    if closer != -1 and re_non_space.search(p.line[closer + 2:]):
+  replace: |-
+    if False:
+  test:
+    - tests/test_markdown.py::test_an_equation_ends_where_it_is_closed_and_the_document_goes_on
+  holds:
+    - V35-95
+
+- id: py-the-words-after-an-equation-are-left-out
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    if re_non_space.search(line[self.offset:]):
+  replace: |-
+    if not re_non_space.search(line[self.offset:]):
+  test:
+    - tests/test_markdown.py::test_an_equation_ends_where_it_is_closed_and_the_document_goes_on
+  holds:
+    - V35-95
+
+- id: js-an-equation-ends-only-at-a-line-of-its-own
+  file: js/40-markdown.js
+  find: |-
+    const closer = this.tip.math ? this.line.indexOf("$$", this.offset) : -1;
+  replace: |-
+    const closer = this.tip.math && /^[ \t]*\$\$[ \t]*$/.test(this.line) ? this.line.indexOf("$$", this.offset) : -1;
+  test:
+    - tests/test_js_parity.py::test_an_equation_ends_at_the_same_place
+  holds:
+    - V35-95
+
+- id: py-a-footnote-in-a-quotation-of-another-ends-the-watch
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    doc.in_note = outer
+  replace: |-
+    doc.in_note = None
+  test:
+    - tests/test_markdown.py::test_a_reference_in_the_text_of_a_footnote_stops_with_its_line
+  holds:
+    - V35-96
+
+- id: py-a-reference-in-a-footnote-is-named-by-its-paragraph
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    raise Unsupported(n.line, f"footnote [^
+  replace: |-
+    raise Unsupported(block.line, f"footnote [^
+  test:
+    - tests/test_markdown.py::test_a_reference_in_the_text_of_a_footnote_stops_with_its_line
+  holds:
+    - V35-96
+
+- id: js-a-reference-in-a-footnote-is-written
+  file: js/40-markdown.js
+  find: |-
+    if (doc.inNote !== null) {
+  replace: |-
+    if (doc.inNote === "") {
+  test:
+    - tests/test_js_parity.py::test_a_reference_in_the_text_of_a_footnote_is_refused_the_same
+  holds:
+    - V35-96
+
+- id: py-a-header-cells-bold-is-not-counted
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    how = ((self.run_props(n, bold), n.get("link") or None,
+  replace: |-
+    how = ((self.run_props(n), n.get("link") or None,
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_text_that_is_written_alike_is_one_run_whatever_it_was_in_the_markdown
+  holds:
+    - V35-97
+
+- id: py-two-tips-of-one-address-become-one
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    n.get("link") or None, n.get("title"), bool(n.get("code") or n.get("no_proof")))
+  replace: |-
+    n.get("link") or None, None, bool(n.get("code") or n.get("no_proof")))
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_text_that_is_written_apart_stays_apart
+  holds:
+    - V35-97
+
+- id: js-an-empty-destination-is-another-link
+  file: js/50-writer.js
+  find: |-
+    ? JSON.stringify([this.runProps(n, bold), n.link || null,
+  replace: |-
+    ? JSON.stringify([this.runProps(n, bold), n.link,
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_text_that_is_written_alike_is_one_run_whatever_it_was_in_the_markdown
+  holds:
+    - V35-97
+
+- id: js-a-heading-of-no-words-is-two-runs
+  file: js/50-writer.js
+  find: |-
+    if (!inlines.length && !brk) return
+  replace: |-
+    if (!inlines.length && brk) return
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_text_that_is_written_alike_is_one_run_whatever_it_was_in_the_markdown
+  holds:
+    - V35-97
+
+- id: py-a-footnotes-mark-is-no-content
+  file: skills/thai-docx/scripts/thai_docx/fidelity.py
+  find: |-
+    elif tag in (w("drawing"), w("footnoteReference")):
+  replace: |-
+    elif tag in (w("drawing"),):
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_paragraph_that_holds_only_the_mark_of_a_footnote_is_built
+  holds:
+    - V35-98
+
+- id: js-a-footnotes-mark-is-no-content
+  file: js/52-fidelity.js
+  find: |-
+    } else if (tag === w("drawing") || tag === w("footnoteReference")) {
+  replace: |-
+    } else if (tag === w("drawing")) {
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_paragraph_that_holds_only_the_mark_of_a_footnote_is_built
+  holds:
+    - V35-98
+
+- id: py-the-marks-of-a-footnotes-label-stay-open
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    # the marks in the label are paired, and so done with, while they still stand in the block
+                self.process_emphasis(opener.previous_delimiter)
+  replace: |-
+    # the marks in the label are paired, and so done with, while they still stand in the block
+  test:
+    - tests/test_markdown.py::test_the_marks_in_a_footnotes_label_open_and_close_nothing
+  holds:
+    - V35-99
+
+- id: js-the-marks-of-a-footnotes-label-stay-open
+  file: js/40-markdown.js
+  find: |-
+    // the marks in the label are paired, and so done with, while they still stand in the block
+          this.processEmphasis(opener.previousDelimiter);
+  replace: |-
+    // the marks in the label are paired, and so done with, while they still stand in the block
+  test:
+    - tests/test_js_parity.py::test_a_footnote_whose_label_holds_marks_is_read_the_same
+  holds:
+    - V35-99
+
+- id: js-the-lines-of-a-code-block-are-arguments
+  file: js/40-markdown.js
+  find: |-
+    extend(out, b.lines.length ? b.lines : [""]);
+  replace: |-
+    out.push(...(b.lines.length ? b.lines : [""]));
+  test:
+    - tests/test_js_parity.py::test_a_document_of_more_lines_than_a_call_takes_arguments_is_read_the_same
+  holds:
+    - V35-100
+
+- id: js-the-text-the-package-must-hold-is-arguments
+  file: js/52-fidelity.js
+  find: |-
+    } else extend(out, plainText([item.block], numbersAreText, opts.thai_digits));
+  replace: |-
+    } else out.push(...plainText([item.block], numbersAreText, opts.thai_digits));
+  test:
+    - tests/test_js_parity.py::test_no_call_is_given_a_lists_members_as_its_arguments
+  holds:
+    - V35-100
+
+- id: py-a-flags-text-is-kept-as-typed
+  file: skills/thai-docx/scripts/thai_docx/settings.py
+  find: |-
+    return value if s["key"] == "font" else md.nfc_thai(value)
+  replace: |-
+    return value
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_text_given_by_a_flag_is_put_in_its_normal_form_as_the_markdowns_is
+  holds:
+    - V35-101
+
+- id: js-a-fonts-name-is-put-in-another-order
+  file: js/45-settings.js
+  find: |-
+    return s.key === "font" ? value : nfcThai(value);
+  replace: |-
+    return nfcThai(value);
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_text_given_by_a_flag_is_put_in_its_normal_form_as_the_markdowns_is
+  holds:
+    - V35-101
+
+- id: py-the-files-text-is-compared-as-written
+  file: skills/thai-docx/scripts/thai_docx/fidelity.py
+  find: "paragraphs(note, out)\n    return [md.nfc_thai(s) for s in out]"
+  replace: "paragraphs(note, out)\n    return out"
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_marks_that_meet_out_of_order_only_in_the_document_are_no_difference
+  holds:
+    - V35-102
+
+- id: py-a-paragraph-is-named-by-the-definitions-taken-from-it
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    b.line += dropped
+  replace: |-
+    b.line += 0
+  test:
+    - tests/test_markdown.py::test_what_stands_after_link_definitions_is_named_by_its_own_line
+  holds:
+    - V35-103
+
+- id: js-an-underlined-heading-is-named-by-the-definitions-taken-from-it
+  file: js/40-markdown.js
+  find: |-
+    container.line += dropped;
+  replace: |-
+    container.line += 0;
+  test:
+    - tests/test_js_parity.py::test_what_stands_after_link_definitions_is_named_by_the_same_line
+  holds:
+    - V35-103
+
+- id: py-a-picture-in-a-footnote-is-not-looked-at
+  file: skills/thai-docx/scripts/thai_docx/layout.py
+  find: |-
+    for n in _inlines_in([*blocks, *(b for label in doc.footnote_order for b in doc.footnotes[label])]):
+  replace: |-
+    for n in _inlines_in(blocks):
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_picture_with_no_text_is_named_wherever_it_stands
+  holds:
+    - V35-104
+
+- id: js-a-picture-in-a-cell-is-not-looked-at
+  file: js/48-layout.js
+  find: |-
+    for (const row of b.rows || []) for (const cell of row) yield* cell;
+  replace: |-
+    for (const row of b.rows || []) for (const cell of row.slice(1)) yield* cell;
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_picture_with_no_text_is_named_wherever_it_stands
+  holds:
+    - V35-104
+
+- id: py-a-message-read-whole-is-still-cut-in-two
+  file: skills/thai-docx/scripts/thai_docx/grill.py
+  find: |-
+    head, tail = (said[:MAX_CHARS], said[-MAX_CHARS:]) if between else (said, "")
+  replace: |-
+    head, tail = said[:MAX_CHARS], said[-MAX_CHARS:]
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_grill_reads_a_phrase_across_the_place_a_long_message_is_cut
+  holds:
+    - V35-105
+
+- id: js-a-request-is-read-to-the-cut
+  file: js/56-grill.js
+  find: |-
+    said.slice(0, head.length + GRILL_REQUEST_CHARS).join("")
+  replace: |-
+    head.join("")
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_grill_reads_a_request_whole_where_a_long_message_is_cut
+  holds:
+    - V35-105
+
+- id: py-a-dot-is-read-across-a-picture
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: "while j >= 0 and out[j][0] == \"text\" and len(s) < count:\n        s = out[j][1] + s"
+  replace: "while j >= 0 and out[j][0] in (\"text\", \"image\") and len(s) < count:\n        s = (out[j][1] if out[j][0] == \"text\" else \"\") + s"
+  test:
+    - tests/test_markdown.py::test_a_dot_parted_from_thai_by_a_picture_or_a_break_keeps_its_space
+  holds:
+    - V35-106
+
+- id: js-a-dot-is-read-across-a-picture
+  file: js/40-markdown.js
+  find: "while (j >= 0 && out[j][0] === \"text\" && Array.from(s).length < count) {\n    s = out[j][1] + s;"
+  replace: "while (j >= 0 && (out[j][0] === \"text\" || out[j][0] === \"image\") && Array.from(s).length < count) {\n    s = (out[j][0] === \"text\" ? out[j][1] : \"\") + s;"
+  test:
+    - tests/test_js_parity.py::test_a_soft_break_after_a_dot_is_read_the_same
+  holds:
+    - V35-106
+
+- id: markdown-reference-does-not-say-that-an-asterisk-opens-a-list
+  file: skills/thai-docx/references/markdown.md
+  find: |-
+    `#`, `>`, `-`, `+` or `*` at the start of a line opens
+  replace: |-
+    `#`, `>`, `-` or `+` at the start of a line opens
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_what_text_typed_elsewhere_may_turn_into_is_said_and_is_so
+  holds:
+    - V35-107
+
+- id: py-an-empty-quotation-is-what-a-region-holds
+  file: skills/thai-docx/scripts/thai_docx/layout.py
+  find: |-
+    if _writes_nothing(b):
+  replace: |-
+    if False:
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_quotation_that_holds_nothing_leaves_nothing_in_the_document
+  holds:
+    - V35-108
+
+- id: js-a-quotation-in-a-quotation-is-never-empty
+  file: js/48-layout.js
+  find: |-
+    return b.t === "quote" && b.blocks.every(writesNothing);
+  replace: |-
+    return b.t === "quote" && b.blocks.length === 0;
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_quotation_that_holds_nothing_leaves_nothing_in_the_document
+  holds:
+    - V35-108

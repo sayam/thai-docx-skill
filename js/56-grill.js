@@ -11,6 +11,7 @@ const GRILL_USAGE = "usage: thai_docx grill --said \"the user's own message, wor
 // own words — so the pattern allows it there and nowhere else.
 const GRILL_PHRASE = /thai[- ]docx grill/;
 const GRILL_MAX_CHARS = 20000;
+const GRILL_REQUEST_CHARS = 5000; // read past a phrase that ends there (grill.py says why)
 // the words that may follow the phrase (ADR 0029): part → [English, Thai]
 const GRILL_PARTS = { from: ["from", "จาก"], save_to: ["save to", "บันทึกเป็น"], only: ["only", "เฉพาะ"] };
 
@@ -202,10 +203,11 @@ function grillRun(argv) {
   // and one character, and Python counts it as one (ADR 0029, ADR 0008)
   const said = [...message];
   // the first 20,000 characters and the last 20,000, in this one call (grill.py says why: E-01)
-  const head = said.slice(0, GRILL_MAX_CHARS).join("");
-  const tail = said.length > GRILL_MAX_CHARS ? said.slice(-GRILL_MAX_CHARS).join("") : "";
   const between = Math.max(0, said.length - 2 * GRILL_MAX_CHARS);
-  message = grillMode(head) === "grill" ? head : tail && grillMode(tail) === "grill" ? tail : null;
+  const head = between ? said.slice(0, GRILL_MAX_CHARS) : said;
+  const tail = between ? said.slice(-GRILL_MAX_CHARS).join("") : "";
+  message = grillMode(head.join("")) === "grill" ? said.slice(0, head.length + GRILL_REQUEST_CHARS).join("")
+    : tail && grillMode(tail) === "grill" ? tail : null;
   if (message === null) {
     const answer = { ok: true, mode: "build",
                      next: "build at once with the announced defaults; ask nothing first but the value of a setting named without one; a .docx the user has goes to check" };
