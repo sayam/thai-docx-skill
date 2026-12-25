@@ -644,15 +644,23 @@ def test_a_profile_that_hides_another_of_its_name_says_so(tmp_path):
 
 def test_allow_dir_never_opens_the_whole_machine(tmp_path):
     """`--allow-dir /` widened the picture limit to every file there is, and `--allow-dir ''`
-    to the working directory, which nobody named."""
+    to the working directory, which nobody named. The link to / goes when the test does, pass or
+    fail: pytest keeps the folders of its last runs, and a file search that followed links from
+    one of them (`rg --files --follow`) walked the whole machine."""
     (tmp_path / "in.md").write_text("ก\n", encoding="utf-8")
-    (tmp_path / "root").symlink_to("/") if POSIX else None
-    for value in (["/"], ["root"] if POSIX else ["/"], ["/tmp/.."]):
-        code, result = both(["build", "in.md", "out.docx", "--allow-dir", value[0]], tmp_path)
-        assert code == 2 and result["error"].startswith("--allow-dir names the filesystem's root"), (value, result)
-    code, result = both(["build", "in.md", "out.docx", "--allow-dir", ""], tmp_path)
-    assert code == 2 and result["error"] == "--allow-dir takes a directory; an empty one names none", result
-    assert not (tmp_path / "out.docx").exists()
+    root = tmp_path / "root"
+    if POSIX:
+        root.symlink_to("/")
+    try:
+        for value in (["/"], ["root"] if POSIX else ["/"], ["/tmp/.."]):
+            code, result = both(["build", "in.md", "out.docx", "--allow-dir", value[0]], tmp_path)
+            assert code == 2 and result["error"].startswith("--allow-dir names the filesystem's root"), (value, result)
+        code, result = both(["build", "in.md", "out.docx", "--allow-dir", ""], tmp_path)
+        assert code == 2 and result["error"] == "--allow-dir takes a directory; an empty one names none", result
+        assert not (tmp_path / "out.docx").exists()
+    finally:
+        if root.is_symlink():
+            root.unlink()
 
 
 def test_a_profile_never_names_a_folder_a_picture_may_come_from(tmp_path):
