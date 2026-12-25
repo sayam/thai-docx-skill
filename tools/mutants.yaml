@@ -587,8 +587,10 @@
   file: tests/test_js_parity.py
   find: |-
     _same(py, js, cases)
+        assert sum(1 for r in py if r["bytes"]) > 150
   replace: |-
     assert py == js, _first_difference(py, js, cases)
+        assert sum(1 for r in py if r["bytes"]) > 150
   test:
     - tests/test_js_parity.py::test_a_difference_between_the_two_is_named_and_not_written_out
   holds:
@@ -1988,3 +1990,190 @@
     - tests/test_the_docs_say_what_the_skill_does.py::test_the_profile_commands_run_with_their_names_filled_in
   holds:
     - V35-28
+
+- id: a-space-after-the-first-fence-makes-the-front-matter-text
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    if not lines or lines[0].rstrip(" \t") != "---":
+  replace: |-
+    if not lines or lines[0] != "---":
+  test:
+    - tests/test_markdown.py::test_a_space_or_a_tab_after_a_fence_of_the_front_matter_is_not_part_of_it
+  holds:
+    - V35-29
+
+- id: js-a-space-after-the-last-fence-makes-the-front-matter-text
+  file: js/40-markdown.js
+  find: |-
+    if (["---", "..."].includes(rstripChars(line, " \t")) && found.size) {
+  replace: |-
+    if (["---", "..."].includes(line) && found.size) {
+  test:
+    - tests/test_js_parity.py::test_the_fences_of_the_front_matter_are_read_the_same
+  holds:
+    - V35-29
+
+- id: a-picture-named-only-for-a-space-or-a-tab
+  file: skills/thai-docx/scripts/thai_docx/layout.py
+  find: |-
+    if n["t"] == "image" and not n["alt"].strip(FONT_SPACES):
+  replace: |-
+    if n["t"] == "image" and not n["alt"].strip(" \t"):
+  test:
+    - tests/test_js_parity.py::test_a_picture_with_only_spaces_for_its_text_is_named_the_same
+  holds:
+    - V35-30
+
+- id: js-a-picture-named-only-for-a-space-or-a-tab
+  file: js/48-layout.js
+  find: |-
+    if (n.t === "image" && !stripChars(n.alt, FONT_SPACES)) {
+  replace: |-
+    if (n.t === "image" && !stripChars(n.alt, " \t")) {
+  test:
+    - tests/test_js_parity.py::test_a_picture_with_only_spaces_for_its_text_is_named_the_same
+  holds:
+    - V35-30
+
+- id: a-control-character-inside-a-thai-word-is-a-latin-letter
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    SPACES = frozenset(FONT_SPACES + "\r\u0085")
+  replace: |-
+    SPACES = frozenset(FONT_SPACES + "\r")
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_space_goes_with_the_letter_before_it_and_both_name_the_same_spaces
+  holds:
+    - V35-31
+
+- id: js-the-script-of-a-space-is-the-engines-own
+  file: js/50-writer.js
+  find: |-
+    if (SPACES.has(ch)) return "N";
+  replace: |-
+    if (/\s/.test(ch)) return "N";
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_space_goes_with_the_letter_before_it_and_both_name_the_same_spaces
+  holds:
+    - V35-31
+
+- id: a-small-number-goes-to-its-flag-with-an-exponent
+  file: skills/thai-docx/scripts/thai_docx/profiles.py
+  find: |-
+    digits = "0." + "0" * (-int(exponent) - 1) + digits.replace(".", "")
+  replace: |-
+    digits = repr(abs(x))
+  test:
+    - tests/test_profiles.py::test_a_number_goes_to_its_flag_written_out_in_full
+  holds:
+    - V35-32
+
+- id: js-a-small-number-goes-to-its-flag-with-an-exponent
+  file: js/55-profiles.js
+  find: |-
+    const full = exponent === undefined ? digits : "0." + "0".repeat(-Number(exponent) - 1) + digits.replace(".", "");
+  replace: |-
+    const full = String(Math.abs(v));
+  test:
+    - tests/test_what_a_command_takes.py::test_a_length_saved_in_a_profile_is_read_back_however_small
+  holds:
+    - V35-32
+
+- id: js-a-large-whole-number-goes-to-its-flag-with-an-exponent
+  file: js/55-profiles.js
+  find: |-
+    if (Number.isInteger(v)) return String(BigInt(v));
+  replace: |-
+    if (Number.isInteger(v)) return String(v);
+  test:
+    - tests/test_what_a_command_takes.py::test_a_length_too_long_for_a_page_is_refused_in_the_same_words_however_it_is_written
+  holds:
+    - V35-32
+
+- id: an-infinite-length-stops-the-command
+  file: skills/thai-docx/scripts/thai_docx/settings.py
+  find: |-
+    return int(math.floor(x + 0.5)) if math.isfinite(x) else x
+  replace: |-
+    return int(math.floor(x + 0.5))
+  test:
+    - tests/test_what_a_command_takes.py::test_a_length_too_long_for_a_page_is_refused_in_the_same_words_however_it_is_written
+  holds:
+    - V35-32
+
+- id: nan-is-json-to-python
+  file: skills/thai-docx/scripts/thai_docx/profiles.py
+  find: |-
+    data = json.loads(text, parse_int=_whole, parse_constant=_constant)
+  replace: |-
+    data = json.loads(text, parse_int=_whole)
+  test:
+    - tests/test_what_a_command_takes.py::test_a_malformed_profile_is_refused_in_the_same_words_by_both
+  holds:
+    - V35-33
+
+- id: a-long-whole-number-is-not-json-to-python
+  file: skills/thai-docx/scripts/thai_docx/profiles.py
+  find: |-
+    return int(digits) if math.isfinite(x) else x
+  replace: |-
+    return int(digits)
+  test:
+    - tests/test_what_a_command_takes.py::test_a_malformed_profile_is_refused_in_the_same_words_by_both
+  holds:
+    - V35-33
+
+- id: js-an-unknown-key-that-is-a-number-is-named-first
+  file: js/55-profiles.js
+  find: |-
+    for (const key of data[WRITTEN_KEYS]) {
+  replace: |-
+    for (const key of Object.keys(data)) {
+  test:
+    - tests/test_what_a_command_takes.py::test_a_malformed_profile_is_refused_in_the_same_words_by_both
+  holds:
+    - V35-33
+
+- id: js-an-unknown-setting-that-is-a-number-is-named-first
+  file: js/55-profiles.js
+  find: |-
+    for (const key of settings[WRITTEN_KEYS]) {
+  replace: |-
+    for (const key of Object.keys(settings)) {
+  test:
+    - tests/test_what_a_command_takes.py::test_a_malformed_profile_is_refused_in_the_same_words_by_both
+  holds:
+    - V35-33
+
+- id: a-pictures-text-stripped-of-what-python-calls-a-space
+  file: skills/thai-docx/scripts/thai_docx/layout.py
+  find: |-
+    not n["alt"].strip(FONT_SPACES):
+  replace: |-
+    not n["alt"].strip():
+  test:
+    - tests/test_js_parity.py::test_neither_language_is_asked_what_a_space_a_letter_or_a_digit_is
+  holds:
+    - V35-34
+
+- id: the-script-of-a-space-is-asked-of-python
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    if ch in SPACES:
+  replace: |-
+    if ch.isspace():
+  test:
+    - tests/test_js_parity.py::test_neither_language_is_asked_what_a_space_a_letter_or_a_digit_is
+  holds:
+    - V35-34
+
+- id: js-the-script-of-a-space-is-asked-of-the-engine
+  file: js/50-writer.js
+  find: |-
+    if (SPACES.has(ch)) return "N";
+  replace: |-
+    if (/\s/.test(ch)) return "N";
+  test:
+    - tests/test_js_parity.py::test_neither_language_is_asked_what_a_space_a_letter_or_a_digit_is
+  holds:
+    - V35-34

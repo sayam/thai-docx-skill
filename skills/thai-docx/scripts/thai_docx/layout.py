@@ -347,7 +347,8 @@ def layout(doc: md.Document, opts: dict) -> tuple[list[dict], list[str], list[st
             if number is not None:
                 item["number"] = number
         for n in b.get("inlines", []):
-            if n["t"] == "image" and not n["alt"].strip():
+            # FONT_SPACES is every space the input takes: a text of nothing else tells a reader nothing
+            if n["t"] == "image" and not n["alt"].strip(FONT_SPACES):
                 warnings.append("line " + str(b["line"]) + ": the image '" + n["src"]
                                 + "' has no text between the brackets of ![]; a reader who cannot see it is told nothing")
         if b["t"] == "heading":

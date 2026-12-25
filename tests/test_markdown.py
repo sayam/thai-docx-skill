@@ -411,6 +411,34 @@ def test_front_matter_needs_key_value_lines_only():
     assert [b["t"] for b in doc.blocks] == ["break", "heading", "paragraph"]
 
 
+# the lines a document's front matter opens and closes with, and whether they are its fences: a
+# space or a tab at the end of one is seen by nobody; anything else there makes another line
+FENCES = [
+    ("--- ", "---", True), ("---\t", "---", True), ("---", "--- ", True), ("---", "---\t", True), ("---", "... ", True),
+    (" ---", "---", False), ("----", "---", False), ("---\u00a0", "---", False), ("--- #", "---", False),
+    ("---", "---\u00a0", False), ("---", "....", False),
+]
+
+
+def fenced(opens: str, closes: str) -> str:
+    return opens + "\ntitle: ก\n" + closes + "\n\nข\n"
+
+
+def test_a_space_or_a_tab_after_a_fence_of_the_front_matter_is_not_part_of_it():
+    """A fence was read only with nothing after it, so `--- ` was a rule and the lines under it a
+    heading on the first page — `title: …` — with no title in the properties and no warning."""
+    for opens, closes, fences in FENCES:
+        doc = md.parse(fenced(opens, closes))
+        assert doc.front_matter == ({"title": "ก"} if fences else {}), (opens, closes)
+        assert (md.plain_text(doc.blocks) == ["ข"]) is fences, (opens, closes)
+    # what a fence with a space after it is not: the first of two rules with text between them
+    assert types("--- \n\nsome text\n--- \n\nmore") == ["break", "heading", "paragraph"]
+    # and the lines after the front matter keep their numbers
+    with pytest.raises(md.Unsupported) as e:
+        md.parse("--- \ntitle: ก\n---\t\n\nข <span>ค</span>\n")
+    assert e.value.line == 5
+
+
 @pytest.mark.parametrize("text,task", [
     ("- [ ] a", False), ("1) [x] a", True), ("-   [ ] a", False), ("-\t[x] a", True), ("- [ ]  ", False),
     ("> - [ ] a", None), ("- + [ ] a", None), ("-\n  [ ] a", None), ("- [ ]a", None), ("- [ ]", None),

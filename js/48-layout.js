@@ -328,7 +328,8 @@ function layout(doc, opts) {
       if (number !== null) item.number = number;
     }
     for (const n of b.inlines || []) {
-      if (n.t === "image" && !stripChars(n.alt, " \t")) {
+      // FONT_SPACES is every space the input takes: a text of nothing else tells a reader nothing
+      if (n.t === "image" && !stripChars(n.alt, FONT_SPACES)) {
         warnings.push("line " + b.line + ": the image '" + n.src
           + "' has no text between the brackets of ![]; a reader who cannot see it is told nothing");
       }

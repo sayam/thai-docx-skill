@@ -277,7 +277,9 @@ def font_cut_said(what: str, name: str, kept: str) -> str:
 
 
 def half_up(x: float) -> int:
-    return int(math.floor(x + 0.5))
+    # a length past what a float holds in twips is infinite, as JavaScript's floor leaves it: too
+    # long for the page, which the caller says, and not a stop
+    return int(math.floor(x + 0.5)) if math.isfinite(x) else x
 
 
 def page_size(opts: dict) -> tuple[int, int]:

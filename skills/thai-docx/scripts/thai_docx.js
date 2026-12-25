@@ -3740,13 +3740,14 @@ function parseMarkdown(text) {
 
 const reFrontMatterLine = /^([A-Za-z_][A-Za-z0-9_-]*):(?:[ \t]+([^\n]*))?$/;
 
+// A space or a tab at the end of a fence is not part of it (markdown.py's _front_matter).
 function frontMatter(lines, doc) {
-  if (!lines.length || lines[0] !== "---") return 0;
+  if (!lines.length || rstripChars(lines[0], " \t") !== "---") return 0;
   const found = new Map();
   const at = new Map();
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
-    if ((line === "---" || line === "...") && found.size) {
+    if (["---", "..."].includes(rstripChars(line, " \t")) && found.size) {
       for (const [k, v] of found) doc.frontMatter.set(k, v);
       for (const [k, n] of at) doc.frontMatterLines.set(k, n);
       return i + 1;
@@ -4778,7 +4779,8 @@ function layout(doc, opts) {
       if (number !== null) item.number = number;
     }
     for (const n of b.inlines || []) {
-      if (n.t === "image" && !stripChars(n.alt, " \t")) {
+      // FONT_SPACES is every space the input takes: a text of nothing else tells a reader nothing
+      if (n.t === "image" && !stripChars(n.alt, FONT_SPACES)) {
         warnings.push("line " + b.line + ": the image '" + n.src
           + "' has no text between the brackets of ![]; a reader who cannot see it is told nothing");
       }
@@ -4957,9 +4959,11 @@ const CS_THAI = '<w:cs/><w:lang w:bidi="th-TH"/>';
 // `P` punctuation, which is Thai only between Thai (writer.py's _script says why); the list is
 // ooxml.json's, so neither runtime is asked what punctuation is.
 const PUNCTUATION = new Set(Array.from(OOXML.punctuation));
+// The characters with no script of their own (writer.py's SPACES says which, and why they are named).
+const SPACES = new Set(Array.from(FONT_SPACES + "\r\u0085"));
 function script(ch) {
   if (isComplex(ch)) return "C";
-  if (/\s/.test(ch)) return "N";
+  if (SPACES.has(ch)) return "N";
   return PUNCTUATION.has(ch) ? "P" : "L";
 }
 
@@ -7184,10 +7188,14 @@ class ProfileError extends Error {
   }
 }
 
-// A number as a flag takes it, the same text from both implementations.
+// A number as a flag takes it, the same text from both implementations: written out in full, where
+// String() writes an exponent below 0.000001 and from 1e21 (profiles.py's number says why).
 function profileNumber(x) {
   const v = x instanceof PyFloat ? x.value : x;
-  return Number.isInteger(v) ? String(v) : String(v);
+  if (Number.isInteger(v)) return String(BigInt(v));
+  const [digits, exponent] = String(Math.abs(v)).split("e");
+  const full = exponent === undefined ? digits : "0." + "0".repeat(-Number(exponent) - 1) + digits.replace(".", "");
+  return v < 0 ? "-" + full : full;
 }
 
 // The settings as the flags that set them, in one fixed order.
@@ -7255,6 +7263,10 @@ function profileDigest(settings) {
   return sha256Hex(new TextEncoder().encode(profileCanonical(settings)));
 }
 
+// Where an object of the file keeps its keys in the order the file gives them, as a Python dict does:
+// JavaScript's own order puts whole numbers first, and a message names the first key at fault.
+const WRITTEN_KEYS = Symbol("the keys, as the file gives them");
+
 // JSON as Python's json.loads reads it: a number written with a fraction or an exponent
 // is a float (kept as PyFloat, so it is written back as one), any other is an integer.
 // Nothing else is accepted — no NaN, no Infinity, no trailing text.
@@ -7315,6 +7327,7 @@ function jsonParsePy(text, where) {
       i += 1;
       // no prototype: "__proto__" is then a key like any other, refused as Python refuses it
       const out = Object.create(null);
+      out[WRITTEN_KEYS] = [];
       ws();
       if (text[i] === "}") {
         i += 1;
@@ -7326,6 +7339,7 @@ function jsonParsePy(text, where) {
         ws();
         if (text[i] !== ":") return fail();
         i += 1;
+        if (!(key in out)) out[WRITTEN_KEYS].push(key);
         out[key] = value();
         ws();
         if (text[i] === ",") {
@@ -7418,7 +7432,7 @@ function profileValidate(data, where) {
   }
   if (profileSurrogateIn(data)) throw new ProfileError(where + ": holds a lone surrogate (\\ud800 to \\udfff), which is not text");
   if (data.schema !== PROFILE_SCHEMA) throw new ProfileError(where + ': "schema" must be ' + PROFILE_SCHEMA);
-  for (const key of Object.keys(data)) {
+  for (const key of data[WRITTEN_KEYS]) {
     if (!PROFILE_KEYS.includes(key)) throw new ProfileError(where + ': unknown key "' + quoted(key) + '"; a profile holds ' + PROFILE_KEYS.join(", ")); // D-10
   }
   for (const key of PROFILE_TEXT_KEYS) {
@@ -7438,7 +7452,7 @@ function profileValidate(data, where) {
   if (settings === null || typeof settings !== "object" || Array.isArray(settings) || settings instanceof PyFloat) {
     throw new ProfileError(where + ': "settings" must be an object');
   }
-  for (const key of Object.keys(settings)) {
+  for (const key of settings[WRITTEN_KEYS]) {
     if (!Object.prototype.hasOwnProperty.call(PROFILE_FLAGS, key)) {
       throw new ProfileError(where + ': unknown setting "' + quoted(key) + '"; the settings are ' + Object.keys(PROFILE_FLAGS).join(", "));
     }

@@ -2034,14 +2034,15 @@ def _front_matter(lines: list[str], doc: Document) -> int:
     """YAML-style front matter, only in its plainest form: `---` on the first line,
     then nothing but `key: value` lines (or blank ones), then `---` or `...`.
     Anything else is Markdown — a document that opens with a thematic break must
-    not lose the text up to the next one. Returns the number of lines consumed."""
-    if not lines or lines[0] != "---":
+    not lose the text up to the next one. A space or a tab at the end of a fence is
+    not part of it: no reader of the file sees one. Returns the number of lines consumed."""
+    if not lines or lines[0].rstrip(" \t") != "---":
         return 0
     found: dict[str, str] = {}
     at: dict[str, int] = {}
     for i in range(1, len(lines)):
         line = lines[i]
-        if line in ("---", "...") and found:
+        if line.rstrip(" \t") in ("---", "...") and found:
             doc.front_matter.update(found)
             doc.front_matter_lines.update(at)
             return i + 1

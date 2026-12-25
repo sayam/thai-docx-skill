@@ -304,6 +304,51 @@ before two applications were read; the exception and what is owed are in
   the skill carries, and each line of the synopsis is run with its names filled in
   (`tests/test_the_docs_say_what_the_skill_does.py::test_every_command_names_both_runtimes_and_the_skill_directory`,
   `tests/test_the_docs_say_what_the_skill_does.py::test_the_profile_commands_run_with_their_names_filled_in`).
+- A space or a tab after a `---` of the front matter is not part of it. The two fences were read
+  only with nothing after them, so one space at the end of the first or the last, which nobody
+  sees, made the front matter the document's own text: a rule and `title: …` as a heading on the
+  first page, the title in no property and the look of the headings gone, with no warning. The
+  build now writes the file it writes without the space, byte for byte; a space before the `---`,
+  or any other character after it, still makes another line. No golden holds the case, so no
+  golden moves
+  (`tests/test_markdown.py::test_a_space_or_a_tab_after_a_fence_of_the_front_matter_is_not_part_of_it`,
+  `tests/test_build_writes_what_it_was_given.py::test_a_space_after_a_fence_of_the_front_matter_changes_nothing_in_the_file`).
+- A picture whose alternative text is only spaces is named by both implementations. The build
+  warns of a picture with no text between the brackets of `![]`; for the Python that was any
+  Unicode space, for the JavaScript the space and the tab, so `![&nbsp;](p.png)`, or U+3000
+  between the brackets, was named by one and passed in silence by the other. Both now read the one
+  list of the spaces the input takes; the Python answers as it did, and the file is the same
+  (`tests/test_js_parity.py::test_a_picture_with_only_spaces_for_its_text_is_named_the_same`).
+- `repair` cuts a run at the same places in both implementations. A character with no script of
+  its own goes with the letter before it, and which characters those are was each language's own
+  list of white space: only Python's holds U+0085, the character a `…` of old Thai text becomes
+  when it is decoded from the wrong table. A Thai word holding one was left whole by the Python
+  and cut in three, and the file written, by the JavaScript. Both now read one list, written out:
+  the spaces the build takes, the carriage return and U+0085. The Python cuts where it did, and the
+  build, which refuses the character, writes every byte it wrote
+  (`tests/test_repair_reads_xml_as_xml.py::test_a_space_goes_with_the_letter_before_it_and_both_name_the_same_spaces`).
+- A profile saved with a very small length can be read again. A profile's numbers go back to the
+  build's flags as text, and a flag takes no exponent: `profile save small --indent 0.00001` saved
+  a profile that the Python then refused, as `1e-05`, and the JavaScript took, down to 0.000001. A
+  number is now written out in full by both, the same text in each, and a length too long for the
+  page is refused as that by both, however long: from 1.25e305 inches — in a profile, a flag or a
+  heading's style — the Python stopped with exit 1, as on a defect of its own. A profile that
+  could be read before is read as it was, and what is saved is the same bytes
+  (`tests/test_what_a_command_takes.py::test_a_length_saved_in_a_profile_is_read_back_however_small`,
+  `tests/test_what_a_command_takes.py::test_a_length_too_long_for_a_page_is_refused_in_the_same_words_however_it_is_written`).
+- A malformed profile is refused in the same words by both implementations. Each reads JSON with a
+  parser of its own: the Python's took `NaN` and `Infinity`, which JSON does not hold, and stopped
+  at a whole number of more than 4,300 digits, and the JavaScript named the second of two unknown
+  keys where it was a number. A file with `NaN` is not JSON to either now, a number however long is
+  a number, and the first fault of the file is the one named. One kind of file the Python took is
+  refused: `NaN` under a key given twice
+  (`tests/test_what_a_command_takes.py::test_a_malformed_profile_is_refused_in_the_same_words_by_both`).
+- The tests read the sources of both implementations for a class of a pattern or a method of a
+  string that each language fills in for itself — `\s`, and in Python `\w`, `\b` and `\d`;
+  `strip()` and `trim()` told no characters; `isspace()`, `isdigit()`, `isalpha()` — and fail on
+  one outside a short list of places where no text can differ, each with its reason. Four that
+  were there gave two answers for one document, and each was found by itself
+  (`tests/test_js_parity.py::test_neither_language_is_asked_what_a_space_a_letter_or_a_digit_is`).
 
 ### Security
 

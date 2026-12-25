@@ -52,6 +52,19 @@ def test_a_profile_holds_only_settings_a_flag_could_set():
     assert "font" not in settings, "only what differs from the defaults is written"
 
 
+def test_a_number_goes_to_its_flag_written_out_in_full():
+    """repr() goes over to an exponent below 0.0001 and from 1e16, and no flag takes one: `1e-05`
+    was refused where 0.00001 was meant. A whole number is all its digits, whichever of the two
+    kinds of number the file wrote."""
+    for value, text in (
+            (16, "16"), (16.0, "16"), (0.5, "0.5"), (14.00001, "14.00001"), (0.30000000000000004, "0.30000000000000004"), (-0.0, "0"),
+            (0.0001, "0.0001"), (0.00001, "0.00001"), (0.000025, "0.000025"), (1e-7, "0.0000001"), (1.2345e-9, "0.0000000012345"),
+            (-0.00001, "-0.00001"), (5e-324, "0." + "0" * 323 + "5"), (1e16, "1" + "0" * 16), (1e21, "1" + "0" * 21),
+            (12345678901234567890, "12345678901234567168"), (1152921504606846977, "1152921504606846976")):
+        assert p.number(value) == text, value
+        assert float(text) == float(value), value
+
+
 def test_save_show_export_import_and_build_with_a_profile(home):
     saved = run("profile", "save", "thesis", "--size", "15", "--align", "thai", "--line-spacing", "1.5",
                 "--page-numbers", "bottom-center", "--thai-digits")

@@ -15,7 +15,7 @@ from . import markdown as md
 from .ooxml import PUNCTUATION, THAI_MARKS, is_complex, is_thai, joins
 from .layout import (CAPTION_STYLE, SECTION_MARK, caption_text, chapter_title, has_thai, heading_styles, image_only, layout,
                      list_entries, list_field, number_text)
-from .settings import MIN_CAPTION_TWIPS, MIN_TEXT_TWIPS, BuildError, half_up, page_size
+from .settings import FONT_SPACES, MIN_CAPTION_TWIPS, MIN_TEXT_TWIPS, BuildError, half_up, page_size
 
 def _bold_only(node: dict) -> bool:
     """A text inline whose run properties are the ones a caption's label carries: bold, nothing
@@ -60,6 +60,12 @@ MAX_SIDE_PX = 20000
 # No run carries `w:lang` otherwise: docDefaults declares the Latin and East Asian languages once.
 CS = "<w:cs/>"
 CS_THAI = '<w:cs/><w:lang w:bidi="th-TH"/>'
+# The characters with no script of their own, which go with the letter before them: every space
+# the input takes (FONT_SPACES), and two more that a file given to repair may hold — the carriage
+# return, and U+0085, a control character, where a `…` of old Thai text was decoded from the wrong
+# table. Written out, because `isspace` here and `\s` in JavaScript are each language's own list,
+# and U+0085 is in the first alone.
+SPACES = frozenset(FONT_SPACES + "\r\u0085")
 
 
 def _script(ch: str) -> str:
@@ -74,7 +80,7 @@ def _script(ch: str) -> str:
     """
     if is_complex(ch):
         return "C"
-    if ch.isspace():
+    if ch in SPACES:
         return "N"
     return "P" if ch in PUNCTUATION else "L"
 

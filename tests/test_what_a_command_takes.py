@@ -558,6 +558,80 @@ def test_a_profile_that_is_not_a_profile_is_named_not_obeyed(tmp_path):
     assert both(["profile", "show", "./p.json"], tmp_path)[1]["error"].endswith(": not UTF-8 text")
 
 
+def test_a_malformed_profile_is_refused_in_the_same_words_by_both(tmp_path):
+    """Each implementation reads JSON with a parser of its own. Python's also takes `NaN` and
+    `Infinity`, which JSON does not hold, and stops at a whole number of more than 4,300 digits, a
+    limit an installation may set lower; JavaScript hands back an object's keys with the whole
+    numbers first, so of two it did not know it named the second. One file was refused in two sets
+    of words, and one with `NaN` under a key given twice was taken by the Python."""
+    long = "9" * 4301
+    for text, said in (
+            ('{"schema": 1, "settings": {"size": NaN}}', "not JSON"),
+            ('{"schema": 1, "settings": {"indent": Infinity}}', "not JSON"),
+            ('{"schema": 1, "settings": {}, "zzz": [-Infinity]}', "not JSON"),
+            ('{"schema": NaN, "schema": 1, "settings": {}}', "not JSON"),
+            ('{"schema": 1, "settings": {"size": ' + long + "}}", '"size" takes a number'),
+            ('{"schema": 1, "settings": {"margins": [1, 1, 1, -' + long + "]}}", '"margins" takes a list of numbers'),
+            ('{"schema": 1, "settings": {"toc": ' + long + "}}", '"toc" takes true or false'),
+            ('{"schema": ' + long + ', "settings": {}}', '"schema" must be 1'),
+            ('{"schema": 1, "settings": {}, "title": ' + long + "}", '"title" takes th and/or en text of at most 200 characters'),
+            ('{"schema": 1, "settings": {}, "zzz": ' + long + "}", 'unknown key "zzz"'),
+            (long, "a profile is a JSON object"),
+            ('{"schema": 1, "settings": {}, "zzz": 0, "7": 0, "zzz": 0}', 'unknown key "zzz"'),
+            ('{"schema": 1, "settings": {"zzz": 0, "7": 0}}', 'unknown setting "zzz"'),
+            ('{"schema": 1, "settings": {"size": "x", "7": 0}}', '"size" takes a number')):
+        (tmp_path / "p.json").write_text(text, encoding="utf-8")
+        code, result = both(["profile", "show", "./p.json"], tmp_path)
+        assert code == 2 and result["error"].startswith("p.json: " + said), (text[:70], result)
+    # the most digits Python turns into a whole number is each installation's own, 640 at the least
+    (tmp_path / "p.json").write_text('{"schema": 1, "settings": {"size": ' + "9" * 641 + "}}", encoding="utf-8")
+    code, result = both(["profile", "show", "./p.json"], tmp_path, env={"PYTHONINTMAXSTRDIGITS": "640"})
+    assert (code, result["error"]) == (2, 'p.json: "size" takes a number'), result
+
+
+def test_a_length_saved_in_a_profile_is_read_back_however_small(tmp_path):
+    """`profile save small --indent 0.00001` wrote a profile the Python then refused: read back, the
+    number went to its flag as `1e-05`, which no flag takes, and one below 0.000001 the JavaScript
+    refused as well. What either saves both read, as the length that was given, and a build with it
+    is the build with the flags."""
+    (tmp_path / "in.md").write_text("Table: ก\n\n| ก |\n|---|\n| ข |\n\nค\n", encoding="utf-8")
+    saved = tmp_path / ".thai-docx" / "profiles" / "small.json"
+    for length in ("0.0001", "0.00001", "0.000025", "0.0000001", "0.0000000012345"):
+        flags = ["--indent", length, "--caption-hanging-indent", length, "--margins", "1," + length + ",1,1.5"]
+        files = []
+        for cli in (PY, JS):
+            saved.unlink(missing_ok=True)
+            assert one(cli, ["profile", "save", "small", "--project", *flags], tmp_path)[0] == 0, (cli[0], length)
+            files.append(saved.read_bytes())
+        assert files[0] == files[1], length
+        code, result = both(["profile", "show", "small"], tmp_path)
+        assert code == 0 and [result["resolved"][k] for k in ("first_line_indent_in", "caption_hanging_indent_in")] == [float(length)] * 2, result
+        assert result["resolved"]["margins_in"]["right"] == float(length), result
+        assert both(["grill", "--said", "thai-docx grill from small"], tmp_path)[0] == 0, length
+        built = [both(["build", "in.md", name, *how], tmp_path)[1]["sha256"] for name, how in (("a.docx", ["--profile", "small"]), ("b.docx", flags))]
+        assert built[0] == built[1], length
+
+
+def test_a_length_too_long_for_a_page_is_refused_in_the_same_words_however_it_is_written(tmp_path):
+    """The Python wrote with an exponent a whole number past 1e16 that a float cannot hold exactly,
+    and the JavaScript any number from 1e21, so a file was refused by one because it left no room
+    for text and by the other because it was no number of inches. It is a number, and too long.
+    Longer still, and in twips it is past what a float holds: there the Python stopped with exit 1,
+    as on a defect of its own, from a profile, a flag or a heading's style."""
+    for number in ("40", "9007199254740993", "1152921504606846977", "12345678901234567890", "1e16", "1e21", "1e22", "1.5e300", "1e306", "9" * 308):
+        for settings, said in (('"indent": ' + number, "--indent leaves less than one inch for text"),
+                               ('"margins": [1, ' + number + ", 1, 1]", "--margins leave less than one inch for text")):
+            (tmp_path / "p.json").write_text('{"schema": 1, "settings": {' + settings + "}}", encoding="utf-8")
+            code, result = both(["profile", "show", "./p.json"], tmp_path)
+            assert (code, result["error"]) == (2, "p.json: " + said), (settings, result)
+    (tmp_path / "in.md").write_text("---\nheading-1: margin-left: " + "9" * 400 + "in\n---\n\n# ก\n", encoding="utf-8")
+    for flags, said in ((["--indent", "9" * 308], "--indent leaves less than one inch for text"),
+                        (["--margins", "1,1,1," + "9" * 308], "--margins leave less than one inch for text"),
+                        ([], "heading-1: margin-left is at most 10in")):
+        code, result = both(["build", "in.md", "out.docx", *flags], tmp_path)
+        assert (code, result["error"]) == (2, said), result
+
+
 def test_a_profile_is_replaced_whole_or_not_at_all(tmp_path):
     """A write that fails leaves the profile that was there, byte for byte."""
     home = tmp_path / "home" / ".thai-docx" / "profiles"

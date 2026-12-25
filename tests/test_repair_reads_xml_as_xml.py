@@ -99,6 +99,29 @@ def test_an_invisible_character_inside_a_thai_word_is_not_a_place_to_cut(tmp_pat
     assert [f["code"] for f in result["remaining"]] == ["invisible"]
 
 
+# the spaces XML lets a file hold, and U+0085, a control character: what each stands between is one
+# piece where both sides are Thai, and it goes with the letter before it where they are not
+SPACES = [" ", "\t", "\n", "\r", "\u0085", "\u00a0", "\u1680", *map(chr, range(0x2000, 0x200B)), "\u2028", "\u2029", "\u202f", "\u205f",
+          "\u3000"]
+
+
+def test_a_space_goes_with_the_letter_before_it_and_both_name_the_same_spaces(tmp_path):
+    """Which character is a space was `str.isspace()` to the Python and `\\s` to the JavaScript, and
+    only the first takes U+0085 — what a `…` of old Thai text becomes when it is decoded from the
+    wrong table. The JavaScript called it a Latin letter: a Thai word holding one was cut in three
+    and the file written, where the Python said there was nothing to cut. One list is named in both
+    now, and cuts where the Python cut (outside review, 2026-12-25)."""
+    held = [before + space + after for space in SPACES for before, after in (("ภาษา", "ไทย"), ("Word", "ไทย"), ("ไทย", "Word"))]
+    body(tmp_path, "</w:p><w:p>".join(run(text) for text in held))
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 0 and result["repaired"]["split"] == 2 * len(SPACES), result
+    runs = re.findall(r'<w:r>(?:<w:rPr>(.*?)</w:rPr>)?<w:t xml:space="preserve">([^<]*)</w:t></w:r>',
+                      part(tmp_path / "out.docx", "word/document.xml"))
+    written = [(text, "<w:cs/>" in marks) for marks, text in runs][:5 * len(SPACES)]
+    assert written == [piece for space in SPACES for piece in (
+        ("ภาษา" + space + "ไทย", True), ("Word" + space, False), ("ไทย", True), ("ไทย" + space, True), ("Word", False))]
+
+
 # --- a tag is read as XML writes it ------------------------------------------------------------
 
 
