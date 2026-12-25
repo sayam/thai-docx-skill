@@ -10,9 +10,9 @@
     thai_docx build IN.md OUT.docx --profile NAME|PATH [--default SETTING,…] [flags]
 
 A profile holds settings and nothing else. Its values are checked by turning them into
-the build's own flags, so a profile can hold nothing a command line could not, and a
-flag typed after it wins (ADR 0024). Reads and writes stay inside the profile
-directories of ADR 0040.
+the build's own flags — each alone first, so that none is read as a flag itself — so a
+profile can hold nothing a command line could not, and a flag typed after it wins (ADR
+0024). Reads and writes stay inside the profile directories of ADR 0040.
 """
 
 from __future__ import annotations
@@ -163,6 +163,14 @@ def validate(data, where: str) -> dict:
         if fault is not None:
             raise ProfileError(where + ': "' + key + '" takes ' + fault)
     try:
+        for key in FLAGS:
+            # each value alone, as the value of its own flag, before the flags stand in one line: a
+            # flag whose value may be left out takes the next word there only when that names one, and
+            # any other text would be read as an argument of its own — --allow-dir, which a profile
+            # may never carry, among them (ADR 0028)
+            words = as_flags({key: settings[key]}) if key in settings else []
+            if len(words) == 2:  # a switch is one word, and a value left out is none
+                st.read_value(*words)
         b.parse_args(as_flags(settings) + ["in.md", "out.docx"])
     except b.BuildError as exc:
         raise ProfileError(where + ": " + exc.what) from None

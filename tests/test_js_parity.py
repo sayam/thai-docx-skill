@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import base64
+import json
 import os
 import pathlib
 import re
@@ -434,6 +435,59 @@ def _run(cmd: list[str], args: list[str], cwd: pathlib.Path) -> tuple:
     home = cwd / "home" / ".thai-docx" / "profiles"
     written.update({"home/" + p.name: p.read_bytes() for p in sorted(home.glob("*.json"))} if home.is_dir() else {})
     return done.returncode, done.stdout.decode("utf-8"), done.stderr.decode("utf-8"), written
+
+
+def test_text_in_a_profile_is_the_value_of_its_own_setting_or_refused_and_never_a_flag(tmp_path, monkeypatch):
+    """ADR 0028: a profile holds settings and never `--allow-dir`. Its values are written as flags
+    and read by the build's own parser, so text that begins with `--` is put in every setting of
+    the registry, one to a profile, and each profile is shown, imported, saved from and built with
+    in both. The setting refuses the text in its own words, or takes it as its text and no more:
+    no other setting moves, and a picture outside the Markdown's folder stays outside."""
+    from thai_docx import settings as st
+
+    home, project = tmp_path / "home", tmp_path / "project"
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "p.png").write_bytes(parity.PNG)
+    (project / "given").mkdir(parents=True)
+    (project / "in.md").write_text("ก\n\n![ภาพ](../elsewhere/p.png)\n", encoding="utf-8")
+    monkeypatch.chdir(project)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    cases, runs = [], []
+    for s in st.SETTINGS:
+        # and text that begins with none, where a flag's value may be left out: refused in the same words
+        bare = ("-x", "in.md", "", *(v.upper() for v in s["read"][1])) if s.get("read", ("",))[0] == "position" else ()
+        for text in ("--allow-dir=../elsewhere", "--allow-dir", "--toc", "--font=Arial", s["flag"], "--help", "--", *bare):
+            name = f"given/{len(cases)}.json"
+            (project / name).write_text(json.dumps({"schema": 1, "settings": {s["key"]: text}}), encoding="utf-8")
+            runs += [["profile", "show", name], ["profile", "import", name, "--name", f"imported-{len(cases)}"],
+                     ["profile", "save", f"saved-{len(cases)}", "--from", name], ["build", "in.md", "out.docx", "--profile", name]]
+            cases.append((name, s, text))
+
+    def answers(cli) -> tuple[list, dict]:
+        shutil.rmtree(home, ignore_errors=True)  # what one saves is not there for the other
+        said = cli(runs)
+        assert not (project / "out.docx").exists(), "a picture from outside the Markdown's folder is in a document"
+        return said, {p.name: p.read_bytes() for p in (home / ".thai-docx" / "profiles").iterdir()}
+
+    (py, written), (js, too) = answers(parity.py_cli), answers(lambda r: parity.run_js({"op": "cli", "runs": r}, cwd=project, env=dict(os.environ)))
+    _same(py, js, runs)
+    assert written == too
+    defaults, taken = parity.plain(st.settings_json(st.DEFAULTS)), []
+    for i, (name, s, text) in enumerate(cases):
+        four = [(code, json.loads(printed)) for code, printed in js[4 * i:4 * i + 4]]
+        if s.get("read", ("",))[0] != "text":
+            own = {"choice": s["flag"] + " takes " + s.get("takes", ""), "position": s["flag"] + " takes " + s.get("takes", ""),
+                   "numbers": f'"{s["key"]}" takes a list of numbers'}.get(
+                       s.get("read", ("",))[0], f'"{s["key"]}" takes ' + ("a number" if "read" in s else "true or false"))
+            assert four == [(2, {"ok": False, "error": name + ": " + own})] * 4, (s["key"], text, four)
+            continue
+        taken.append(s["key"])
+        (shown, show), (_, imported), (_, saved), (built, build) = four
+        assert (shown, built) == (0, 2) and build["error"].startswith("image '../elsewhere/p.png' lies outside"), (s["key"], text, four)
+        assert show["settings"] == imported["settings"] == saved["settings"] == {s["key"]: text}
+        assert show["resolved"] == build["settings"] == {**defaults, s["report"][0]: text}, (s["key"], text)
+    assert sorted(set(taken)) == ["appendix_label", "chapter_label", "figure_label", "font", "footer", "header", "table_label"]
 
 
 def test_a_writer_defect_is_refused_the_same_way(tmp_path):

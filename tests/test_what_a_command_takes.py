@@ -551,6 +551,51 @@ def test_allow_dir_never_opens_the_whole_machine(tmp_path):
     assert not (tmp_path / "out.docx").exists()
 
 
+def test_a_profile_never_names_a_folder_a_picture_may_come_from(tmp_path):
+    """A profile is a file people send each other, and may never carry `--allow-dir` (ADR 0028).
+    One could, in the one setting whose flag may stand without a value: text there that is no
+    position was read as the next argument, so the profile named a folder outside the Markdown's
+    own, and a picture from it went into the document with exit 0 and no word of it in the answer.
+    A value is the value of its own setting now, or the profile is refused in that flag's words:
+    by every command that reads one, wherever it lies, whatever is typed after it."""
+    project, outside = tmp_path / "project", "image '../elsewhere/private.png' lies outside the Markdown file's directory"
+    (tmp_path / "elsewhere").mkdir()
+    shutil.copy(FIXTURES / "pixel.png", tmp_path / "elsewhere" / "private.png")
+    (project / ".thai-docx" / "profiles").mkdir(parents=True)
+    (project / "in.md").write_text("# หัวข้อ\n\n![ภาพ](../elsewhere/private.png)\n", encoding="utf-8")
+    build, out = ["build", "in.md", "out.docx"], project / "out.docx"
+    kept = project / "home" / ".thai-docx" / "profiles" / "kept.json"
+
+    def plant(value: str) -> None:
+        text = json.dumps({"schema": 1, "id": "shared", "settings": {"size": 15, "page_numbers": value}})
+        for path in (project / "shared.json", project / ".thai-docx" / "profiles" / "thesis.json", kept):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+
+    # a position is taken, and the picture stays outside until the user names its folder
+    for flags, code in ((["--profile", "shared.json"], 2), (["--profile", "shared.json", "--allow-dir", "../elsewhere"], 0)):
+        got, result = both([*build, *flags], project, setup=lambda: plant("top-center"))
+        assert got == code and (code == 0 or result["error"].startswith(outside)), result
+    out.unlink()
+    for args, file in (
+            ([*build, "--profile", "shared.json"], "shared.json"),
+            ([*build, "--profile", "shared.json", "--page-numbers", "top-center"], "shared.json"),
+            ([*build, "--profile", "thesis"], project / ".thai-docx" / "profiles" / "thesis.json"),  # hides the skill's own
+            ([*build, "--profile", "kept"], kept),  # imported before it was refused
+            (["profile", "import", "shared.json"], "shared.json"),
+            (["profile", "show", "shared.json"], "shared.json"),
+            (["profile", "save", "mine", "--from", "shared.json", "--size", "14"], "shared.json"),
+            (["profile", "export", "shared.json", "sent.json"], "shared.json"),
+            (["grill", "--said", "thai-docx grill from kept"], kept)):
+        code, result = both(args, project, setup=lambda: plant("--allow-dir=../elsewhere"))
+        assert (code, result) == (2, {"ok": False, "error": str(file) + ": --page-numbers takes top-right, top-center or bottom-center"}), (
+            args, result)
+        assert [p.name for p in kept.parent.iterdir()] == ["kept.json"], args
+        assert not out.exists() and not (project / "sent.json").exists(), args
+    code, result = both(["profile", "list"], project, setup=lambda: plant("--allow-dir=../elsewhere"))
+    assert [r["name"] for r in result["profiles"] if "--page-numbers takes" in r.get("error", "")] == ["thesis", "kept"], result
+
+
 # --- what the review of 0.2.0 left for 0.2.2 -------------------------------------------------
 
 

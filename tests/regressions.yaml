@@ -1672,3 +1672,10 @@
   test:
     - tests/test_credit_lines.py::test_a_mention_a_path_and_the_signer_s_own_line_pass
 
+- id: V35-47
+  what: "a profile could carry `--allow-dir`, which ADR 0028 says it never may: the value of the one setting whose flag may stand without one was read as the next argument, so a build with someone else's profile took a picture from outside the Markdown's folder into the document, exit 0, with no word of it in the answer"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_what_a_command_takes.py::test_a_profile_never_names_a_folder_a_picture_may_come_from
+    - tests/test_js_parity.py::test_text_in_a_profile_is_the_value_of_its_own_setting_or_refused_and_never_a_flag
