@@ -364,6 +364,53 @@ before two applications were read; the exception and what is owed are in
   profile has none of them, as before, and `references/profiles.md` says so. A profile that holds
   none of the five is written to the same bytes as before
   (`tests/test_what_a_command_takes.py::test_a_profile_saved_over_itself_keeps_what_its_owner_wrote_about_it`).
+- The pages no longer call wrapping a long Thai line safe. A line break between two Thai
+  characters joins them with no space (ADR 0023, ADR 0043), so a line wrapped at a space, which is
+  the only place an editor can wrap Thai, lost that space: `นายสมชาย` and `ใจดี` on two lines are
+  `นายสมชายใจดี`, `๑๒` and `๑๕` are `๑๒๑๕`. `references/markdown.md`, `references/specs.md` and the
+  scenarios of both guides say so now, and what to do: one paragraph on one line. The skill's own
+  two examples had lost four spaces that way and are written so. What the build reads is unchanged
+  (`tests/test_the_docs_say_what_the_skill_does.py::test_wrapping_a_thai_line_at_a_space_is_not_called_safe`,
+  `tests/test_the_docs_say_what_the_skill_does.py::test_the_examples_to_copy_lose_no_space_at_the_end_of_a_line`).
+- `references/markdown.md` says that a line opening with `๑.` or `ก.` is text, not an item of a
+  list, and that two such lines are one paragraph: `๑. ยื่นคำขอ` over `๒. รอผล` is
+  `๑. ยื่นคำขอ๒. รอผล`. Thai text typed elsewhere is numbered so, and no page said it. The page
+  says what to write: `1.` and `2.`, which `--thai-digits` writes in Thai digits, or a blank line
+  between the two (`tests/test_the_docs_say_what_the_skill_does.py::test_a_line_numbered_in_thai_is_said_to_be_text`).
+- `references/markdown.md` says where bold and italic do not open or close, as CommonMark reads
+  them: with punctuation just inside the marks and a letter or digit just outside. Thai puts no
+  space there, so `**หมายเหตุ:**ข้อความ` kept its asterisks in the document and no page said why;
+  `**หมายเหตุ**:ข้อความ` is bold
+  (`tests/test_the_docs_say_what_the_skill_does.py::test_bold_that_ends_in_punctuation_is_shown_in_the_form_that_closes`).
+- The pages say how a picture whose file name holds a space is written: in angle brackets,
+  `![alt](<my picture.png>)`. With a bare space it is text to CommonMark, so the document showed
+  the line as typed and no picture, and `%20` is not decoded, so that file was not found.
+  `references/markdown.md`, `references/specs.md` and the scenarios of both guides say so
+  (`tests/test_the_docs_say_what_the_skill_does.py::test_a_picture_whose_name_holds_a_space_is_shown_as_it_is_written`).
+- `references/limits.md` §11 names everything the Unicode version of the runtime decides. It named
+  three things where the code asks for nine: `~~`, `$…$`, a bare address, a footnote's label, what
+  a profile's name, a path after `from` and the file name in `"share"` may hold, and what `repair`
+  takes for a format character depend on it too. A profile named with a letter newer than
+  Python's tables was a name to Node alone, and no page said it could be
+  (`tests/test_the_docs_say_what_the_skill_does.py::test_limits_names_everything_the_unicode_version_of_the_runtime_decides`).
+- `references/markdown.md` declares how a link's label is counted, beside the other places where
+  this reading and GitHub's differ: 999 characters, as CommonMark says, where GitHub counts bytes,
+  three to a Thai letter, and commonmark.js counts an emoji as two
+  (`tests/test_oracle.py::test_a_link_label_is_as_long_as_the_markdown_page_says_to_each_reader`).
+- `references/limits.md` §11 declares how long a message `grill` can be given: one argument of the
+  operating system, which on Linux is shorter than 131,072 bytes, about 43,000 Thai characters.
+  Past that the shell answers `Argument list too long`, the command does not start and there is no
+  JSON to read; no page said so
+  (`tests/test_the_docs_say_what_the_skill_does.py::test_a_message_too_long_for_one_argument_is_a_declared_limit`).
+- The install pages of both guides answer the interview with choices it has: the example was
+  `2b 7c`, and question 7, page numbers, has only `a` and `b`. It is `2b 7b`, and every short answer
+  the guides show is now held to the interview
+  (`tests/test_skill_md.py::test_every_short_answer_the_guides_show_is_one_the_interview_takes`).
+- A record quoted a line of `SKILL.md` as Markdown, and the link in it led nowhere from
+  `docs/evidence/`. The line is quoted as code, and every link from one page of the repository to
+  another, the records, the decisions and README's links through GitHub among them, is now held to
+  reach a file
+  (`tests/test_the_docs_say_what_the_skill_does.py::test_every_link_from_one_page_of_the_repository_to_another_reaches_a_file`).
 
 ### Security
 

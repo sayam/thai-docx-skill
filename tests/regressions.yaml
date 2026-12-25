@@ -1997,3 +1997,67 @@
   found_by: outside-review
   test:
     - tests/test_what_a_command_takes.py::test_a_profile_saved_over_itself_keeps_what_its_owner_wrote_about_it
+
+- id: V35-38
+  what: "two references told an agent that wrapping a long Thai line in the Markdown is safe, where a line wrapped at a space loses the space — a name ran into its surname, two numbers became one — and the skill's own two examples had lost four spaces that way"
+  class: C1, C2
+  found_by: outside-review
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_wrapping_a_thai_line_at_a_space_is_not_called_safe
+    - tests/test_the_docs_say_what_the_skill_does.py::test_the_examples_to_copy_lose_no_space_at_the_end_of_a_line
+
+- id: V35-39
+  what: "no page said that a line numbered `๑.` or `ก.` is text and that two such lines are one paragraph, so a list typed in Thai numerals ran together in a file that built with no warning"
+  class: C1, C2
+  found_by: outside-review
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_a_line_numbered_in_thai_is_said_to_be_text
+
+- id: V35-40
+  what: "no page said that bold ending in punctuation does not close against a letter, as CommonMark has it, so `**หมายเหตุ:**ข้อความ`, which Thai writes with no space, left its asterisks in the document"
+  class: C1, C2
+  found_by: outside-review
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_bold_that_ends_in_punctuation_is_shown_in_the_form_that_closes
+
+- id: V35-41
+  what: "no page said how a picture whose file name holds a space is written, as a screenshot's does: the bare name put the Markdown itself into the document, with no picture and no warning, and `%20` was refused as no such file"
+  class: C1, C2
+  found_by: outside-review
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_a_picture_whose_name_holds_a_space_is_shown_as_it_is_written
+
+- id: V35-42
+  what: "limits.md, which ADR 0040 says names what depends on the runtime's Unicode version, named three of nine such things: a profile's name, a path or a file name carried into a command, a bare address, math, strikethrough and `repair`'s format characters were left out"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_limits_names_everything_the_unicode_version_of_the_runtime_decides
+
+- id: V35-43
+  what: "both implementations count a link's label in characters, where commonmark.js counts UTF-16 units and GitHub bytes, and the list of declared differences did not say so"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_oracle.py::test_a_link_label_is_as_long_as_the_markdown_page_says_to_each_reader
+
+- id: V35-44
+  what: "a message longer than one argument of the operating system, 131,072 bytes on Linux, is refused by the shell before `grill` starts, with no JSON to read, and no page declared the limit"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_a_message_too_long_for_one_argument_is_a_declared_limit
+
+- id: V35-45
+  what: "the install page of each guide gave `2b 7c` as an answer to the interview, whose question 7 has no choice c, so a reader who typed the example got no page numbers"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_skill_md.py::test_every_short_answer_the_guides_show_is_one_the_interview_takes
+
+- id: V35-46
+  what: "a link in an evidence record led to a page that is not there, and no test read the links of the records, the decisions or the pages at the root"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_every_link_from_one_page_of_the_repository_to_another_reaches_a_file

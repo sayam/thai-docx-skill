@@ -151,12 +151,174 @@ def test_the_way_back_from_a_profile_that_hides_another_is_said(tmp_path):
     assert "`profile save NEW --from NAME` first keeps these settings under another name" in said
 
 
+def reads(markdown: str) -> list[str]:
+    """The text of each paragraph the build writes for `markdown`."""
+    from thai_docx import markdown as md
+    return md.plain_text(md.parse(markdown).blocks)
+
+
+def test_wrapping_a_thai_line_at_a_space_is_not_called_safe():
+    """Both pages an agent reads before it writes Markdown said that wrapping a long Thai line is
+    safe. A line break between two Thai characters joins them (ADR 0023, ADR 0043), so a line
+    wrapped at a space loses the space: a name ran into its surname, and ๑๒ and ๑๕ became ๑๒๑๕.
+    The pages say so, the guides too, and each pair they show is what the build reads."""
+    for page in ("markdown", "specs"):
+        text = " ".join(REF[page].split())
+        assert "Markdown is safe" not in text and "one paragraph on one line is always right" in text.lower(), page
+        pairs = re.findall(r"`([^`]+)` and `([^`]+)`(?: on two lines)? are `([^`]+)`", text)
+        assert ("นายสมชาย", "ใจดี", "นายสมชายใจดี") in pairs, page
+        for first, second, read in pairs:
+            assert reads(first + "\n" + second) == reads(first + " \n" + second) == [read], (page, first)
+            assert reads(first + " " + second) == [first + " " + second], (page, first)
+    assert "Do not break it at a space" in " ".join(GUIDE["en"]["scenarios"].split())
+    assert "อย่าขึ้นบรรทัดใหม่ตรงที่เว้นวรรค" in GUIDE["th"]["scenarios"]
+
+
+def test_the_examples_to_copy_lose_no_space_at_the_end_of_a_line():
+    """The example of every construct in specs.md and the thesis beside the profile were wrapped at
+    spaces themselves, and lost the ones they were wrapped at: the cover said
+    สาขาวิชาตัวอย่างมหาวิทยาลัยตัวอย่าง, and two sentences ran together."""
+    constructs = re.search(r"^````markdown\n(.*?)^````$", REF["specs"], re.S | re.M).group(1)
+    thesis = (SKILL / "examples" / "thesis.md").read_text(encoding="utf-8")
+    for example, kept in ((constructs, "ขีดเส้นใต้ สูตร"), (thesis, "สาขาวิชาตัวอย่าง มหาวิทยาลัยตัวอย่าง"),
+                          (thesis, "ชื่อรูป และสารบัญ"), (thesis, "อย่างไทย เอกสาร")):
+        assert any(kept in paragraph for paragraph in reads(example)), kept
+
+
+def test_a_line_numbered_in_thai_is_said_to_be_text():
+    """A line that opens with `๑.` is no list item (ADR 0015: a marker's digits are ASCII), and the
+    line under it joins it, as two Thai characters do. Thai text typed elsewhere is numbered so, and
+    no page said it was one paragraph, or what to write to have a list."""
+    from thai_docx import markdown as md
+    said = " ".join(REF["markdown"].split("- **Numbered lists**", 1)[1].split("\n- **", 1)[0].split())
+    assert "A line that opens with `๑.` or `ก.` is text" in said and "write `1.` and `2.`, or put a blank line between them" in said
+    assert "`" + reads("๑. ยื่นคำขอ\n๒. รอผล")[0] + "`" in said, "the page shows what the build reads"
+    assert reads("ก. ยื่นคำขอ\nข. รอผล") == ["ก. ยื่นคำขอข. รอผล"] and reads("๑. ยื่นคำขอ\n\n๒. รอผล") == ["๑. ยื่นคำขอ", "๒. รอผล"]
+    listed = md.parse("1. ยื่นคำขอ\n2. รอผล").blocks
+    assert [block["t"] for block in listed] == ["list"]
+    assert md.plain_text(listed, numbers_are_text=True, thai_digits=True) == ["๑.\tยื่นคำขอ", "๒.\tรอผล"]
+    assert "`๑.` is text, not a list" in REF["specs"]
+
+
+def test_bold_that_ends_in_punctuation_is_shown_in_the_form_that_closes():
+    """`**หมายเหตุ:**ข้อความ` keeps its asterisks, as CommonMark reads it: marks with punctuation inside
+    them and a letter outside neither open nor close, and Thai puts no space there to part the two.
+    The page shows the form that is bold beside the one that is not, and each is read as it says."""
+    from thai_docx import markdown as md
+    kept, written = re.search(r"`([^`]+)` keeps its asterisks, so write `([^`]+)`", " ".join(REF["markdown"].split())).groups()
+    assert reads(kept) == [kept] and kept.count("**") == 2
+    assert reads(written) == [kept.replace("**", "")]
+    bold = [n["s"] for n in md.parse(written).blocks[0]["inlines"] if n.get("b")]
+    assert bold == ["หมายเหตุ"]
+    assert reads("ราคา**฿100**บาท") == ["ราคา**฿100**บาท"], "nor does it open"
+
+
+def test_a_picture_whose_name_holds_a_space_is_shown_as_it_is_written(tmp_path):
+    """A screenshot's own name holds spaces. Written bare it is text to CommonMark, so the document
+    showed `![alt](my picture.png)` and no picture, and with `%20` the build looked for a file of
+    that very name; in angle brackets it is the picture. No page said it."""
+    from thai_docx import build as b
+
+    def pictures(markdown: str) -> int | None:
+        (tmp_path / "in.md").write_text(markdown, encoding="utf-8")
+        return b.build(tmp_path / "in.md", tmp_path / "out.docx", dict(b.DEFAULTS), []).get("counts", {}).get("images")
+
+    pages = {"markdown": REF["markdown"], "specs": REF["specs"], "en": GUIDE["en"]["scenarios"], "th": GUIDE["th"]["scenarios"]}
+    for page, text in pages.items():
+        shown = re.findall(r"`(!\[[^\]]*\]\(<([^>]+)>\))`", " ".join(text.split()))
+        assert len(shown) == 1, page
+        written, name = shown[0]
+        (tmp_path / name).write_bytes((ROOT / "tests" / "fixtures" / "pixel.png").read_bytes())
+        assert " " in name and pictures(written) == 1, (page, written)
+        assert pictures(written.replace(f"<{name}>", name)) == 0, "a bare space makes it text"
+        assert pictures(written.replace(f"<{name}>", name.replace(" ", "%20"))) is None, "%20 names no file there is"
+    assert "`%20` is not decoded" in " ".join(REF["markdown"].split())
+
+
+# each function that asks the runtime's own Unicode tables, and what references/limits.md calls what it decides
+ASKED_OF_THE_RUNTIME = {
+    "scan_delims": "whether `*`, `_` or `~~` opens or closes",
+    "parse_math": "whether `$…$` is math",
+    "_split_urls": "whether a bare `http(s)://` address begins",
+    "normalize_label": "how the label of a link or a footnote is case-folded",
+    "nfc_thai": "the NFC normalisation",
+    "check_name": "a profile's name",
+    "_carried": "a path after `from`",
+    "_plain": "a file name in `\"share\"`",
+    "_with_invisibles_joined": "which characters `repair` takes for format characters",
+}
+
+
+def test_limits_names_everything_the_unicode_version_of_the_runtime_decides():
+    """ADR 0040: limits.md names what depends on the Unicode version of the runtime. It named three
+    of nine: a letter newer than Python's tables was a profile's name to Node alone, and nothing said
+    so. A function that begins to ask the tables fails here until the page names what it decides, and
+    the JavaScript asks in as many places as the Python."""
+    section = " ".join(REF["limits"].split("\n## 11.", 1)[1].split())
+    asks = re.compile(r"unicodedata\.\w+\(|\bis_unicode_\w+\(|\.lower\(\)\.upper\(\)")
+    found = {name for source in (SKILL / "scripts" / "thai_docx").glob("*.py")
+             for name, body in re.findall(r"^ *def (\w+)(.*?)(?=^ *def |\Z)", source.read_text(encoding="utf-8"), re.S | re.M)
+             if asks.search(body) and not name.startswith("is_unicode_")}
+    assert found == set(ASKED_OF_THE_RUNTIME)
+    assert [said for said in ASKED_OF_THE_RUNTIME.values() if said not in section] == []
+    for module, script in (("markdown", "40-markdown"), ("repair", "54-repair"), ("profiles", "55-profiles"), ("grill", "56-grill")):
+        python = (SKILL / "scripts" / "thai_docx" / (module + ".py")).read_text(encoding="utf-8")
+        javascript = (ROOT / "js" / (script + ".js")).read_text(encoding="utf-8")
+        assert len(re.findall(r"unicodedata\.\w+\(|\.lower\(\)\.upper\(\)", python)) == len(
+            re.findall(r"\\p\{.*|\.normalize\(|\.toLowerCase\(\)\.toUpperCase\(\)", javascript)), module
+
+
+def test_a_message_too_long_for_one_argument_is_a_declared_limit():
+    """`grill` is given the user's message as one argument, and the system bounds one. Past that the
+    command does not start, so nothing the script would say reaches the agent, and no page said so.
+    The number is held here where it is the system's. The page does not say to cut the message: one
+    an agent cuts itself can lose the phrase in silence (V3-E-01)."""
+    import errno
+    import json
+    import os
+    import subprocess
+    import sys
+
+    import pytest
+    limit = re.search(r"^- \*\*A message longer than one argument.*?(?=^- |\Z)", REF["limits"].split("\n## 11.", 1)[1], re.S | re.M).group(0)
+    assert "never reaches `grill`" in limit and "shorter than 131,072 bytes, about 43,000 Thai characters" in " ".join(limit.split())
+    assert not re.search(r"\b(?:cut|split|shorten|summar)", limit)
+    if sys.platform != "linux" or os.sysconf("SC_PAGE_SIZE") != 4096:
+        pytest.skip("the number is Linux's: 32 pages, of 4 KB")
+    grill = [sys.executable, str(SKILL / "scripts" / "thai_docx"), "grill", "--said"]
+    longest = "thai-docx grill " + "ก" * 43_685
+    assert len(longest.encode("utf-8")) == 131_071
+    assert json.loads(subprocess.run([*grill, longest], capture_output=True, check=True).stdout)["mode"] == "grill"
+    with pytest.raises(OSError) as refused:
+        subprocess.run([*grill, longest + "."], capture_output=True)
+    assert refused.value.errno == errno.E2BIG
+
+
 def test_every_relative_link_the_skill_carries_reaches_a_file():
     for text, base in [(SKILL_MD, SKILL)] + [(t, SKILL / "references") for t in REF.values()]:
         text = re.sub(r"^(`{3,}).*?^\1", "", text, flags=re.S | re.M)  # an example's own links are the example's
         text = re.sub(r"(`+)(?!`).+?(?<!`)\1(?!`)", "", text)  # and a code span's, of any number of backticks
         for target in re.findall(r"\]\(((?!https?:|#|mailto:)[^)#\s]+)", text):
             assert (base / target).exists(), target
+
+
+def test_every_link_from_one_page_of_the_repository_to_another_reaches_a_file():
+    """The records, the decisions and the pages at the root link to each other by the hundred, and a
+    test read only the skill's links and those between the guides. A record quoted a line of SKILL.md
+    as Markdown, so the link in it led from docs/evidence/ to a page that is not there. A link to this
+    repository on GitHub is read as the file it names."""
+    on_github = "https://github.com/sayam/thai-docx-skill/blob/main/"
+    pages = [*ROOT.glob("*.md"), *(ROOT / ".github").rglob("*.md"), *(ROOT / "docs").rglob("*.md"), *SKILL.rglob("*.md")]
+    read, broken = 0, []
+    for page in pages:
+        text = re.sub(r"^ *(`{3,}|~{3,}).*?^ *\1", "", page.read_text(encoding="utf-8"), flags=re.S | re.M)
+        text = re.sub(r"(`+)(?!`).+?(?<!`)\1(?!`)", "", text)
+        for target in re.findall(r"\]\(((?:" + re.escape(on_github) + r")?(?!https?:|#|mailto:)[^)#\s]+)", text):
+            read += 1
+            if not (ROOT / target.removeprefix(on_github) if target.startswith(on_github) else page.parent / target).exists():
+                broken.append((page.relative_to(ROOT).as_posix(), target))
+    assert len(pages) > 150 and read > 400, "the pages, or their links, were not found"
+    assert broken == []
 
 
 def test_the_command_line_guide_serves_windows_too():

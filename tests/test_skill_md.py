@@ -394,6 +394,18 @@ def test_the_user_guides_say_what_the_skill_does():
     assert shapes[0] == sorted([[], ["from", "save_to"], ["from", "save_to"], ["from", "only", "save_to"]])
 
 
+def test_every_short_answer_the_guides_show_is_one_the_interview_takes():
+    """A reader types the example back. Both install pages answered `2b 7c`, and question 7 has a and
+    b alone. Every short answer on a guide page, and in the reference the agent asks by, names a
+    question of the interview and a choice it has."""
+    letters = {str(q["number"]): [c["letter"] for c in q["choices"]] for q in gr.run(["--said", "thai-docx grill"])["questions"]}
+    pages = {"interview": INTERVIEW, **{lang + "/" + page: text for lang, guide in GUIDES.items() for page, text in guide.items()}}
+    shown = [(page, number, letter) for page, text in pages.items()
+             for number, letter in re.findall(r"(?<![0-9A-Za-z.#/-])([1-9])([a-z])(?=[ `,=]|$)", text, re.M)]
+    assert {page for page, _, _ in shown} >= {"interview", "th/install", "en/install", "th/scenarios", "en/scenarios"}
+    assert [answer for answer in shown if answer[2] not in letters.get(answer[1], [])] == []
+
+
 def test_the_user_guides_link_to_what_is_there_in_both_languages():
     """A link between guide pages reaches a page and a heading that exist, and the Thai and
     English guides have the same pages with the same sections, so neither falls behind."""

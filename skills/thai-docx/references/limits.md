@@ -366,6 +366,10 @@ about the layout of a document somebody else made; it is measured only by its ow
   as sentences: `profile list` shows a file's stem that is not a name, and every title, with
   letters, digits, spaces and `-_./()[]+&,` only (others `?`, at most 64), reads no file under a
   stem that is not a name, and lists at most 100 rows of each place, counting the rest.
+- **A message longer than one argument of the operating system never reaches `grill`.** On Linux an
+  argument is shorter than 131,072 bytes, about 43,000 Thai characters. Past that the shell answers
+  `Argument list too long` and the command does not start, so there is no JSON to read. What other
+  systems take has not been measured.
 - **It is made for Thai.** A run of Lao, Khmer, Arabic, Devanagari or another script on the
   skill's list — Hebrew to the Arabic extensions, the Indic blocks to Sinhala, Thai, Lao, Tibetan,
   Myanmar, Khmer (ADR 0039) — is marked as complex script and takes the complex-script font. A
@@ -374,7 +378,10 @@ about the layout of a document somebody else made; it is measured only by its ow
   application draws it in a substitute. Right-to-left text (Arabic, Hebrew) is marked, not set
   right to left.
 - **The two implementations give the same bytes when their runtimes share a Unicode version.**
-  Whether `_` or `*` opens emphasis, and how a link label's case is folded, are read from the
-  runtime's own Unicode tables, and so is the NFC normalisation the build applies to the Thai in
-  the text first; a character newer than one runtime's tables can read differently in the other. The characters the skill refuses are one list both read, whatever the
-  version.
+  The runtime's own Unicode tables decide whether `*`, `_` or `~~` opens or closes, whether `$…$` is
+  math, and whether a bare `http(s)://` address begins; how the label of a link or a footnote is
+  case-folded; the NFC normalisation the build applies to the Thai in the text first; which letters,
+  marks and digits a profile's name, a path after `from` and a file name in `"share"` may hold; and
+  which characters `repair` takes for format characters. A character newer than one runtime's tables
+  can read differently in the other. The characters the skill refuses are one list both read,
+  whatever the version.

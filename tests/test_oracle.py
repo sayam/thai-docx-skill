@@ -84,6 +84,24 @@ def test_a_number_written_with_leading_zeros_is_read_as_commonmark_js_reads_it()
         assert oracle.ours_canon(md.parse(text), core=True) == ref, text
 
 
+def test_a_link_label_is_as_long_as_the_markdown_page_says_to_each_reader():
+    """CommonMark gives a link's label 999 characters, and a character is a code point. This parser
+    counts so; commonmark.js counts UTF-16 units and cmark-gfm, which is GitHub's, bytes. The three
+    part on a label nobody types by accident, so the page declares it with the other differences. The
+    longest label each still reads as a link is held here, and one letter more is text."""
+    page = " ".join((oracle.CM_CANON.parents[2] / "skills" / "thai-docx" / "references" / "markdown.md").read_text(encoding="utf-8").split())
+    assert ("A link's label may hold 999 characters, as CommonMark says; GitHub counts its bytes, three to a Thai letter,"
+            " and commonmark.js an emoji as two.") in page
+    _need_node()
+    for letter, ours, commonmark_js, github in (("ก", 999, 999, 333), ("😀", 999, 499, 250)):
+        def paragraphs(read, longest, letter=letter):
+            return [len(read(f"[{letter * n}]\n\n[{letter * n}]: /u\n")) for n in (longest, longest + 1)]
+
+        assert paragraphs(lambda text: oracle.ours_canon(md.parse(text), core=True), ours) == [1, 2], letter
+        assert paragraphs(lambda text: oracle.cm_canon_many([text])[0], commonmark_js) == [1, 2], letter
+        assert paragraphs(oracle.gfm_canon, github) == [1, 2], letter
+
+
 @pytest.mark.parametrize("text,checked", [("- [ ] a", False), ("- [x] a", True), ("- [X] a", True), ("- [ ] a [x]", False)])
 def test_task_checked_state(text, checked):
     # cmark-gfm marks "- [ ] a [x]" checked; the oracle compares presence only, so

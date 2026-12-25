@@ -9,7 +9,9 @@ footnotes.
   and numbered lists, nested; tables (the header row repeats on every page, and is the row a screen reader reads as the column headers, unless `--no-repeat-table-header`, which takes both away);
   blockquotes; `---`; task items `- [ ]` and `- [x]`; footnotes `[^1]`.
 - **Inline:** `*italic*`, `**bold**`, `~~strike~~`, `` `code` ``, links, footnote
-  references, images.
+  references, images. Bold and italic do not open or close where punctuation stands just inside the
+  marks and a letter or digit just outside, as in CommonMark: `**หมายเหตุ:**ข้อความ` keeps its
+  asterisks, so write `**หมายเหตุ**:ข้อความ`.
 - **Links** lead to `http`, `https` or `mailto`, in any case; a link with no scheme (`#top`,
   `other.docx`) is written as it is. Any other scheme (`javascript:`, `file:`, `ftp:`) stops the
   build with its line number. A link's target is written percent-encoded, as Word writes one; its
@@ -17,9 +19,13 @@ footnotes.
 - **Bare addresses** become links as GitHub finds them: `www.…` and `http(s)://…`, a Thai
   domain too (`www.ตัวอย่าง.ไทย`); an email; `mailto:…`, the prefix included. `ftp://` and
   `xmpp:` stay text. A footnote's label matches in any case, as a link's does.
-- **Numbered lists** start where the first number says, `0.` included.
+- **Numbered lists** start where the first number says, `0.` included. The number is typed in Arabic
+  digits; `--thai-digits` writes it in Thai ones. A line that opens with `๑.` or `ก.` is text, and two
+  such lines are one paragraph (`๑. ยื่นคำขอ๒. รอผล`): write `1.` and `2.`, or put a blank line between them.
 - **Images:** local PNG or JPEG only, in the Markdown file's folder or below it. For
-  an image elsewhere, add `--allow-dir <that folder>`. No remote images, no SVG.
+  an image elsewhere, add `--allow-dir <that folder>`. No remote images, no SVG. A file name that
+  holds a space goes in angle brackets, `![alt](<my picture.png>)`: with a bare space the whole is
+  text, and `%20` is not decoded.
 - **HTML:** only `<br>`, `<sup>`, `<sub>`, `<u>`, `<kbd>`, and comments (removed), inside the
   text of a paragraph. Any other tag stops the build with its line number: rewrite it as Markdown.
   One of those five alone on its own line is an HTML block, and stops it too: write it on the
@@ -41,10 +47,11 @@ or a list; `*`, `_`, `[`, `]`, `<` and `` ` `` inside the text may open formatti
 before the character (`1\.`, `\*`, `\<`) keeps it text, and `|` inside a table cell is `\|`.
 The build reads what CommonMark reads, and changes none of it.
 
-A line break inside a paragraph between two Thai characters joins them with no
-space, so wrapping long Thai lines in the Markdown is safe. So does one after a `.` that closes a
-Thai character, before a Thai character: `พ.` and `ศ.` on two lines are `พ.ศ.`. After a comma
-the space stays.
+A line break inside a paragraph between two Thai characters joins them with no space, so a line
+wrapped at a space between them loses that space: `นายสมชาย` and `ใจดี` on two lines are
+`นายสมชายใจดี`, and `๑๒` and `๑๕` are `๑๒๑๕`. A break after a `.` that closes a Thai character, before a
+Thai character, joins them too: `พ.` and `ศ.` on two lines are `พ.ศ.`. After a comma the space stays.
+Do not wrap Thai at a space; one paragraph on one line is always right.
 
 What the build warns about rather than refuses: an image with nothing between the brackets
 of `![]`, a link wrapped round an image (`[![alt](p.png)](url)` — the picture is written, its
@@ -78,4 +85,6 @@ row with more cells than its header — a `|` inside `` `code` `` in a table is 
 footnote defined twice or never referenced; `<?…?>`, `<!DOCTYPE …>`, `<![CDATA[…]]>`. A
 non-breaking space at the edge of a paragraph is kept, as CommonMark says. In a bare address
 GitHub reads the source as written: an entity inside one is written as the character it stands
-for, and `*` or `~` inside one may be read as formatting instead.
+for, and `*` or `~` inside one may be read as formatting instead. A link's label may hold 999
+characters, as CommonMark says; GitHub counts its bytes, three to a Thai letter, and commonmark.js
+an emoji as two.

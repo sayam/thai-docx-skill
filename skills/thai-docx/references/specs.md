@@ -30,9 +30,7 @@ heading-2: font-size: 18pt; color: #1F4E79
 
 # หัวข้อใหญ่
 
-ย่อหน้าธรรมดา มี **ตัวหนา** *ตัวเอียง* ~~ขีดฆ่า~~ `โค้ดในบรรทัด` <u>ขีดเส้นใต้</u>
-สูตร H<sub>2</sub>O และ x<sup>2</sup> ปุ่ม <kbd>Ctrl</kbd> และ[ลิงก์](https://example.org/)
-กับเชิงอรรถ[^1] บรรทัดนี้ลงท้ายด้วยช่องว่างสองตัว  
+ย่อหน้าธรรมดา มี **ตัวหนา** *ตัวเอียง* ~~ขีดฆ่า~~ `โค้ดในบรรทัด` <u>ขีดเส้นใต้</u> สูตร H<sub>2</sub>O และ x<sup>2</sup> ปุ่ม <kbd>Ctrl</kbd> และ[ลิงก์](https://example.org/)กับเชิงอรรถ[^1] บรรทัดนี้ลงท้ายด้วยช่องว่างสองตัว  
 จึงขึ้นบรรทัดใหม่ในย่อหน้าเดียวกัน
 
 [^1]: เชิงอรรถอยู่ท้ายหน้าที่อ้างถึง
@@ -72,14 +70,14 @@ That block builds with no warning. Everything below says what else is possible.
 | paragraph | a line, or lines; a break between two Thai characters, or after a `.` closing Thai before Thai, joins them with no space |
 | line break inside a paragraph | two spaces at the end of the line, or `<br>` |
 | bullet list, nested | `-` and two spaces per level |
-| numbered list | `1.` `2.` — the number you write is where it starts |
+| numbered list | `1.` `2.` — the number you write is where it starts; `๑.` is text, not a list ([markdown.md](markdown.md)) |
 | task list | `- [ ]` and `- [x]`, drawn as □ and ■ |
 | quotation | `>` |
 | code | three backticks, or four spaces |
 | table | `\| … \|` with `---`, `---:` or `:---:` for alignment |
 | rule | `---` |
 | footnote | `[^name]` where it is read, `[^name]: text` anywhere |
-| image | `![alt](file.png)` — PNG or JPEG, in the Markdown's folder or below it |
+| image | `![alt](file.png)` — PNG or JPEG, in the Markdown's folder or below it; a name that holds a space goes in angle brackets, `![alt](<my picture.png>)` |
 
 ## Inline
 
@@ -156,7 +154,9 @@ with no letter before it, a letter with two tone marks, or two marks that stand 
 ## Writing Thai
 
 Do not put spaces between Thai words to force a line break: the build marks Thai as complex script so
-the application breaks inside words by itself, and a space would be wrong in the text. Wrapping a long
-Thai line in the Markdown is safe. The text in the file is the user's, character for character, but
-for the order of marks on one Thai letter, put in NFC ([markdown.md](markdown.md)) — the build
-refuses to write a document whose text differs from the Markdown so read by one character.
+the application breaks inside words by itself, and a space would be wrong in the text. Do not wrap a
+Thai line in the Markdown at a space either, for the space is lost: `นายสมชาย` and `ใจดี` on two lines
+are `นายสมชายใจดี`. One paragraph on one line is always right. The text in the file is the user's,
+character for character, but for the order of marks on one Thai letter, put in NFC
+([markdown.md](markdown.md)) — the build refuses to write a document whose text differs from the
+Markdown so read by one character.

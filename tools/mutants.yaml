@@ -2243,3 +2243,114 @@
     - tests/test_what_a_command_takes.py::test_a_profile_saved_over_itself_keeps_what_its_owner_wrote_about_it
   holds:
     - V35-37
+
+- id: markdown-reference-calls-wrapping-thai-safe
+  file: skills/thai-docx/references/markdown.md
+  find: |-
+    Do not wrap Thai at a space; one paragraph on one line is always right.
+  replace: |-
+    Wrapping long Thai lines in the Markdown is safe.
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_wrapping_a_thai_line_at_a_space_is_not_called_safe
+  holds:
+    - V35-38
+
+- id: example-thesis-is-wrapped-at-a-space
+  file: skills/thai-docx/examples/thesis.md
+  find: |-
+    สาขาวิชาตัวอย่าง มหาวิทยาลัยตัวอย่าง
+  replace: |-
+    สาขาวิชาตัวอย่าง
+    มหาวิทยาลัยตัวอย่าง
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_the_examples_to_copy_lose_no_space_at_the_end_of_a_line
+  holds:
+    - V35-38
+
+- id: markdown-reference-does-not-say-a-thai-numeral-is-text
+  file: skills/thai-docx/references/markdown.md
+  find: |-
+    A line that opens with `๑.` or `ก.` is text
+  replace: |-
+    A line that opens with `๑.` or `ก.` is an item
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_a_line_numbered_in_thai_is_said_to_be_text
+  holds:
+    - V35-39
+
+- id: markdown-reference-shows-the-bold-that-does-not-close
+  file: skills/thai-docx/references/markdown.md
+  find: |-
+    so write `**หมายเหตุ**:ข้อความ`
+  replace: |-
+    so write `**หมายเหตุ :**ข้อความ`
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_bold_that_ends_in_punctuation_is_shown_in_the_form_that_closes
+  holds:
+    - V35-40
+
+- id: markdown-reference-shows-a-picture-with-a-bare-space
+  file: skills/thai-docx/references/markdown.md
+  find: |-
+    `![alt](<my picture.png>)`
+  replace: |-
+    `![alt](my picture.png)`
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_a_picture_whose_name_holds_a_space_is_shown_as_it_is_written
+  holds:
+    - V35-41
+
+- id: limits-leaves-a-profiles-name-out-of-what-unicode-decides
+  file: skills/thai-docx/references/limits.md
+  find: |-
+    marks and digits a profile's name, a path after `from`
+  replace: |-
+    marks and digits a path after `from`
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_limits_names_everything_the_unicode_version_of_the_runtime_decides
+  holds:
+    - V35-42
+
+- id: markdown-reference-counts-a-link-label-as-github-does
+  file: skills/thai-docx/references/markdown.md
+  find: |-
+    characters, as CommonMark says; GitHub counts its bytes, three to a Thai letter, and commonmark.js
+  replace: |-
+    characters, as GitHub counts them, and as commonmark.js does but for
+  test:
+    - tests/test_oracle.py::test_a_link_label_is_as_long_as_the_markdown_page_says_to_each_reader
+  holds:
+    - V35-43
+
+- id: limits-promises-grill-a-message-of-any-length
+  file: skills/thai-docx/references/limits.md
+  find: |-
+    - **A message longer than one argument of the operating system never reaches `grill`.** On Linux an
+  replace: |-
+    - **A message of any length reaches `grill`.** On Linux an
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_a_message_too_long_for_one_argument_is_a_declared_limit
+  holds:
+    - V35-44
+
+- id: install-guide-answers-with-a-choice-there-is-not
+  file: docs/guide/th/install.md
+  find: |-
+    `2b 7b`
+  replace: |-
+    `2b 7c`
+  test:
+    - tests/test_skill_md.py::test_every_short_answer_the_guides_show_is_one_the_interview_takes
+  holds:
+    - V35-45
+
+- id: record-quotes-a-link-that-leads-nowhere-from-there
+  file: docs/evidence/2026-12-12-model-equivalence-on-the-tables-reference.md
+  find: |-
+    `Tables with Thai: [references/tables.md](references/tables.md).`
+  replace: |-
+    "Tables with Thai: [references/tables.md](references/tables.md)."
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_every_link_from_one_page_of_the_repository_to_another_reaches_a_file
+  holds:
+    - V35-46
