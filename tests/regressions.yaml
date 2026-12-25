@@ -2211,3 +2211,115 @@
   found_by: outside-review
   test:
     - tests/test_build_writes_what_it_was_given.py::test_page_numbers_no_page_shows_are_named
+
+- id: V35-81
+  what: "check read each paragraph with all that stood inside it: one caption in a Word text box was counted as three, a heading that drew a box before its number as none, and 3 KB of paragraphs in paragraphs, or 11 KB of numbers of one definition, took 40 seconds"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_check.py::test_a_number_in_a_text_box_is_counted_once_and_is_not_its_paragraphs_own
+    - tests/test_js_parity.py::test_check_reads_which_way_the_numbers_are_made_the_same
+    - tests/test_check_holds_its_limits.py::test_which_way_the_numbers_are_made_is_read_in_proportion_to_the_file
+
+- id: V35-82
+  what: "check read everything inside a tracked change's record again for every record around it, so 4 KB of records nested in each other in styles.xml took 80 seconds in Python and 24 in JavaScript"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_check_holds_its_limits.py::test_records_of_a_change_inside_each_other_are_read_in_proportion_to_the_file
+
+- id: V35-83
+  what: "check lowered the name of every part of the package again for each part that holds text, quadratic in the headers and footers: 2,000 of them, 380 KB, took 48 seconds in Python"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_check_reads_the_whole_package.py::test_the_relationships_of_many_headers_are_read_in_proportion_to_the_package
+
+- id: V35-84
+  what: "check flattened the properties of a run with every run that stood inside them, so 3 KB of runs each in the properties of the one before took 22 seconds in Python and 3 in JavaScript"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_check_holds_its_limits.py::test_runs_inside_the_properties_of_runs_are_read_in_proportion_to_the_file
+
+- id: V35-85
+  what: "the size of a document was judged once all of it was made: 40 KB of a wide header and one-letter rows asked for 18 million cells, one address of 100,000 characters on a thousand links took 3.4 GB before it was refused, and a document with no picture was told to use smaller images"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_table_no_document_can_hold_is_refused_at_the_row_that_crosses
+    - tests/test_build_writes_what_it_was_given.py::test_a_table_no_document_can_hold_is_refused_before_it_is_read
+    - tests/test_js_parity.py::test_a_document_past_what_a_docx_holds_is_refused_the_same
+    - tests/test_build.py::test_the_cells_a_document_can_hold_are_counted_by_the_least_a_cell_takes
+
+- id: V35-86
+  what: "a bare address was read again at every step: a refused domain from every www. in it, the brackets after it at every bracket, a paragraph's character references at every ://, so 10 KB of _www. took 5 seconds and four times as much sixteen times as long"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_bare_addresses_are_read_in_proportion_to_the_text
+    - tests/test_markdown.py::test_a_bare_address_is_the_one_github_makes
+    - tests/test_markdown.py::test_text_beside_text_is_joined_once
+    - tests/test_js_parity.py::test_a_bare_address_is_read_the_same
+
+- id: V35-87
+  what: "three patterns were tried again from every character of a run: the spaces before a heading's closing hashes, the spaces at the end of a line, the backticks of a line that is no fence; 10 KB took a second and four times as much sixteen times as long"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_runs_of_spaces_and_backticks_are_read_in_proportion_to_the_text
+    - tests/test_markdown.py::test_the_hashes_that_close_a_heading_are_the_ones_after_a_space
+    - tests/test_markdown.py::test_a_fence_is_all_its_backticks_with_none_after_them
+
+- id: V35-88
+  what: "under --thai-language every space or mark before the first letter of a text looked for that letter by itself, so 8,000 spaces before a Thai letter took three seconds and four times as many sixteen times as long"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build.py::test_what_stands_before_the_first_thai_letter_is_given_its_script_once
+
+- id: V35-89
+  what: "the text after a link definition was copied for each one, a block of code for each line, and the text read again from every ] of brackets in brackets, every link after open brackets and every backtick that nothing closes: 9 KB took 6 seconds, and half a megabyte of definitions a minute"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_link_definitions_are_read_in_proportion_to_the_text
+    - tests/test_markdown.py::test_brackets_and_backticks_that_mean_nothing_are_read_in_proportion_to_the_text
+    - tests/test_markdown.py::test_a_block_and_its_text_grow_by_what_is_added
+
+- id: V35-90
+  what: "the JavaScript check looked for a DOCTYPE in a string of each part made a character at a time, 40 MiB of memory for each MiB of XML, so a 68 KB file under every cap took 2 GB and ended Node with no JSON where its heap was smaller"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_check_holds_its_limits.py::test_the_javascript_reads_a_large_part_in_little_memory
+    - tests/test_check_holds_its_limits.py::test_a_doctype_is_refused_however_it_is_spelled
+
+- id: V35-91
+  what: "check asked each character of a text four times what it is, through every range of the complex scripts, nine seconds for each MiB in Python, so 27 KB of zip holding 24 MiB of one letter took minutes"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_check_holds_its_limits.py::test_the_text_of_a_run_is_read_whole_not_a_character_at_a_time
+    - tests/test_check.py::test_a_text_is_asked_whole_what_each_of_its_characters_would_answer
+
+- id: V35-92
+  what: "each link walked past every emphasis mark left open before it to find that none was opened inside it, so 60 KB of marks and links took three seconds and four times as much sixteen times as long"
+  class: C1
+  found_by: planted-input
+  test:
+    - tests/test_markdown.py::test_a_link_reads_only_the_marks_inside_it
+
+- id: V35-93
+  what: "each <!-- toc --> read the whole document for its headings again, in the build and in the comparison with the Markdown, so 56 KB of them with no heading, which no limit on size stops, took twelve seconds in Python"
+  class: C1
+  found_by: planted-input
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_list_asked_for_again_and_again_is_gathered_once
+
+- id: V35-94
+  what: "each reference to a footnote searched every footnote before it for its number, quadratic in the footnotes: 350 KB of them took four seconds to read in JavaScript"
+  class: C1
+  found_by: planted-input
+  test:
+    - tests/test_markdown.py::test_a_footnote_is_numbered_by_looking_it_up

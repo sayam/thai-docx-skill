@@ -71,6 +71,7 @@ const RELATIONSHIPS = ["http://schemas.openxmlformats.org/officeDocument/2006/re
   "http://purl.oclc.org/ooxml/officeDocument/relationships/"];
 const TEXT_KINDS = ["header", "footer", "footnotes", "endnotes", "comments"];
 const STRICT_W = "http://purl.oclc.org/ooxml/wordprocessingml/main";
+const MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}";
 
 function w(tag) {
   return "{" + W + "}" + tag;
@@ -231,6 +232,18 @@ function isMarkup(name) {
   return lower.endsWith(".xml") || lower.endsWith(".rels");
 }
 
+// Whether a part declares a DOCTYPE, its letters in any case, as check.py's DOCTYPE reads it: on the
+// bytes. A string of the part, made a character at a time, takes forty times its size.
+const DOCTYPE = utf8("<!DOCTYPE");
+function declaresDoctype(data) {
+  for (let i = data.indexOf(DOCTYPE[0]); i !== -1; i = data.indexOf(DOCTYPE[0], i + 1)) {
+    let k = 1;
+    while (k < DOCTYPE.length && (k === 1 ? data[i + k] : data[i + k] & 0xdf) === DOCTYPE[k]) k++; // 0xdf: a letter as a capital
+    if (k === DOCTYPE.length) return true;
+  }
+  return false;
+}
+
 // The package's XML parts and the names of all its entries, or null with a finding; every entry
 // is read, only the XML kept (check.py's _read_parts says why).
 function readParts(bytes, report) {
@@ -278,9 +291,7 @@ function readParts(bytes, report) {
       return null;
     }
     if (!isMarkup(e.name)) continue;
-    let latin = "";
-    for (let i = 0; i < data.length; i++) latin += String.fromCharCode(data[i]);
-    if (/<!DOCTYPE/i.test(latin)) {
+    if (declaresDoctype(data)) {
       report.find("doctype", e.name, "XML part declares a DOCTYPE; refused");
       return null;
     }
@@ -367,8 +378,7 @@ const R_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationshi
 
 // The first relationship id a part refers to that its own relationships do not hold (check.py's
 // _dangling says why: B-02).
-function dangling(name, root, names, treeOf) {
-  const lowered = new Map(names.map((n) => [asciiLower(n), n]));
+function dangling(name, root, lowered, treeOf) {
   const slash = name.lastIndexOf("/");
   const folder = slash < 0 ? "" : name.slice(0, slash + 1);
   const rels = treeOf(lowered.get(asciiLower(folder + "_rels/" + name.slice(slash + 1) + ".rels")) || "");
@@ -419,6 +429,7 @@ function partRolesOf(parts) {
 // A run's formatting as a comparable value; rsid attributes are noise. Flat — each element
 // opens, its children follow, and it closes — and built with a stack of its own, because the
 // input sets the depth and neither implementation reads by recursion where it does (ADR 0017).
+// A run that stands inside is a run of its own, and is compared as one.
 function canonical(el) {
   if (el === null) return "";
   const out = [];
@@ -434,7 +445,7 @@ function canonical(el) {
     attrs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
     out.push(JSON.stringify([local(node.tag), attrs]));
     pending.push(null);
-    for (let i = node.children.length - 1; i >= 0; i--) pending.push(node.children[i]);
+    for (let i = node.children.length - 1; i >= 0; i--) if (node.children[i].tag !== w("r")) pending.push(node.children[i]);
   }
   return out.join("\n");
 }
@@ -586,7 +597,7 @@ function checkStyles(name, root, report) {
   // what a tracked change says the formatting was: history, not formatting any text has
   const history = new Set();
   for (const change of root.iter()) {
-    if (change.tag !== w("rPrChange") && change.tag !== w("pPrChange")) continue;
+    if ((change.tag !== w("rPrChange") && change.tag !== w("pPrChange")) || history.has(change)) continue; // one inside another was read with it
     for (const el of change.iter()) if (el !== change) history.add(el);
   }
   for (const style of root.iter(w("style"))) checkOrder(style, STYLE_RANK, name, report, "w:style");
@@ -675,9 +686,10 @@ function checkBytes(bytes, label) {
   const settings = roles.settings || "word/settings.xml";
   if (!trees.has(settings)) report.find("1", settings, "no settings part; compatibilityMode is not declared");
   else checkSettings(settings, trees.get(settings), report);
+  const lowered = new Map(names.map((n) => [asciiLower(n), n]));
   for (const name of roles.text) {
     if (!trees.has(name)) continue;
-    const missing = dangling(name, trees.get(name), names, (n) => (trees.has(n) ? trees.get(n) : null));
+    const missing = dangling(name, trees.get(name), lowered, (n) => (trees.has(n) ? trees.get(n) : null));
     if (missing !== null) {
       report.find("package", name, "refers to relationship " + quoted(missing) + ", which its own relationships do not hold");
       return report;
@@ -698,6 +710,31 @@ const WRITTEN_CAPTION = new RegExp("^(?:ตารางที่|รูปที
 const WRITTEN_ITEM = /^[0-9๐-๙]+[.)](?![0-9๐-๙])/;
 const SEQ_FIELD = /(?<![A-Za-z0-9_])SEQ(?![A-Za-z0-9_])/;
 
+// Every paragraph as the elements that are its own, itself the first (check.py's _paragraphs
+// says which they are, and why).
+function* paragraphsOf(document) {
+  const paragraph = w("p"), either = MC + "AlternateContent";
+  const pending = [document], owners = [null];
+  while (pending.length) {
+    const el = pending.pop();
+    let own = owners.pop();
+    if (el === null) {
+      yield own;
+      continue;
+    }
+    if (el.tag === paragraph) {
+      own = [el];
+      pending.push(null);
+      owners.push(own);
+    } else if (own !== null) own.push(el);
+    const inside = el.tag === either ? el.children.slice(0, 1) : el.children;
+    for (let i = inside.length - 1; i >= 0; i--) {
+      pending.push(inside[i]);
+      owners.push(own);
+    }
+  }
+}
+
 // Which way the document's numbers are made (check.py's numbering_kind says how and why).
 function numberingKind(document, styles, numbering) {
   const headingStyles = new Set(), captionStyles = new Set(), countedStyles = new Set(), listingStyles = new Set();
@@ -714,35 +751,33 @@ function numberingKind(document, styles, numbering) {
     const num = numPr === null ? null : numPr.find(w("numId"));
     if (num !== null && ![null, "0"].includes(num.get(w("val")))) countedStyles.add(sid);
   }
-  const formats = new Map();
+  const formats = new Map(); // by number, the levels of the definition it names: one table, however many name it
   if (numbering !== null) {
-    const abstract = new Map();
-    for (const a of numbering.iter(w("abstractNum"))) abstract.set(a.get(w("abstractNumId")), a); // the last, as check.py's dict
+    const abstract = new Map(); // the last of an id, as check.py's dict
+    for (const a of numbering.iter(w("abstractNum"))) {
+      abstract.set(a.get(w("abstractNumId")), new Map(a.findall(w("lvl")).map((lvl) => [lvl.get(w("ilvl")), lvl.find(w("numFmt"))])));
+    }
     for (const lvl of numbering.iter(w("lvl"))) {
       const tied = lvl.find(w("pStyle"));
       if (tied !== null) countedStyles.add(tied.get(w("val")));
     }
     for (const num of numbering.iter(w("num"))) {
       const ref = num.find(w("abstractNumId"));
-      if (ref === null || !abstract.has(ref.get(w("val")))) continue;
-      for (const lvl of abstract.get(ref.get(w("val"))).iter(w("lvl"))) {
-        const fmt = lvl.find(w("numFmt"));
-        formats.set(num.get(w("numId")) + "\u0000" + lvl.get(w("ilvl")), fmt === null ? "" : fmt.get(w("val")) || "");
-      }
+      if (ref !== null && abstract.has(ref.get(w("val")))) formats.set(num.get(w("numId")), abstract.get(ref.get(w("val"))));
     }
   }
   const found = { automatic: { headings: 0, captions: 0, lists: 0 }, written: { headings: 0, captions: 0, lists: 0 } };
-  for (const p of document.iter(w("p"))) {
-    const ppr = p.find(w("pPr"));
+  for (const own of paragraphsOf(document)) {
+    const ppr = own[0].find(w("pPr"));
     const styleEl = ppr === null ? null : ppr.find(w("pStyle"));
     const style = styleEl === null ? "" : styleEl.get(w("val")) || "";
     const numPr = ppr === null ? null : ppr.find(w("numPr"));
     const numId = numPr === null ? null : numPr.find(w("numId"));
     const ilvl = numPr === null ? null : numPr.find(w("ilvl"));
     const ownNum = numId === null ? null : numId.get(w("val"));
-    let text = "";
-    for (const t of p.iter(w("t"))) text += t.text || "";
-    const fields = [...[...p.iter(w("instrText"))].map((t) => t.text || ""), ...[...p.iter(w("fldSimple"))].map((f) => f.get(w("instr")) || "")].join(" ");
+    const held = (tag) => own.filter((el) => el.tag === w(tag));
+    const text = held("t").map((t) => t.text || "").join("");
+    const fields = [...held("instrText").map((t) => t.text || ""), ...held("fldSimple").map((f) => f.get(w("instr")) || "")].join(" ");
     if (listingStyles.has(style)) continue;
     if (headingStyles.has(style)) {
       if (![null, "0"].includes(ownNum) || (ownNum === null && countedStyles.has(style))) found.automatic.headings += 1;
@@ -751,8 +786,9 @@ function numberingKind(document, styles, numbering) {
     else if (captionStyles.has(style) || WRITTEN_CAPTION.test(text)) {
       if (WRITTEN_CAPTION.test(text)) found.written.captions += 1;
     } else if (![null, "0"].includes(ownNum)) {
-      const level = ilvl === null ? "0" : ilvl.get(w("val")) || "0";
-      if (!["bullet", "none"].includes(formats.get(ownNum + "\u0000" + level) || "")) found.automatic.lists += 1;
+      const levels = formats.get(ownNum) || new Map();
+      const fmt = levels.get(ilvl === null ? "0" : ilvl.get(w("val")) || "0") || null;
+      if (fmt === null || !["bullet", "none"].includes(fmt.get(w("val")))) found.automatic.lists += 1;
     } else if (WRITTEN_ITEM.test(text)) found.written.lists += 1;
   }
   const automatic = Object.values(found.automatic).some((n) => n > 0), written = Object.values(found.written).some((n) => n > 0);

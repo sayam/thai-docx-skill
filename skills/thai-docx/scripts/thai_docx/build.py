@@ -125,14 +125,15 @@ def build_text(text: str, opts: dict, read_image) -> tuple[dict, bytes | None]:
         findings=findings_listed,
         **({"findings_omitted": findings_omitted} if findings_omitted else {}),
     )
-    # `size` is not a defect in the builder: it says the images the user asked for do not fit
+    # `size` is not a defect in the builder: it says what the user asked for does not fit
     # in a .docx. SKILL.md reads exit 1 as "a defect in this skill; do not retry", so this
     # leaves by the other door — `error`, exit 2, the door for input a user can change.
     too_big = next((f for f in findings if f["code"] == "size"), None)
     if too_big is not None:
         result["findings"] = [f for f in findings if f is not too_big]
-        result["error"] = ("the document does not fit in a .docx — " + too_big["message"].replace("; refused", "")
-                           + "; images are what makes a document this large, so use smaller ones")
+        result["error"] = (md.DOES_NOT_FIT + too_big["message"].replace("; refused", "")
+                           + ("; images are what makes a document this large, so use smaller ones" if writer.counts["images"]
+                              else "; divide it into smaller documents"))
         return result, None
     if findings:
         return result, None

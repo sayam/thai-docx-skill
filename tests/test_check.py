@@ -14,7 +14,7 @@ import sys
 
 import pytest
 
-from docx_fixture import BOLD_PROPS, REVISION, RUN_PROPS, good, pack, replaced, run
+from docx_fixture import BOLD_PROPS, REVISION, RUN_PROPS, good, pack, replaced, run, text_box
 from thai_docx import check as check_mod
 from thai_docx.check import check
 
@@ -309,6 +309,56 @@ def test_seq_is_a_fields_name_unless_an_ascii_letter_a_digit_or_an_underscore_jo
                   " STYLEREF 1 \\s "):
         assert counted(instr) == 0, instr
     assert counted(" SEQA Table ", simple=False) == 0
+
+
+def test_a_number_in_a_text_box_is_counted_once_and_is_not_its_paragraphs_own(tmp_path):
+    """Word keeps a text box inside the paragraph that draws it, and keeps it twice: a drawing and,
+    for an application that does not know it, a VML one. Each paragraph was read with all that
+    stood inside it, so one caption in a text box was counted three times, and a heading that drew
+    a box before its number was read as the box's words and not counted (outside review,
+    2026-12-25). A paragraph's text is its own, and one of the two copies is read."""
+    def inside(paragraph: str, around: str = "") -> dict:
+        return numbering(tmp_path, paragraph=text_box("<w:p>" + paragraph + "</w:p>") + around)
+
+    counted = run("รูปที่ ") + '<w:fldSimple w:instr=" SEQ Figure \\* ARABIC ">' + run("1") + "</w:fldSimple>"
+    item = '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="9"/></w:numPr></w:pPr>' + run("รายการ")
+    for kind, what, paragraph in (("automatic", "captions", counted), ("written", "captions", run("รูปที่ 1 แผนผัง")),
+                                  ("automatic", "lists", item), ("written", "lists", run("1. รายการ"))):
+        for around in ("", run("ข้อความรอบกล่อง")):
+            found = inside(paragraph, around)
+            assert found["kind"] == kind and found[kind] == {"headings": 0, "captions": 0, "lists": 0, what: 1}, (what, around, found)
+    # the paragraph that draws the box is read by its own words, whatever the box says before them
+    note = "<w:p>" + run("หมายเหตุ") + "</w:p>"
+    assert inside(run("หมายเหตุ"), run("ตารางที่ 1 ผล"))["written"] == {"headings": 0, "captions": 1, "lists": 0}
+    parts = replaced(good(), "word/document.xml", run("หัวข้อทดสอบ"), text_box(note) + run("บทที่ 1 บทนำ"))
+    assert check(written(tmp_path, parts)).numbering["written"] == {"headings": 1, "captions": 0, "lists": 0}
+
+
+def test_a_text_is_asked_whole_what_each_of_its_characters_would_answer():
+    """`check` asks a text at once whether it holds a complex script, Thai, or a character no reader
+    sees, by classes made of the tables the character-by-character questions read. One answer: at
+    both ends of every range and beside them, alone and between letters that a joiner joins."""
+    import random
+
+    from thai_docx import ooxml
+
+    def named(text: str) -> str | None:  # the first of the five by name, then the first of any other
+        seen = [ch for i, ch in enumerate(text) if not ooxml.joins(text, i) and ooxml.unseen(ch) is not None]
+        return next((label for ch, label in ooxml.INVISIBLE.items() if ch in seen), ooxml.unseen(seen[0]) if seen else None)
+
+    ranges = [*ooxml.COMPLEX_SCRIPT, *ooxml._DATA["format"], (0x0E00, 0x0E7F), (0xFDD0, 0xFDEF),
+              *((plane << 16 | 0xFFFE, plane << 16 | 0xFFFF) for plane in range(17)), *((ord(ch), ord(ch)) for ch in ooxml.INVISIBLE)]
+    points = {cp for ends in ranges for end in ends for cp in (end - 1, end, end + 1) if cp <= 0x10FFFF and not 0xD800 <= cp <= 0xDFFF}
+    assert len(points) > 150
+    for ch in map(chr, sorted(points)):
+        assert bool(ooxml.HOLDS_COMPLEX.search("a" + ch)) == ooxml.is_complex(ch), hex(ord(ch))
+        assert bool(ooxml.HOLDS_THAI.search("a" + ch)) == ooxml.is_thai(ch), hex(ord(ch))
+        for text in (ch, "ก" + ch + "ข", "\u1780" + ch + "\u1781", ch + ch):
+            assert ooxml.unseen_in(text) == named(text), ascii(text)
+    rng = random.Random(0)
+    for _ in range(4000):
+        text = "".join(rng.choice("aก\u1780\u1781\u200c\u200d\u200b\u00ad\u202e\u2060\ufeff\ufffe\U0001fffe ") for _ in range(rng.randint(0, 9)))
+        assert ooxml.unseen_in(text) == named(text), ascii(text)
 
 
 # --- red evidence: what generators without this skill produce (ADR 0004, [S2]) ---

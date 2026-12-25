@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 
 _DATA = json.loads(
     (pathlib.Path(__file__).resolve().parent.parent.parent / "assets" / "ooxml.json").read_text(encoding="utf-8")
@@ -111,6 +112,19 @@ def is_thai(ch: str) -> bool:
     return "฀" <= ch <= "๿"
 
 
+def _any_of(ranges) -> re.Pattern:
+    return re.compile("[" + "".join("\\U%08x-\\U%08x" % (first, last) for first, last in ranges) + "]")
+
+
+# The same three questions asked of a whole text at once: whether a character of a complex script is
+# in it, a Thai one, and where one stands that unseen() names. `check` reads texts of any length, and
+# a MiB asked a character at a time takes nine seconds.
+HOLDS_COMPLEX = _any_of(COMPLEX_SCRIPT)
+HOLDS_THAI = _any_of([(0x0E00, 0x0E7F)])
+HOLDS_UNSEEN = _any_of([(ord(ch), ord(ch)) for ch in INVISIBLE] + _DATA["format"] + [(0xFDD0, 0xFDEF)]
+                       + [(plane << 16 | 0xFFFE, plane << 16 | 0xFFFF) for plane in range(17)])
+
+
 # U+200C and U+200D are how Persian, Devanagari and the other complex scripts spell: a word
 # written with one needs it. Thai spells with neither (the review of 0.3.0, B-D1).
 JOINERS = "\u200c\u200d"
@@ -126,6 +140,6 @@ def joins(text: str, i: int) -> bool:
 def unseen_in(text: str) -> str | None:
     """How the first invisible character in `text` is named — the five by name first, then any
     other in text order — or None. A joiner that joins (`joins`) is not one."""
-    text = "".join(ch for i, ch in enumerate(text) if not joins(text, i))
-    named = next((label for ch, label in INVISIBLE.items() if ch in text), None)
-    return named if named is not None else next((n for n in map(unseen, text) if n is not None), None)
+    found = dict.fromkeys(m.group() for m in HOLDS_UNSEEN.finditer(text) if not joins(text, m.start()))  # each once, in text order
+    named = next((label for ch, label in INVISIBLE.items() if ch in found), None)
+    return named if named is not None else next(map(unseen, found), None)

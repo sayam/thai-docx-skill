@@ -25,7 +25,7 @@ application that opens the result, and the development tools under `tools/` (rep
 | R5 | Read no environment variable except the platform's own lookup of the home directory. | ADR 0040 §6 |
 | R6 | Put no user name, host name, clock or document text into document properties, output or logs. | ADR 0040 §7–8 |
 | R7 | Survive hostile .docx input: refuse DOCTYPE, oversized or malformed packages without exhausting memory or following external references. | ADR 0040 §9, ADR 0017 |
-| R8 | Survive hostile Markdown: bounded nesting, no silent drop of content, refusal named by line. | ADR 0022, ADR 0023 |
+| R8 | Survive hostile Markdown: bounded nesting, a document that stops where it passes what a .docx holds, no silent drop of content, refusal named by line. | ADR 0022, ADR 0023 |
 
 What users cannot expect: sandboxing (the client's job), confidentiality of documents from the
 agent that writes them, or protection against an agent that ignores SKILL.md and writes its own code.
@@ -69,7 +69,7 @@ widen what the commands do: the limits of §2 hold whatever the arguments.
 | T1 local file disclosure | Markdown image path | `![](~/.ssh/id_rsa)`, `![](link/../../etc/passwd)`, a symlink out of the tree | R3: resolved path must stay under the allowed roots; a path that begins with two separators (a Windows network share) refused before any lookup; a Markdown file at the root allows no picture by where it stands; magic bytes; the same resolution rule in both runtimes (ADR 0017) |
 | T2 XML external entity / billion laughs | .docx to `check` or `repair` | `<!DOCTYPE … <!ENTITY …>` | R7: DOCTYPE refused before parsing |
 | T3 zip bomb, zip tricks | .docx to `check` or `repair` | huge declared sizes, entries inflating past their size, overlapping records, zip64 | R7: part and total size caps (32 MiB / 64 MiB), at most 3,000,000 elements, stated zip reading rules |
-| T4 resource exhaustion by nesting | Markdown | 10,000 nested quotes or lists | R8: depth limit 100, refused with its line |
+| T4 resource exhaustion by nesting or by growth | Markdown | 10,000 nested quotes or lists; a table of a thousand columns whose rows hold one letter; one long title on a thousand links | R8: depth limit 100, refused with its line; at most 220,752 table cells in a part, refused at the row that crosses, and 32 MiB of XML in a part, counted as it is written |
 | T5 arbitrary write / path traversal | profile name, output path | `profile save ../../.bashrc` | R2: a profile name is a name, never a path; writes only named files, never through a folder that is a link |
 | T6 code or setting injection | profile file | extra keys, huge file, non-JSON, a setting's value that spells a flag | R4: size cap, schema of the build's own flags; each value is read as the value of its own setting before any flag is written from it, so no value is read as a flag — not `--allow-dir`, which would open to pictures a folder the user did not name (T1) |
 | T7 XML injection into the output | Markdown text, front matter | `</w:t><w:hyperlink…>` in text | escaping of every text and attribute; the checker and fidelity check refuse a package whose text differs |

@@ -22,6 +22,7 @@ import zipfile
 import zlib
 
 from docx_fixture import good, pack, replaced
+from growth import python_in_proportion, seconds
 from test_what_a_command_takes import JS, PY, _node, both  # noqa: F401  the fixture runs here too
 
 
@@ -96,6 +97,56 @@ def test_two_thousand_open_links_are_read_in_a_moment(tmp_path):
         return time.monotonic() - began
     small, large = timed(4000), timed(16000)
     assert large < 8 * small + 1, (small, large)
+
+
+# --- what no document can hold ----------------------------------------------------------------------
+
+
+def table(columns: int, rows: int, indent: str = "") -> str:
+    """A table of a header and `rows` rows that each hold one letter: the rest of a row is filled up."""
+    return "".join(indent + line + "\n" for line in ["|" + "a|" * columns, "|" + "-|" * columns] + ["x"] * rows)
+
+
+def test_a_table_no_document_can_hold_is_refused_at_the_row_that_crosses(tmp_path):
+    """A row shorter than its header is filled up to it, and the size of what came of that was judged
+    once all of it was read, written and packed: 40 KB of Markdown could ask for 18 million cells, and
+    4 KB for a minute and 1.8 GB before a refusal that spoke of images (outside review, 2026-12-25).
+    More than a part of a .docx can hold, 220,752 cells, is refused at the row that crosses it, before
+    a cell is read; the last row that fits, and as many cells again in the footnotes, are read on."""
+    def refused(text: str) -> dict:
+        (tmp_path / "in.md").write_text(text, encoding="utf-8")
+        code, result = both(["build", "in.md", "out.docx"], tmp_path)
+        assert code == 2 and not (tmp_path / "out.docx").exists(), result
+        return result
+
+    said = ("the document does not fit in a .docx — down to this row its tables hold more than 220752 cells, counting the empty ones"
+            " that fill a short row up to its header; divide it into smaller documents")
+    result = refused(table(1008, 219))
+    assert (result["error"], result.get("line")) == (said, 221), result
+    # a tag below the table is what stops these: the blocks above it were read
+    assert "HTML <div>" in refused(table(1008, 218) + "\n<div>\n")["error"]
+    assert "HTML <div>" in refused(table(1008, 200) + "\n[^a]: ก\n\n" + table(1008, 200, "    ") + "\n<div>\n")["error"]
+    # and the footnotes are a part with a limit of its own, its tables counted together
+    result = refused("[^a]: ก\n\n" + (table(1008, 109, "    ") + "\n") * 2 + "\n[^a]\n")
+    assert (result["error"], result.get("line")) == (said, 3 + 112 + 110), result
+
+
+def test_a_table_no_document_can_hold_is_refused_before_it_is_read():
+    """The time of the refusal, against the time to build a table of a fortieth the cells."""
+    for runtime, (refused, built) in seconds("build", [(table(1008, 219), 3), (table(100, 54), 1)]):
+        assert refused < built, (runtime, refused, built)
+
+
+def test_a_list_asked_for_again_and_again_is_gathered_once():
+    """`<!-- toc -->` read the whole document for its headings each time it stood in it, in the build
+    and again in the comparison with the Markdown. Where there are none nothing is written, so no
+    limit on size stops it: 56 KB of them took twelve seconds, and by the square."""
+    from thai_docx import build, layout, markdown
+
+    def arranged(n: int) -> list[dict]:
+        return layout.layout(markdown.parse("<!-- toc -->\n\n" * n), dict(build.DEFAULTS))[0]
+
+    python_in_proportion(lambda items: [layout.list_entries(items, "toc") for _ in items], arranged, 1000, "a contents list with nothing to list")
 
 
 # --- what the text holds ---------------------------------------------------------------------------

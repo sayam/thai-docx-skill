@@ -168,6 +168,13 @@ unchanged.
    > held 13 million empty elements under all of them, which ran Node out of memory with no JSON.
    > More than 3,000,000 elements in the XML read — counted on the bytes, the same count in both
    > implementations — is refused as `size` (D-04).
+
+   > **Later (2026-12-25, before 0.3.6):** the same caps hold a document this skill builds, and were
+   > met there only once all of it was made: 40 KB of a wide header and one-letter rows asked for 18
+   > million cells, and one address of 100,000 characters on a thousand links took 3.4 GB before it
+   > was refused. A build now stops where a part of it passes 32 MiB, counted as it is written, and at
+   > the table row that passes the 220,752 cells a part can hold, before a cell is read. Neither
+   > refuses a document that was built before: only what the part is certain to hold is counted.
 10. Fixtures, evidence and any profile shipped in this public repository use synthetic content only.
 11. **Writes a value into markup only escaped, at the point it is written.** A value that reaches a
     field instruction — a table or figure label — refuses `"` and `\`, which the field syntax would

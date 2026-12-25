@@ -170,7 +170,6 @@ const reEmailAutolink = sticky(
 const reAutolink = sticky("<[A-Za-z][A-Za-z0-9.+-]{1,31}:[^<>\\x00-\\x20]*>");
 const reSpnl = sticky(" *(?:\\n *)?");
 const reWhitespaceCharOne = /^[ \t\n\v\f\r]$/;
-const reFinalSpace = / *$/;
 const reInitialSpace = sticky(" *");
 const reSpaceAtEndOfLine = sticky(" *(?:\\n|$)");
 const reTicks = /`+/g;
@@ -200,7 +199,7 @@ const reNonSpace = /[^ \t\f\v\r\n]/;
 const reBulletListMarker = /^[*+-]/;
 const reOrderedListMarker = /^([0-9]{1,9})([.)])/;
 const reAtxHeadingMarker = /^#{1,6}(?:[ \t]+|$)/;
-const reCodeFence = /^`{3,}(?![\s\S]*`)|^~{3,}/;
+const reCodeFence = /^`{3,}(?!`)(?![\s\S]*`)|^~{3,}/; // all the backticks: not tried again with one fewer each time
 const reClosingCodeFence = /^(?:`{3,}|~{3,})(?=[ \t]*$)/;
 const reMathFence = /^\$\$/;
 const reClosingMathFence = /^\$\$[ \t]*$/;
@@ -315,6 +314,11 @@ function peekCh(s, pos) {
   return pos < s.length ? s[pos] : "";
 }
 
+// What no document can hold: more table cells than a part of a .docx has room for, the ones a short
+// row is filled up with among them (markdown.py says how the number is come by).
+const MAX_CELLS = 220752;
+const DOES_NOT_FIT = "the document does not fit in a .docx — ";
+
 class BlockParser {
   constructor() {
     this.doc = new Node("document", 1);
@@ -338,6 +342,7 @@ class BlockParser {
     this.footnoteDefs = new Map();
     this.lastLineLength = 0;
     this.warnings = [];
+    this.cells = { document: 0, footnote_def: 0 }; // in the tables of the body and of the footnotes, a part each
   }
 
   findNextNonspace() {
@@ -409,11 +414,23 @@ class BlockParser {
         throw new Unsupported(this.lineNumber, "table row has " + cells.length + " cells; the header has " + width + " — nothing may be dropped");
       }
       while (cells.length < width) cells.push("");
-      this.tip.rows.push([this.lineNumber, cells]);
+      this.addRow(this.tip, this.lineNumber, cells);
       return;
     }
     if (this.tip.type === "paragraph") this.tip.lines.push([this.lineNumber, text, this.indented]);
     this.tip.stringContent += text + "\n";
+  }
+
+  // A row, or the refusal at it once the tables of its part hold more cells than the part can.
+  addRow(table, no, cells) {
+    let part = table;
+    while (this.cells[part.type] === undefined) part = part.parent;
+    this.cells[part.type] += cells.length;
+    if (this.cells[part.type] > MAX_CELLS) {
+      throw new Unsupported(no, DOES_NOT_FIT + "down to this row its tables hold more than " + MAX_CELLS + " cells, counting" +
+        " the empty ones that fill a short row up to its header; divide it into smaller documents");
+    }
+    table.rows.push([no, cells]);
   }
 
   addChild(tag) {
@@ -649,21 +666,19 @@ function finalizeDocument(p, doc) {
 }
 
 function takeReferences(p, b) {
-  let content = b.stringContent;
-  let hasDefs = false;
+  // along the one string, and cut once (markdown.py says why)
+  const content = b.stringContent;
+  let at = 0;
   let dropped = 0; // lines already taken: the next definition starts that many lines further down
-  while (peekCh(content, 0) === "[") {
-    const pos = new InlineParser(p, b.line + dropped).parseReference(content, p.refmap);
+  while (peekCh(content, at) === "[") {
+    const pos = new InlineParser(p, b.line + dropped).parseReference(content, p.refmap, at);
     if (!pos) break;
-    const consumed = content.slice(0, pos);
-    content = content.slice(pos);
-    hasDefs = true;
-    const drop = consumed.split("\n").length - 1;
-    dropped += drop;
-    b.lines = b.lines.slice(drop);
+    dropped += countChar(content, "\n", at, at + pos);
+    at += pos;
   }
-  b.stringContent = content;
-  return hasDefs && !reNonSpace.test(content);
+  b.lines = b.lines.slice(dropped);
+  b.stringContent = content.slice(at);
+  return at > 0 && !reNonSpace.test(b.stringContent);
 }
 
 function finalizeCodeBlock(p, b) {
@@ -735,7 +750,7 @@ function startAtxHeading(p) {
       h.level = stripChars(m[0], " \t").length;
       let content = p.line.slice(p.offset);
       content = content.replace(/^[ \t]*#+[ \t]*$/, "");
-      content = content.replace(/[ \t]+#+[ \t]*$/, "");
+      content = content.replace(/(?<![ \t])[ \t]+#+[ \t]*$/, ""); // from where the spaces begin (markdown.py)
       h.stringContent = content;
       p.advanceOffset(p.line.length - p.offset, false);
       return 2;
@@ -866,9 +881,10 @@ function startTable(p, container) {
   const para = container;
   const table = new Node("table", headerNo);
   table.aligns = aligns;
-  table.rows = [[headerNo, cells]];
+  table.rows = [];
   const linesBefore = para.lines.slice(0, -1);
   para.insertAfter(table);
+  p.addRow(table, headerNo, cells);
   if (!linesBefore.length && para.task !== null) {
     para.lines = [];
     para.stringContent = "";
@@ -890,13 +906,15 @@ function startSetextHeading(p, container) {
     const m = reSetextHeadingLine.exec(p.line.slice(p.nextNonspace));
     if (m) {
       p.closeUnmatchedBlocks();
-      let content = container.stringContent;
-      while (peekCh(content, 0) === "[") {
-        const pos = new InlineParser(p, container.line).parseReference(content, p.refmap);
+      let content = container.stringContent; // read as takeReferences reads it
+      let at = 0;
+      while (peekCh(content, at) === "[") {
+        const pos = new InlineParser(p, container.line).parseReference(content, p.refmap, at);
         if (!pos) break;
-        container.lines = container.lines.slice(content.slice(0, pos).split("\n").length - 1);
-        content = content.slice(pos);
+        at += pos;
       }
+      container.lines = container.lines.slice(countChar(content, "\n", 0, at));
+      content = content.slice(at);
       if (reNonSpace.test(content)) {
         const heading = new Node("heading", container.line);
         heading.level = m[0][0] === "=" ? 1 : 2;
@@ -1040,6 +1058,8 @@ class InlineParser {
     this.subject = "";
     this.mathCloser = null;
     this.lastHtmlCloser = new Map(); // what closes an HTML construct → where the last one stands
+    this.lastTicks = null; // how long a run of backticks is → where the last of them stands
+    this.lastClose = this.lastLink = -1; // where the last `]` read ends, and the `]` of the last link made
     this.pos = 0;
     this.delimiters = null;
     this.brackets = null;
@@ -1090,6 +1110,8 @@ class InlineParser {
     this.subject = stripWs(block.stringContent);
     this.mathCloser = null;
     this.lastHtmlCloser = new Map();
+    this.lastTicks = null;
+    this.lastClose = this.lastLink = -1;
     this.lineStarts = [0];
     for (let i = 0; i < this.subject.length; i++) if (this.subject[i] === "\n") this.lineStarts.push(i + 1);
     this.pos = 0;
@@ -1127,7 +1149,7 @@ class InlineParser {
     const lastc = block.lastChild;
     if (lastc !== null && lastc.type === "text" && lastc.literal.endsWith(" ")) {
       const hardbreak = lastc.literal.length >= 2 && lastc.literal[lastc.literal.length - 2] === " ";
-      lastc.literal = lastc.literal.replace(reFinalSpace, "");
+      lastc.literal = rstripChars(lastc.literal, " ");
       block.appendChild(new Node(hardbreak ? "linebreak" : "softbreak"));
     } else {
       block.appendChild(new Node("softbreak"));
@@ -1155,7 +1177,12 @@ class InlineParser {
     const ticks = this.match(reTicksHere);
     if (ticks === null) return false;
     const afterOpenTicks = this.pos;
-    for (;;) {
+    if (this.lastTicks === null) {
+      this.lastTicks = new Map();
+      for (const m of this.subject.matchAll(/`+/g)) this.lastTicks.set(m[0].length, m.index);
+    }
+    // a run that none as long follows opens nothing, and is not read on from to find that out
+    while (this.lastTicks.has(ticks.length) && this.lastTicks.get(ticks.length) >= afterOpenTicks) {
       const matched = this.search(reTicks);
       if (matched === null) break;
       if (matched === ticks) {
@@ -1235,7 +1262,7 @@ class InlineParser {
 
   processEmphasis(stackBottom) {
     const openersBottom = new Array(15).fill(stackBottom);
-    let closer = this.delimiters;
+    let closer = this.delimiters === stackBottom ? null : this.delimiters; // nothing added since (markdown.py)
     while (closer !== null && closer.previous !== stackBottom) closer = closer.previous;
     while (closer !== null) {
       const closercc = closer.cc;
@@ -1306,7 +1333,7 @@ class InlineParser {
 
   addBracket(node, index, image) {
     if (this.brackets !== null) this.brackets.bracketAfter = true;
-    this.brackets = { node, previous: this.brackets, previousDelimiter: this.delimiters, index, image, active: true, bracketAfter: false };
+    this.brackets = { node, previous: this.brackets, previousDelimiter: this.delimiters, index, image, bracketAfter: false };
   }
 
   removeBracket() {
@@ -1395,11 +1422,13 @@ class InlineParser {
     this.pos += 1;
     const startpos = this.pos;
     let opener = this.brackets;
+    const closedInside = opener !== null && this.lastClose > opener.index; // another `]` stands between the two
+    this.lastClose = startpos;
     if (opener === null) {
       block.appendChild(textNode("]"));
       return true;
     }
-    if (!opener.active) {
+    if (!opener.image && opener.index < this.lastLink) { // a link holds no other: it opened before one was made
       block.appendChild(textNode("]"));
       this.removeBracket();
       return true;
@@ -1465,16 +1494,11 @@ class InlineParser {
       this.processEmphasis(opener.previousDelimiter);
       this.removeBracket();
       opener.node.unlink();
-      if (!isImage) {
-        let o = this.brackets;
-        while (o !== null) {
-          if (!o.image) o.active = false;
-          o = o.previous;
-        }
-      }
+      if (!isImage) this.lastLink = startpos;
       return true;
     }
-    const inner = this.subject.slice(opener.index + 1, startpos - 1);
+    // no label holds a `]`, so a bracket around another is not read to see whether it is one
+    const inner = closedInside ? "" : this.subject.slice(opener.index + 1, startpos - 1);
     const defined = inner.startsWith("^") && inner.length > 1 && !/[ \t\n]/.test(inner)
       ? this.bp.footnoteDefs.get(normalizeLabel(inner.slice(1))) : undefined;
     if (defined !== undefined) {
@@ -1637,15 +1661,16 @@ class InlineParser {
     return true;
   }
 
-  parseReference(s, refmap) {
+  // The link definition that begins at `at`, kept in `refmap`: how long it is, or 0.
+  parseReference(s, refmap, at = 0) {
     this.subject = s;
     this.mathCloser = null;
     this.lastHtmlCloser = new Map();
-    this.pos = 0;
+    this.pos = at;
     const startpos = this.pos;
     const matchChars = this.parseLinkLabel();
     if (matchChars === 0) return 0;
-    const rawlabel = this.subject.slice(0, matchChars);
+    const rawlabel = this.subject.slice(at, at + matchChars);
     if (this.peek() === ":") {
       this.pos += 1;
     } else {
@@ -1703,11 +1728,12 @@ function asciiAlpha(c) {
   return /^[A-Za-z]$/.test(c);
 }
 
-// How much of `s` from `p` is a domain, or 0 (markdown.py's _check_domain).
+// How much of `s` from `p` is a domain, or 0, and where the last dot read stands (markdown.py's
+// _check_domain).
 function checkDomain(s, p, allowShort) {
   const n = s.length;
-  if (s.charCodeAt(p) >= 0x80) return 1; // read as bytes, the loop stops inside it
-  let i = p + 1, dots = 0, underBefore = 0, under = 0;
+  if (s.charCodeAt(p) >= 0x80) return [1, p]; // read as bytes, the loop stops inside it
+  let i = p + 1, dots = 0, underBefore = 0, under = 0, lastDot = p;
   while (i < n - 1) {
     if (s[i] === "\\" && i < n - 2) i += 1;
     const c = s[i];
@@ -1716,11 +1742,12 @@ function checkDomain(s, p, allowShort) {
       underBefore = under;
       under = 0;
       dots += 1;
+      lastDot = i;
     } else if (!(asciiAlnum(c) || c === "-")) break;
     i += 1;
   }
-  if (underBefore || under) return 0;
-  return allowShort || dots ? i - p : 0;
+  if (underBefore || under || !(allowShort || dots)) return [0, lastDot];
+  return [i - p, lastDot];
 }
 
 function countChar(s, ch, start, end) {
@@ -1733,16 +1760,22 @@ function countChar(s, ch, start, end) {
 function linkEnd(s, start, end, entities) {
   const lt = s.indexOf("<", start);
   if (lt !== -1 && lt < end) end = lt;
+  let unopened = countChar(s, ")", start, end) - countChar(s, "(", start, end);
   while (end > start) {
     const last = s[end - 1];
-    if (entities.has(end)) end = entities.get(end);
-    else if ("?!.,:*_~'\"".indexOf(last) !== -1) end -= 1;
+    if (entities.has(end)) {
+      const cut = entities.get(end);
+      unopened -= countChar(s, ")", cut, end) - countChar(s, "(", cut, end); // `&rpar;` is a bracket too
+      end = cut;
+    } else if ("?!.,:*_~'\"".indexOf(last) !== -1) end -= 1;
     else if (last === ";") {
       let k = end - 2;
       while (k > start && asciiAlpha(s[k])) k -= 1;
       end = k < end - 2 && s[k] === "&" ? k : end - 1;
-    } else if (last === ")" && countChar(s, ")", start, end) > countChar(s, "(", start, end)) end -= 1;
-    else break;
+    } else if (last === ")" && unopened > 0) {
+      unopened -= 1;
+      end -= 1;
+    } else break;
   }
   return end;
 }
@@ -1760,11 +1793,11 @@ function splitUrls(s, entities) {
   while (i < s.length) {
     let start = -1, end = -1;
     if (s.startsWith("www.", i) && (i === 0 || ASCII_SPACE.indexOf(s[i - 1]) !== -1 || "*_~(".indexOf(s[i - 1]) !== -1)) {
-      const domain = checkDomain(s, i, false);
+      const [domain, lastDot] = checkDomain(s, i, false);
       if (domain) {
         start = i;
         end = linkEnd(s, i, runsOn(s, i + domain), entities);
-      }
+      } else i = Math.max(i, lastDot - 4); // every `www.` before that is refused with it (markdown.py says why)
     } else if (s.startsWith("://", i)) {
       let scheme = i;
       while (scheme > last && asciiAlpha(s[scheme - 1])) scheme -= 1;
@@ -1772,7 +1805,7 @@ function splitUrls(s, entities) {
       const first = i + 3 < s.length ? cpAt(s, i + 3) : "";
       if (["http", "https"].includes(s.slice(scheme, i).toLowerCase()) && first && !starts.has(i + 3) &&
           !isUnicodeWhitespace(first) && !isUnicodePunctuation(first)) {
-        const domain = checkDomain(s, i + 3, true);
+        const [domain] = checkDomain(s, i + 3, true);
         if (domain) {
           start = scheme;
           end = linkEnd(s, scheme, runsOn(s, i + 3 + domain), entities);
@@ -1886,6 +1919,7 @@ class MdDocument {
     this.blocks = [];
     this.footnotes = new Map();
     this.footnoteOrder = [];
+    this.footnoteNumbers = new Map(); // each label's place in it, from 1
     this.frontMatter = new Map();
     this.frontMatterLines = new Map(); // key -> the line it was last given on
     this.warnings = [];
@@ -2040,8 +2074,9 @@ function toInlines(bp, block, doc) {
         if (!doc.footnotes.has(n.label)) {
           doc.footnoteOrder.push(n.label);
           doc.footnotes.set(n.label, []);
+          doc.footnoteNumbers.set(n.label, doc.footnoteOrder.length);
         }
-        out.push(["fn", n.label, doc.footnoteOrder.indexOf(n.label) + 1]);
+        out.push(["fn", n.label, doc.footnoteNumbers.get(n.label)]);
       } else if (t === "html_tag") {
         const delta = n.literal === "open" ? 1 : -1;
         tags[n.label] = Math.max(0, tags[n.label] + delta);

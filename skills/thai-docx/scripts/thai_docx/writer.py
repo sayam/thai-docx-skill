@@ -14,7 +14,7 @@ import struct
 from . import markdown as md
 from .check import quoted_path
 from .ooxml import PUNCTUATION, THAI_MARKS, is_complex, is_thai, joins
-from .layout import (CAPTION_STYLE, SECTION_MARK, caption_text, chapter_title, has_thai, heading_styles, image_only, layout,
+from .layout import (CAPTION_STYLE, SECTION_MARK, Held, caption_text, chapter_title, has_thai, heading_styles, image_only, layout,
                      list_entries, list_field, number_text)
 from .settings import FONT_SPACES, MIN_CAPTION_TWIPS, MIN_TEXT_TWIPS, BuildError, half_up, page_size
 
@@ -138,9 +138,9 @@ def script_runs(text: str, before: str = "", after: str = "", thai: bool = False
             if o != "C":
                 prev_kind = ""
                 continue
-            if kinds[i]:
-                prev_kind = kinds[i]
-            out[i] = "C" + (prev_kind or next((kinds[j] for j in range(i, len(text)) if kinds[j] and out[j] == "C"), first_kind))
+            # kept once found: every character between here and that letter takes it too
+            prev_kind = kinds[i] or prev_kind or next((kinds[j] for j in range(i, len(text)) if kinds[j] and out[j] == "C"), first_kind)
+            out[i] = "C" + prev_kind
     pieces, start = [], 0
     for i in range(1, len(text) + 1):
         if i == len(text) or out[i] != out[start]:
@@ -294,6 +294,7 @@ class Writer:
         # footnote named one of the document's, and a picture there broke the part (B-02, B-03)
         self.footnote_rels: list[tuple[str, str, str, bool]] = []
         self.part_rels = self.rels  # the relationships of the part being written
+        self.held = {False: Held(), True: Held()}  # what the body holds so far, and what the footnotes do
         self.media: list[tuple[str, bytes]] = []  # part name, bytes
         self.image_media: dict[str, tuple[str, int, int]] = {}  # path: media target, pixels wide, high
         self.image_rid: dict[tuple[bool, str], str] = {}  # (in a footnote, path): its id in that part
@@ -320,7 +321,11 @@ class Writer:
         self.page = (pw, ph, top, right, bottom, left)
         self.text_width_twips = pw - left - right
 
+    def more(self, what: str, text: str) -> None:
+        self.held[self.part_rels is self.footnote_rels].more(what, text)
+
     def rel(self, kind: str, target: str, external: bool = False) -> str:
+        self.more("links", target)
         rid = "rId" + str(len(self.part_rels) + 1)
         self.part_rels.append((rid, kind, target, external))
         return rid
@@ -427,6 +432,7 @@ class Writer:
                 self.counts["links"] += 1
                 runs = "".join(self.text_run(nodes[k], bold, context[k]) for k in range(i, j))
                 title = n.get("title")  # the link's title, which Word shows as it is pointed at (B-11)
+                self.more("titles", title or "")
                 out.append('<w:hyperlink r:id="' + rid + '"' + (" w:tooltip=" + attr(title) if title else "")
                            + ' w:history="1">' + runs + "</w:hyperlink>")
                 i = j
@@ -489,6 +495,7 @@ class Writer:
         self.image_twips = cx // EMU_PER_TWIP  # what --caption-matches-object measures the caption against
         self.doc_pr += 1
         k = str(self.doc_pr)
+        self.more("titles", node.get("title") or "")
         return (
             "<w:r>" + self.rpr(self.marker(False)) + "<w:drawing>"
             '<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + str(cx) + '" cy="' + str(cy) + '"/>'
@@ -622,6 +629,7 @@ class Writer:
                 out.append(self.paragraph(inlines, style, ppr, lead=lead))
             else:
                 out.append(self.blocks([b], body=True, keep_next=item.get("keep_next", False)))
+            self.more("text", out[-1])
         return "".join(out)
 
     def caption(self, c: dict, keep_next: bool, line: int) -> str:

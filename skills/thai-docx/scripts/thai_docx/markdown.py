@@ -212,7 +212,6 @@ re_email_autolink = re.compile(
 re_autolink = re.compile("<[A-Za-z][A-Za-z0-9.+-]{1,31}:[^<>\\x00-\\x20]*>")
 re_spnl = re.compile(" *(?:\\n *)?")
 re_whitespace_char = re.compile("[ \\t\\n\\x0b\\x0c\\r]")
-re_final_space = re.compile(" *$")
 re_initial_space = re.compile(" *")
 re_space_at_end_of_line = re.compile(" *(?:\\n|$)")
 re_ticks = re.compile("`+")
@@ -251,7 +250,7 @@ re_non_space = re.compile("[^ \\t\\f\\v\\r\\n]")
 re_bullet_list_marker = re.compile("^[*+-]")
 re_ordered_list_marker = re.compile("^([0-9]{1,9})([.)])")
 re_atx_heading_marker = re.compile("^#{1,6}(?:[ \\t]+|$)")
-re_code_fence = re.compile("^`{3,}(?![\\s\\S]*`)|^~{3,}")
+re_code_fence = re.compile("^`{3,}(?!`)(?![\\s\\S]*`)|^~{3,}")  # all the backticks: not tried again with one fewer each time
 re_closing_code_fence = re.compile("^(?:`{3,}|~{3,})(?=[ \\t]*$)")
 re_math_fence = re.compile("^\\$\\$")
 re_closing_math_fence = re.compile("^\\$\\$[ \\t]*$")
@@ -378,6 +377,13 @@ def _peek(s: str, pos: int) -> str:
     return s[pos] if pos < len(s) else ""
 
 
+# What no document can hold: a table's cell is written in 152 bytes at the least, with no text in it,
+# and a part of a .docx is read to 32 MiB (check.MAX_PART). A row shorter than its header is
+# filled up to it, so 4 KB of Markdown can ask for millions.
+MAX_CELLS = 220_752
+DOES_NOT_FIT = "the document does not fit in a .docx — "
+
+
 class BlockParser:
     def __init__(self):
         self.doc = Node("document", 1)
@@ -401,6 +407,7 @@ class BlockParser:
         self.footnote_defs: dict[str, Node] = {}
         self.last_line_length = 0
         self.warnings: list[str] = []
+        self.cells = {"document": 0, "footnote_def": 0}  # in the tables of the body and of the footnotes, a part each
 
     # -- line state --
 
@@ -468,11 +475,27 @@ class BlockParser:
             width = len(self.tip.aligns)
             if len(cells) > width:
                 raise Unsupported(self.line_number, f"table row has {len(cells)} cells; the header has {width} — nothing may be dropped")
-            self.tip.rows.append((self.line_number, cells + [""] * (width - len(cells))))
+            self.add_row(self.tip, self.line_number, cells + [""] * (width - len(cells)))
             return
         if self.tip.type == "paragraph":
             self.tip.lines.append((self.line_number, text, self.indented))
-        self.tip.string_content += text + "\n"
+        # held by one name alone while it grows: Python then extends it where it stands, and copies
+        # the whole of it for every line otherwise
+        content, self.tip.string_content = self.tip.string_content, ""
+        content += text + "\n"
+        self.tip.string_content = content
+
+    def add_row(self, table: Node, no: int, cells: list[str]) -> None:
+        """A row, unless the tables of its part would then hold more cells than the part can: that
+        is refused here, at the row, and not once every cell has been read and written."""
+        part = table
+        while part.type not in self.cells:
+            part = part.parent
+        self.cells[part.type] += len(cells)
+        if self.cells[part.type] > MAX_CELLS:
+            raise Unsupported(no, DOES_NOT_FIT + "down to this row its tables hold more than " + str(MAX_CELLS) + " cells, counting"
+                              " the empty ones that fill a short row up to its header; divide it into smaller documents")
+        table.rows.append((no, cells))
 
     def add_child(self, tag: str) -> Node:
         while not _can_contain(self.tip.type, tag):
@@ -731,21 +754,18 @@ def _finalize_document(p, doc):
 
 def _take_references(p, b) -> bool:
     """Strip leading link reference definitions; True when nothing else is left."""
-    content = b.string_content
-    has_defs = False
+    # along the one string, and cut once: cut at each definition, the rest would be copied for each
+    content, at = b.string_content, 0
     dropped = 0  # lines already taken: the next definition starts that many lines further down
-    while _peek(content, 0) == "[":
-        pos = InlineParser(p, b.line + dropped).parse_reference(content, p.refmap)
+    while _peek(content, at) == "[":
+        pos = InlineParser(p, b.line + dropped).parse_reference(content, p.refmap, at)
         if not pos:
             break
-        consumed = content[:pos]
-        content = content[pos:]
-        has_defs = True
-        drop = consumed.count("\n")
-        dropped += drop
-        b.lines = b.lines[drop:]
-    b.string_content = content
-    return has_defs and not re_non_space.search(content)
+        dropped += content.count("\n", at, at + pos)
+        at += pos
+    b.lines = b.lines[dropped:]
+    b.string_content = content[at:]
+    return at > 0 and not re_non_space.search(b.string_content)
 
 
 def _finalize_code_block(p, b):
@@ -832,7 +852,9 @@ def _start_atx_heading(p, container):
             h.level = len(m.group(0).strip(" \t"))
             content = p.line[p.offset:]
             content = re.sub("^[ \\t]*#+[ \\t]*$", "", content)
-            content = re.sub("[ \\t]+#+[ \\t]*$", "", content)
+            # from where a run of spaces begins: sought from every space in it, a run would be read once
+            # for each
+            content = re.sub("(?<![ \\t])[ \\t]+#+[ \\t]*$", "", content)
             h.string_content = content
             p.advance_offset(len(p.line) - p.offset, False)
             return 2
@@ -965,9 +987,10 @@ def _start_table(p, container):
     para = container
     table = Node("table", header_no)
     table.aligns = aligns
-    table.rows = [(header_no, cells)]
+    table.rows = []
     lines_before = para.lines[:-1]
     para.insert_after(table)
+    p.add_row(table, header_no, cells)
     if not lines_before and para.task is not None:
         # a task item whose text heads a table keeps its checkbox before it
         para.lines = []
@@ -989,13 +1012,14 @@ def _start_setext_heading(p, container):
         m = re_setext_heading_line.match(p.line[p.next_nonspace:])
         if m:
             p.close_unmatched_blocks()
-            content = container.string_content
-            while _peek(content, 0) == "[":
-                pos = InlineParser(p, container.line).parse_reference(content, p.refmap)
+            content, at = container.string_content, 0  # read as _take_references reads it
+            while _peek(content, at) == "[":
+                pos = InlineParser(p, container.line).parse_reference(content, p.refmap, at)
                 if not pos:
                     break
-                container.lines = container.lines[content[:pos].count("\n"):]
-                content = content[pos:]
+                at += pos
+            container.lines = container.lines[content.count("\n", 0, at):]
+            content = content[at:]
             if re_non_space.search(content):
                 heading = Node("heading", container.line)
                 heading.level = 1 if m.group(0)[0] == "=" else 2
@@ -1155,7 +1179,7 @@ class Delimiter:
 
 
 class Bracket:
-    __slots__ = ("node", "previous", "previous_delimiter", "index", "image", "active", "bracket_after")
+    __slots__ = ("node", "previous", "previous_delimiter", "index", "image", "bracket_after")
 
 
 class InlineParser:
@@ -1164,6 +1188,8 @@ class InlineParser:
         self.subject = ""
         self.math_closer: tuple[int, int] | None = None
         self.last_html_closer: dict[str, int] = {}  # what closes an HTML construct → where the last one stands
+        self.last_ticks: dict[int, int] | None = None  # how long a run of backticks is → where the last of them stands
+        self.last_close = self.last_link = -1  # where the last `]` read ends, and the `]` of the last link made
         self.pos = 0
         self.delimiters: Delimiter | None = None
         self.brackets: Bracket | None = None
@@ -1212,6 +1238,8 @@ class InlineParser:
         self.subject = strip_ws(block.string_content)
         self.math_closer = None
         self.last_html_closer = {}
+        self.last_ticks = None
+        self.last_close = self.last_link = -1
         self.line_starts = [0] + [i + 1 for i, ch in enumerate(self.subject) if ch == "\n"]
         self.pos = 0
         self.delimiters = None
@@ -1257,7 +1285,7 @@ class InlineParser:
         lastc = block.last_child
         if lastc is not None and lastc.type == "text" and lastc.literal.endswith(" "):
             hardbreak = len(lastc.literal) >= 2 and lastc.literal[-2] == " "
-            lastc.literal = re_final_space.sub("", lastc.literal, count=1)
+            lastc.literal = lastc.literal.rstrip(" ")
             block.append_child(Node("linebreak" if hardbreak else "softbreak"))
         else:
             block.append_child(Node("softbreak"))
@@ -1282,7 +1310,10 @@ class InlineParser:
         if ticks is None:
             return False
         after_open_ticks = self.pos
-        while True:
+        if self.last_ticks is None:
+            self.last_ticks = {len(m.group(0)): m.start() for m in re_ticks.finditer(self.subject)}
+        # a run that none as long follows opens nothing, and would read on to the end to find that out
+        while self.last_ticks.get(len(ticks), -1) >= after_open_ticks:
             matched = self.search(re_ticks)
             if matched is None:
                 break
@@ -1359,7 +1390,9 @@ class InlineParser:
 
     def process_emphasis(self, stack_bottom: Delimiter | None) -> None:
         openers_bottom = [stack_bottom] * 15
-        closer = self.delimiters
+        # nothing stands above the bottom where nothing was added since: walked down to it, each link
+        # would read every mark left open before it
+        closer = None if self.delimiters is stack_bottom else self.delimiters
         while closer is not None and closer.previous is not stack_bottom:
             closer = closer.previous
         while closer is not None:
@@ -1428,8 +1461,8 @@ class InlineParser:
         if self.brackets is not None:
             self.brackets.bracket_after = True
         b = Bracket()
-        b.node, b.previous, b.previous_delimiter, b.index, b.image, b.active, b.bracket_after = (
-            node, self.brackets, self.delimiters, index, image, True, False)
+        b.node, b.previous, b.previous_delimiter, b.index, b.image, b.bracket_after = (
+            node, self.brackets, self.delimiters, index, image, False)
         self.brackets = b
 
     def remove_bracket(self) -> None:
@@ -1516,10 +1549,12 @@ class InlineParser:
         self.pos += 1
         startpos = self.pos
         opener = self.brackets
+        closed_inside = opener is not None and self.last_close > opener.index  # another `]` stands between the two
+        self.last_close = startpos
         if opener is None:
             block.append_child(_text("]"))
             return True
-        if not opener.active:
+        if not opener.image and opener.index < self.last_link:  # a link holds no other: it opened before one was made
             block.append_child(_text("]"))
             self.remove_bracket()
             return True
@@ -1585,15 +1620,12 @@ class InlineParser:
             self.remove_bracket()
             opener.node.unlink()
             if not is_image:
-                o = self.brackets
-                while o is not None:
-                    if not o.image:
-                        o.active = False
-                    o = o.previous
+                self.last_link = startpos
             return True
         # GitHub footnote reference, tried as cmark-gfm tries it: only once no link
-        # matched, for "[^label]" with a defined label (after "!", the "!" stays text)
-        inner = self.subject[opener.index + 1:startpos - 1]
+        # matched, for "[^label]" with a defined label (after "!", the "!" stays text). No label
+        # holds a `]`, so a bracket around another is not read to see whether it is one
+        inner = "" if closed_inside else self.subject[opener.index + 1:startpos - 1]
         defined = (self.bp.footnote_defs.get(normalize_label(inner[1:]))
                    if inner.startswith("^") and len(inner) > 1 and not re.search("[ \\t\\n]", inner) else None)
         if defined is not None:
@@ -1742,16 +1774,17 @@ class InlineParser:
         block.append_child(_text(m))
         return True
 
-    def parse_reference(self, s: str, refmap: dict) -> int:
+    def parse_reference(self, s: str, refmap: dict, at: int = 0) -> int:
+        """The link definition that begins at `at`, kept in `refmap`: how long it is, or 0."""
         self.subject = s
         self.math_closer = None
         self.last_html_closer = {}
-        self.pos = 0
+        self.pos = at
         startpos = self.pos
         match_chars = self.parse_link_label()
         if match_chars == 0:
             return 0
-        rawlabel = self.subject[:match_chars]
+        rawlabel = self.subject[at:at + match_chars]
         if self.peek() == ":":
             self.pos += 1
         else:
@@ -1805,14 +1838,14 @@ def _ascii_alnum(c: str) -> bool:
     return c.isascii() and c.isalnum()
 
 
-def _check_domain(s: str, p: int, allow_short: bool) -> int:
-    """How much of `s` from `p` is a domain, or 0. A `_` in either of its last two labels is
-    no domain; `www.` needs its dot, a scheme's does not. The first character is not read and
-    the last is not reached, as cmark-gfm's loop runs."""
+def _check_domain(s: str, p: int, allow_short: bool) -> tuple[int, int]:
+    """How much of `s` from `p` is a domain, or 0, and where the last dot read stands. A `_` in
+    either of its last two labels is no domain; `www.` needs its dot, a scheme's does not. The
+    first character is not read and the last is not reached, as cmark-gfm's loop runs."""
     n = len(s)
     if not s[p].isascii():
-        return 1  # read as bytes, the loop stops inside it: nothing after it is the domain
-    i, dots, under_before, under = p + 1, 0, 0, 0
+        return 1, p  # read as bytes, the loop stops inside it: nothing after it is the domain
+    i, dots, under_before, under, last_dot = p + 1, 0, 0, 0, p
     while i < n - 1:
         if s[i] == "\\" and i < n - 2:
             i += 1
@@ -1820,13 +1853,13 @@ def _check_domain(s: str, p: int, allow_short: bool) -> int:
         if c == "_":
             under += 1
         elif c == ".":
-            under_before, under, dots = under, 0, dots + 1
+            under_before, under, dots, last_dot = under, 0, dots + 1, i
         elif not (_ascii_alnum(c) or c == "-"):
             break
         i += 1
-    if under_before or under:
-        return 0
-    return i - p if allow_short or dots else 0
+    if under_before or under or not (allow_short or dots):
+        return 0, last_dot
+    return i - p, last_dot
 
 
 def _link_end(s: str, start: int, end: int, entities: dict[int, int]) -> int:
@@ -1837,10 +1870,13 @@ def _link_end(s: str, start: int, end: int, entities: dict[int, int]) -> int:
     lt = s.find("<", start, end)
     if lt != -1:
         end = lt
+    unopened = s.count(")", start, end) - s.count("(", start, end)
     while end > start:
         last = s[end - 1]
         if end in entities:
-            end = entities[end]
+            cut = entities[end]
+            unopened -= s.count(")", cut, end) - s.count("(", cut, end)  # `&rpar;` is a bracket too
+            end = cut
         elif last in "?!.,:*_~'\"":
             end -= 1
         elif last == ";":
@@ -1848,7 +1884,8 @@ def _link_end(s: str, start: int, end: int, entities: dict[int, int]) -> int:
             while k > start and s[k].isascii() and s[k].isalpha():
                 k -= 1
             end = k if k < end - 2 and s[k] == "&" else end - 1
-        elif last == ")" and s.count(")", start, end) > s.count("(", start, end):
+        elif last == ")" and unopened > 0:
+            unopened -= 1
             end -= 1
         else:
             break
@@ -1863,13 +1900,18 @@ def _runs_on(s: str, i: int) -> int:
 
 def _split_urls(s: str, entities: dict[int, int]) -> list[tuple[str, str | None]]:
     pieces: list[tuple[str, str | None]] = []
+    references = set(entities.values())
     last = i = 0
     while i < len(s):
         start = end = -1
         if s.startswith("www.", i) and (i == last == 0 or i > 0 and (s[i - 1] in ASCII_SPACE or s[i - 1] in "*_~(")):
-            domain = _check_domain(s, i, False)
+            domain, last_dot = _check_domain(s, i, False)
             if domain:
                 start, end = i, _link_end(s, i, _runs_on(s, i + domain), entities)
+            else:
+                # each `www.` further on in what was read has the same last two labels, and is refused
+                # as this one is, but for the one whose own dot is the last: that is where to read on
+                i = max(i, last_dot - 4)
         elif s.startswith("://", i):
             scheme = i
             while scheme > last and s[scheme - 1].isascii() and s[scheme - 1].isalpha():
@@ -1877,9 +1919,9 @@ def _split_urls(s: str, entities: dict[int, int]) -> list[tuple[str, str | None]
             # the first character after "://" is not punctuation, a symbol or a space, and not a
             # character reference, whose `&` is what cmark-gfm reads there
             first = s[i + 3:i + 4]
-            if (s[scheme:i].lower() in ("http", "https") and first and i + 3 not in entities.values()
+            if (s[scheme:i].lower() in ("http", "https") and first and i + 3 not in references
                     and not is_unicode_whitespace(first) and not is_unicode_punctuation(first)):
-                domain = _check_domain(s, i + 3, True)
+                domain, _ = _check_domain(s, i + 3, True)
                 if domain:
                     start, end = scheme, _link_end(s, scheme, _runs_on(s, i + 3 + domain), entities)
         if start != -1 and end > start:
@@ -1949,11 +1991,14 @@ def _link_extended(parent: Node) -> None:
             # where each character reference ends, to where it starts: cmark-gfm reads the
             # link in the source, where `&amp;` is five characters and not one
             node.entities = {len(node.literal): 0} if node.entity else {}
+            pieces, size = [node.literal], len(node.literal)
             while node.next is not None and node.next.type == "text":
+                pieces.append(node.next.literal)
                 if node.next.entity:
-                    node.entities[len(node.literal) + len(node.next.literal)] = len(node.literal)
-                node.literal += node.next.literal
+                    node.entities[size + len(pieces[-1])] = size
+                size += len(pieces[-1])
                 node.next.unlink()
+            node.literal = "".join(pieces)
         node = node.next
     node = parent.first_child
     while node is not None:
@@ -1987,6 +2032,7 @@ class Document:
         self.blocks: list[dict] = []
         self.footnotes: dict[str, list[dict]] = {}
         self.footnote_order: list[str] = []  # by first reference
+        self.footnote_numbers: dict[str, int] = {}  # each label's place in it, from 1
         self.front_matter: dict[str, str] = {}
         self.front_matter_lines: dict[str, int] = {}  # key -> the line it was last given on
         self.warnings: list[str] = []
@@ -2142,7 +2188,8 @@ def _inlines(bp: BlockParser, block: Node, doc: Document) -> list[dict]:
                 if n.label not in doc.footnotes:
                     doc.footnote_order.append(n.label)
                     doc.footnotes[n.label] = []  # filled after the body, in reference order
-                out.append(("fn", n.label, doc.footnote_order.index(n.label) + 1))
+                    doc.footnote_numbers[n.label] = len(doc.footnote_order)
+                out.append(("fn", n.label, doc.footnote_numbers[n.label]))
             elif t == "html_tag":
                 delta = 1 if n.literal == "open" else -1
                 tags[n.label] = max(0, tags[n.label] + delta)
@@ -2216,6 +2263,7 @@ def _neighbour(out: list, i: int, step: int) -> str | None:
 def _merge(nodes: list[dict]) -> list[dict]:
     """Adjacent text with the same formatting is one node — cause 4 (ADR 0004)."""
     out: list[dict] = []
+    pieces: list[list[str]] = []  # the texts of each node of `out`, put together once
     for node in nodes:
         if node["t"] == "text" and not node["s"]:
             continue
@@ -2223,9 +2271,13 @@ def _merge(nodes: list[dict]) -> list[dict]:
         if (node["t"] == "text" and prev is not None and prev["t"] == "text"
                 and all(prev[f] == node[f] for f in FLAGS) and prev["link"] == node["link"] and prev["autolink"] == node["autolink"]
                 and prev.get("title") == node.get("title")):
-            prev["s"] += node["s"]
+            pieces[-1].append(node["s"])
         else:
             out.append(dict(node))
+            pieces.append([node.get("s")])
+    for node, texts in zip(out, pieces, strict=True):
+        if len(texts) > 1:
+            node["s"] = "".join(texts)
     return out
 
 

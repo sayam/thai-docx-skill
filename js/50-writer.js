@@ -115,12 +115,11 @@ function scriptRuns(text, before = "", after = "", thai = false) {
     for (let i = 0; i < chars.length; i++) {
       if (out[i] !== "C") { prevKind = ""; continue; }
       if (kinds[i]) prevKind = kinds[i];
-      let kind = prevKind;
-      if (!kind) {
-        kind = firstKind;
-        for (let j = i; j < chars.length; j++) if (kinds[j] && out[j] === "C") { kind = kinds[j]; break; }
+      if (!prevKind) { // kept once found, as writer.py keeps it
+        prevKind = firstKind;
+        for (let j = i; j < chars.length; j++) if (kinds[j] && out[j] === "C") { prevKind = kinds[j]; break; }
       }
-      out[i] = "C" + kind;
+      out[i] = "C" + prevKind;
     }
   }
   const pieces = [];
@@ -274,6 +273,7 @@ class Writer {
     this.rels = []; // the document's; a footnote's link or picture is the footnotes part's (B-02, B-03)
     this.footnoteRels = [];
     this.partRels = this.rels;
+    this.held = [new Held(), new Held()]; // what the body holds so far, and what the footnotes do
     this.media = [];
     this.imageMedia = new Map(); // path: [media target, pixels wide, high]
     this.imageRid = new Map(); // "in a footnote\0path": its id in that part
@@ -300,7 +300,12 @@ class Writer {
     this.textWidthTwips = pw - left - right;
   }
 
+  more(what, text) {
+    this.held[this.partRels === this.footnoteRels ? 1 : 0].more(what, text);
+  }
+
   rel(kind, target, external) {
+    this.more("links", target);
     const rid = "rId" + (this.partRels.length + 1);
     this.partRels.push([rid, kind, target, !!external]);
     return rid;
@@ -388,6 +393,7 @@ class Writer {
         let runs = "";
         for (let k = i; k < j; k++) runs += this.textRun(nodes[k], bold, context[k]);
         const title = n.title; // the link's title, shown as it is pointed at (B-11)
+        this.more("titles", title || "");
         out.push('<w:hyperlink r:id="' + rid + '"' + (title ? " w:tooltip=" + attr(title) : "") + ' w:history="1">' + runs + "</w:hyperlink>");
         i = j;
         continue;
@@ -458,6 +464,7 @@ class Writer {
     this.imageTwips = Number(cx / BigInt(EMU_PER_TWIP)); // what --caption-matches-object measures against
     this.docPr += 1;
     const k = String(this.docPr);
+    this.more("titles", node.title || "");
     return (
       "<w:r>" + this.rpr(this.marker(false)) + "<w:drawing>" +
       '<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/>' +
@@ -580,6 +587,7 @@ class Writer {
       } else {
         out.push(this.blocks([b], 0, false, true, Boolean(item.keep_next)));
       }
+      this.more("text", out[out.length - 1]);
     }
     return out.join("");
   }

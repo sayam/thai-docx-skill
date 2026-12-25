@@ -269,11 +269,17 @@ Markdown file at the filesystem's root allows no picture by where it is; an imag
 to one, that begins with two separators (`//host/…`, `\\host\…`), which is a network share on
 Windows and is never looked up; pictures that together pass 64 MiB, named at the one that crosses; a
 picture that is the output itself, or stands at its `.partial`; a table row
-with more cells than its header; region comments out of order or twice; a front-matter or flag
+with more cells than its header; tables of more than 220,752 cells — the empty ones that fill a
+short row up to its header among them, the body's tables and the footnotes' each by themselves —
+which is what one part of a .docx can hold; region comments out of order or twice; a front-matter or flag
 value outside its range; a caption label holding `%`, `"` or `\`, or a table or figure label
 holding a space under `--auto-numbering` (Word's counter takes one word); margins, an indent or a
 caption's hanging indent that leave less than an inch for text; and any difference at all between
 the text written and the Markdown.
+
+**Refused as it is written, with no line:** text, tables and links that come to more than 32 MiB of
+XML in one part of the file. A short Markdown asks for that by using one thing over and over: a
+`<!-- toc -->`, a definition with a long title or address. Divide it into smaller documents.
 
 **Refused before anything is read:** a Markdown file larger than 16 MiB, or one that is not a
 regular file (a FIFO, a device); an output path that is the Markdown file itself, or whose

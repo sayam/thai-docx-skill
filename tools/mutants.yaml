@@ -2985,3 +2985,508 @@
     - tests/test_build_writes_what_it_was_given.py::test_page_numbers_no_page_shows_are_named
   holds:
     - V35-80
+
+- id: a-paragraph-is-read-with-the-text-box-it-draws
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    text = "".join(t.text or "" for t in own if t.tag == w("t"))
+  replace: |-
+    text = "".join(t.text or "" for t in own[0].iter(w("t")))
+  test:
+    - tests/test_check.py::test_a_number_in_a_text_box_is_counted_once_and_is_not_its_paragraphs_own
+  holds:
+    - V35-81
+
+- id: both-copies-of-a-text-box-are-counted
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    inside = el[:1] if el.tag == either else list(el)
+  replace: |-
+    inside = list(el)
+  test:
+    - tests/test_check.py::test_a_number_in_a_text_box_is_counted_once_and_is_not_its_paragraphs_own
+  holds:
+    - V35-81
+
+- id: javascript-both-copies-of-a-text-box-are-counted
+  file: js/30-check.js
+  find: |-
+    const inside = el.tag === either ? el.children.slice(0, 1) : el.children;
+  replace: |-
+    const inside = el.children;
+  test:
+    - tests/test_js_parity.py::test_check_reads_which_way_the_numbers_are_made_the_same
+  holds:
+    - V35-81
+
+- id: every-number-reads-the-levels-of-its-definition-again
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    formats[num.get(w("numId"))] = abstract[ref.get(w("val"))]
+  replace: |-
+    formats[num.get(w("numId"))] = {lvl.get(w("ilvl")): lvl.find(w("numFmt")) for lvl in numbering.iter(w("lvl"))}
+  test:
+    - tests/test_check_holds_its_limits.py::test_which_way_the_numbers_are_made_is_read_in_proportion_to_the_file
+  holds:
+    - V35-81
+
+- id: javascript-a-paragraph-is-read-with-all-that-is-in-it
+  file: js/30-check.js
+  find: |-
+    const held = (tag) => own.filter((el) => el.tag === w(tag));
+  replace: |-
+    const held = (tag) => [...own[0].iter(w(tag))];
+  test:
+    - tests/test_check_holds_its_limits.py::test_which_way_the_numbers_are_made_is_read_in_proportion_to_the_file
+  holds:
+    - V35-81
+
+- id: a-record-of-a-change-is-read-for-each-around-it
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    if change.tag in (w("rPrChange"), w("pPrChange")) and id(change) not in history:
+  replace: |-
+    if change.tag in (w("rPrChange"), w("pPrChange")):
+  test:
+    - tests/test_check_holds_its_limits.py::test_records_of_a_change_inside_each_other_are_read_in_proportion_to_the_file
+  holds:
+    - V35-82
+
+- id: javascript-a-record-of-a-change-is-read-for-each-around-it
+  file: js/30-check.js
+  find: |-
+    if ((change.tag !== w("rPrChange") && change.tag !== w("pPrChange")) || history.has(change)) continue;
+  replace: |-
+    if (change.tag !== w("rPrChange") && change.tag !== w("pPrChange")) continue;
+  test:
+    - tests/test_check_holds_its_limits.py::test_records_of_a_change_inside_each_other_are_read_in_proportion_to_the_file
+  holds:
+    - V35-82
+
+- id: the-names-of-a-package-are-lowered-for-each-part
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    missing = _dangling(name, trees[name], lowered, trees.get)
+  replace: |-
+    missing = _dangling(name, trees[name], {_ascii_lower(n): n for n in names}, trees.get)
+  test:
+    - tests/test_check_reads_the_whole_package.py::test_the_relationships_of_many_headers_are_read_in_proportion_to_the_package
+  holds:
+    - V35-83
+
+- id: javascript-the-names-of-a-package-are-lowered-for-each-part
+  file: js/30-check.js
+  find: |-
+    const missing = dangling(name, trees.get(name), lowered, (n)
+  replace: |-
+    const missing = dangling(name, trees.get(name), new Map(names.map((n) => [asciiLower(n), n])), (n)
+  test:
+    - tests/test_check_reads_the_whole_package.py::test_the_relationships_of_many_headers_are_read_in_proportion_to_the_package
+  holds:
+    - V35-83
+
+- id: a-run-is-compared-with-the-runs-inside-its-properties
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    pending.extend(child for child in reversed(list(node)) if child.tag != w("r"))
+  replace: |-
+    pending.extend(reversed(list(node)))
+  test:
+    - tests/test_check_holds_its_limits.py::test_runs_inside_the_properties_of_runs_are_read_in_proportion_to_the_file
+  holds:
+    - V35-84
+
+- id: javascript-a-run-is-compared-with-the-runs-inside-its-properties
+  file: js/30-check.js
+  find: |-
+    if (node.children[i].tag !== w("r")) pending.push(node.children[i]);
+  replace: |-
+    pending.push(node.children[i]);
+  test:
+    - tests/test_check_holds_its_limits.py::test_runs_inside_the_properties_of_runs_are_read_in_proportion_to_the_file
+  holds:
+    - V35-84
+
+- id: the-cells-of-a-table-are-not-counted
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    self.cells[part.type] += len(cells)
+  replace: |-
+    self.cells[part.type] += 1
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_table_no_document_can_hold_is_refused_at_the_row_that_crosses
+  holds:
+    - V35-85
+
+- id: javascript-the-cells-of-a-table-are-not-counted
+  file: js/40-markdown.js
+  find: |-
+    this.cells[part.type] += cells.length;
+  replace: |-
+    this.cells[part.type] += 1;
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_table_no_document_can_hold_is_refused_at_the_row_that_crosses
+  holds:
+    - V35-85
+
+- id: the-cells-of-the-body-and-the-footnotes-are-counted-together
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    while part.type not in self.cells:
+  replace: |-
+    while part.type != "document":
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_table_no_document_can_hold_is_refused_at_the_row_that_crosses
+  holds:
+    - V35-85
+
+- id: a-cell-is-taken-to-be-larger-than-it-is
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    MAX_CELLS = 220_752
+  replace: |-
+    MAX_CELLS = 200_000
+  test:
+    - tests/test_build.py::test_the_cells_a_document_can_hold_are_counted_by_the_least_a_cell_takes
+  holds:
+    - V35-85
+
+- id: what-a-part-holds-is-not-judged-as-it-is-written
+  file: skills/thai-docx/scripts/thai_docx/layout.py
+  find: |-
+    if self.bytes[what] > MAX_PART:
+  replace: |-
+    if self.bytes[what] > MAX_PART and what != "links":
+  test:
+    - tests/test_js_parity.py::test_a_document_past_what_a_docx_holds_is_refused_the_same
+  holds:
+    - V35-85
+
+- id: javascript-what-a-part-holds-is-not-judged-as-it-is-written
+  file: js/48-layout.js
+  find: |-
+    if (this.bytes.get(what) > MAX_PART) throw new BuildError(TOO_LONG);
+  replace: |-
+    if (this.bytes.get(what) > MAX_PART && what !== "links") throw new BuildError(TOO_LONG);
+  test:
+    - tests/test_js_parity.py::test_a_document_past_what_a_docx_holds_is_refused_the_same
+  holds:
+    - V35-85
+
+- id: a-document-with-no-picture-is-told-to-use-smaller-ones
+  file: skills/thai-docx/scripts/thai_docx/build.py
+  find: |-
+    use smaller ones" if writer.counts["images"]
+  replace: |-
+    use smaller ones" if True
+  test:
+    - tests/test_js_parity.py::test_a_document_past_what_a_docx_holds_is_refused_the_same
+  holds:
+    - V35-85
+
+- id: a-refused-domain-is-read-again-from-every-www
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    i = max(i, last_dot - 4)
+  replace: |-
+    i = max(i, last_dot - len(s))
+  test:
+    - tests/test_markdown.py::test_bare_addresses_are_read_in_proportion_to_the_text
+  holds:
+    - V35-86
+
+- id: javascript-a-refused-domain-is-read-again-from-every-www
+  file: js/40-markdown.js
+  find: |-
+    i = Math.max(i, lastDot - 4);
+  replace: |-
+    i = Math.max(i, lastDot - s.length);
+  test:
+    - tests/test_markdown.py::test_bare_addresses_are_read_in_proportion_to_the_text
+  holds:
+    - V35-86
+
+- id: a-link-further-on-in-a-refused-domain-is-lost
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    i = max(i, last_dot - 4)
+  replace: |-
+    i = max(i, last_dot)
+  test:
+    - tests/test_markdown.py::test_a_bare_address_is_the_one_github_makes
+  holds:
+    - V35-86
+
+- id: a-bracket-left-out-as-a-reference-is-still-counted
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    unopened -= s.count(")", cut, end) - s.count("(", cut, end)
+  replace: |-
+    unopened -= 0
+  test:
+    - tests/test_markdown.py::test_a_bare_address_is_the_one_github_makes
+  holds:
+    - V35-86
+
+- id: javascript-the-brackets-of-an-address-are-counted-at-each
+  file: js/40-markdown.js
+  find: |-
+    } else if (last === ")" && unopened > 0) {
+  replace: |-
+    } else if (last === ")" && countChar(s, ")", start, end) > countChar(s, "(", start, end)) {
+  test:
+    - tests/test_markdown.py::test_bare_addresses_are_read_in_proportion_to_the_text
+  holds:
+    - V35-86
+
+- id: closing-hashes-are-sought-from-every-space
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    content = re.sub("(?<![ \\t])[ \\t]+#+[ \\t]*$", "", content)
+  replace: |-
+    content = re.sub("[ \\t]+#+[ \\t]*$", "", content)
+  test:
+    - tests/test_markdown.py::test_runs_of_spaces_and_backticks_are_read_in_proportion_to_the_text
+  holds:
+    - V35-87
+
+- id: javascript-closing-hashes-are-sought-from-every-space
+  file: js/40-markdown.js
+  find: |-
+    content = content.replace(/(?<![ \t])[ \t]+#+[ \t]*$/, "");
+  replace: |-
+    content = content.replace(/[ \t]+#+[ \t]*$/, "");
+  test:
+    - tests/test_markdown.py::test_runs_of_spaces_and_backticks_are_read_in_proportion_to_the_text
+  holds:
+    - V35-87
+
+- id: a-fence-is-tried-with-one-backtick-fewer-each-time
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    re.compile("^`{3,}(?!`)(?![\\s\\S]*`)|^~{3,}")
+  replace: |-
+    re.compile("^`{3,}(?![\\s\\S]*`)|^~{3,}")
+  test:
+    - tests/test_markdown.py::test_runs_of_spaces_and_backticks_are_read_in_proportion_to_the_text
+  holds:
+    - V35-87
+
+- id: a-heading-keeps-the-hashes-that-close-it
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    content = re.sub("(?<![ \\t])[ \\t]+#+[ \\t]*$", "", content)
+  replace: |-
+    content = re.sub("(?<![ \\t])[ ]#+[ \\t]*$", "", content)
+  test:
+    - tests/test_markdown.py::test_the_hashes_that_close_a_heading_are_the_ones_after_a_space
+  holds:
+    - V35-87
+
+- id: every-space-before-a-letter-looks-for-it
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    prev_kind = kinds[i] or prev_kind or next((kinds[j] for j in range(i, len(text)) if kinds[j] and out[j] == "C"), first_kind)
+                out[i] = "C" + prev_kind
+  replace: |-
+    prev_kind = kinds[i] or prev_kind
+                out[i] = "C" + (prev_kind or next((kinds[j] for j in range(i, len(text)) if kinds[j] and out[j] == "C"), first_kind))
+  test:
+    - tests/test_build.py::test_what_stands_before_the_first_thai_letter_is_given_its_script_once
+  holds:
+    - V35-88
+
+- id: javascript-every-space-before-a-letter-looks-for-it
+  file: js/50-writer.js
+  find: |-
+    out[i] = "C" + prevKind;
+  replace: |-
+    out[i] = "C" + prevKind;
+          if (!kinds.slice(0, i + 1).some(Boolean)) prevKind = "";
+  test:
+    - tests/test_build.py::test_what_stands_before_the_first_thai_letter_is_given_its_script_once
+  holds:
+    - V35-88
+
+- id: the-lines-of-a-paragraph-are-copied-for-each-definition
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    dropped += content.count("\n", at, at + pos)
+            at += pos
+  replace: |-
+    dropped += content.count("\n", at, at + pos)
+            content = content[:at + pos] + content[at + pos:]
+            at += pos
+  test:
+    - tests/test_markdown.py::test_link_definitions_are_read_in_proportion_to_the_text
+  holds:
+    - V35-89
+
+- id: javascript-the-lines-of-a-paragraph-are-copied-for-each-definition
+  file: js/40-markdown.js
+  find: |-
+    dropped += countChar(content, "\n", at, at + pos);
+  replace: |-
+    dropped += countChar(content, "\n", at, at + pos);
+        b.lines = b.lines.slice();
+  test:
+    - tests/test_markdown.py::test_link_definitions_are_read_in_proportion_to_the_text
+  holds:
+    - V35-89
+
+- id: every-bracket-is-read-back-to-ask-whether-it-is-a-label
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    inner = "" if closed_inside else self.subject[opener.index + 1:startpos - 1]
+  replace: |-
+    inner = self.subject[opener.index + 1:startpos - 1]
+  test:
+    - tests/test_markdown.py::test_brackets_and_backticks_that_mean_nothing_are_read_in_proportion_to_the_text
+  holds:
+    - V35-89
+
+- id: javascript-every-bracket-is-read-back-to-ask-whether-it-is-a-label
+  file: js/40-markdown.js
+  find: |-
+    const inner = closedInside ? "" : this.subject.slice(opener.index + 1, startpos - 1);
+  replace: |-
+    const inner = this.subject.slice(opener.index + 1, startpos - 1);
+  test:
+    - tests/test_markdown.py::test_brackets_and_backticks_that_mean_nothing_are_read_in_proportion_to_the_text
+  holds:
+    - V35-89
+
+- id: a-backtick-that-nothing-closes-is-read-on-from
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    while self.last_ticks.get(len(ticks), -1) >= after_open_ticks:
+  replace: |-
+    while True:
+  test:
+    - tests/test_markdown.py::test_brackets_and_backticks_that_mean_nothing_are_read_in_proportion_to_the_text
+  holds:
+    - V35-89
+
+- id: javascript-a-backtick-that-nothing-closes-is-read-on-from
+  file: js/40-markdown.js
+  find: |-
+    while (this.lastTicks.has(ticks.length) && this.lastTicks.get(ticks.length) >= afterOpenTicks) {
+  replace: |-
+    while (this.lastTicks !== null) {
+  test:
+    - tests/test_markdown.py::test_brackets_and_backticks_that_mean_nothing_are_read_in_proportion_to_the_text
+  holds:
+    - V35-89
+
+- id: a-link-may-hold-another
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    if not opener.image and opener.index < self.last_link:
+  replace: |-
+    if not opener.image and opener.index < -1:
+  test:
+    - tests/test_oracle.py::test_core_dialect_matches_commonmark_js
+  holds:
+    - V35-89
+
+- id: a-block-of-code-is-copied-for-each-line
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    content += text + "\n"
+            self.tip.string_content = content
+  replace: |-
+    self.tip.string_content = content + text + "\n"
+  test:
+    - tests/test_markdown.py::test_a_block_and_its_text_grow_by_what_is_added
+  holds:
+    - V35-89
+
+- id: javascript-a-part-is-made-a-string-to-look-for-a-doctype
+  file: js/30-check.js
+  find: |-
+    if (declaresDoctype(data)) {
+  replace: |-
+    let latin = "";
+        for (let i = 0; i < data.length; i++) latin += String.fromCharCode(data[i]);
+        if (/<!DOCTYPE/i.test(latin)) {
+  test:
+    - tests/test_check_holds_its_limits.py::test_the_javascript_reads_a_large_part_in_little_memory
+  holds:
+    - V35-90
+
+- id: javascript-a-doctype-in-small-letters-passes
+  file: js/30-check.js
+  find: |-
+    (k === 1 ? data[i + k] : data[i + k] & 0xdf) === DOCTYPE[k]
+  replace: |-
+    data[i + k] === DOCTYPE[k]
+  test:
+    - tests/test_check_holds_its_limits.py::test_a_doctype_is_refused_however_it_is_spelled
+  holds:
+    - V35-90
+
+- id: every-character-of-a-run-is-asked-what-it-is
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    complex_text = any(HOLDS_COMPLEX.search(t.text or "") for t in texts)
+  replace: |-
+    complex_text = any(HOLDS_COMPLEX.search(ch) for t in texts for ch in (t.text or "") for _ in range(4))
+  test:
+    - tests/test_check_holds_its_limits.py::test_the_text_of_a_run_is_read_whole_not_a_character_at_a_time
+  holds:
+    - V35-91
+
+- id: a-joiner-between-khmer-letters-is-reported
+  file: skills/thai-docx/scripts/thai_docx/ooxml.py
+  find: |-
+    for m in HOLDS_UNSEEN.finditer(text) if not joins(text, m.start()))
+  replace: |-
+    for m in HOLDS_UNSEEN.finditer(text))
+  test:
+    - tests/test_check.py::test_a_text_is_asked_whole_what_each_of_its_characters_would_answer
+  holds:
+    - V35-91
+
+- id: a-link-reads-the-marks-left-open-before-it
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    closer = None if self.delimiters is stack_bottom else self.delimiters
+  replace: |-
+    closer = self.delimiters
+  test:
+    - tests/test_markdown.py::test_a_link_reads_only_the_marks_inside_it
+  holds:
+    - V35-92
+
+- id: javascript-a-link-reads-the-marks-left-open-before-it
+  file: js/40-markdown.js
+  find: |-
+    let closer = this.delimiters === stackBottom ? null : this.delimiters;
+  replace: |-
+    let closer = this.delimiters;
+  test:
+    - tests/test_markdown.py::test_a_link_reads_only_the_marks_inside_it
+  holds:
+    - V35-92
+
+- id: a-list-of-contents-is-gathered-each-time-it-is-asked-for
+  file: skills/thai-docx/scripts/thai_docx/layout.py
+  find: |-
+    if name in items.lists:
+  replace: |-
+    if name in items.lists and items.lists[name]:
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_list_asked_for_again_and_again_is_gathered_once
+  holds:
+    - V35-93
+
+- id: a-footnotes-number-is-searched-for
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    out.append(("fn", n.label, doc.footnote_numbers[n.label]))
+  replace: |-
+    out.append(("fn", n.label, doc.footnote_order.index(n.label) + 1))
+  test:
+    - tests/test_markdown.py::test_a_footnote_is_numbered_by_looking_it_up
+  holds:
+    - V35-94
