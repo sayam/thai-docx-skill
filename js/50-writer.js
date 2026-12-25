@@ -150,10 +150,12 @@ const CELL_MARGIN_TWIPS = 216; // the two cell margins, which a cell's text does
 // How wide a character is, in thousandths of an em, by its class: the mean advance of the class
 // in TH Sarabun New (writer.py's advance_milli says where the figures come from).
 const THAI_VOWEL_LETTERS = new Set("ฯะาำเแโใไๅๆ");
+const CODE_ADVANCE = 550; // CODE_FONT gives every character 1126 of its 2048 units
 // a Thai word of up to eight advancing letters, or a run of other characters of up to sixteen, is
 // held on one line (writer.py says why a longer Thai run asks for eight, and what a Thai digit is)
 const UNBROKEN_THAI = 8;
 const UNBROKEN_OTHER = 16;
+const ASKED = 11; // what a column asks for, in tenths of what its word measures (writer.py says why)
 const RE_WORD = /[^ \t\n]+/g;
 const RE_THAI_RUN = /[\u0e01-\u0e3a\u0e40-\u0e4e]+/g;
 
@@ -170,17 +172,19 @@ function advanceMilli(ch) {
   return 500;
 }
 
-// The width in twips of the widest word in `text` at `hp` half-points, and the word itself
-// (writer.py's widest_word says how a word is read).
-function widestWord(text, hp) {
+// The width in twips a cell asks for beside its margins, at `hp` half-points: that of its widest
+// word, and the word itself (writer.py's widest_word says how a word is read).
+function widestWord(cell, hp) {
   const advances = [];
-  for (const c of text) {
-    advances.push(advanceMilli(c));
-    if (c.length === 2) advances.push(0); // its second unit, so that an index is one of the text
+  for (const node of cell) {
+    for (const c of inlineText([node])) {
+      advances.push(node.code && !isComplex(c) ? CODE_ADVANCE : advanceMilli(c));
+      if (c.length === 2) advances.push(0); // its second unit, so that an index is one of the text
+    }
   }
   let widest = 0;
   let word = "";
-  for (const m of text.matchAll(RE_WORD)) {
+  for (const m of inlineText(cell).matchAll(RE_WORD)) {
     const pieces = [];
     let start = m.index;
     for (const thai of m[0].matchAll(RE_THAI_RUN)) {
@@ -200,7 +204,7 @@ function widestWord(text, hp) {
       }
     }
   }
-  return [Math.floor((widest * hp * 10 + 500) / 1000), word];
+  return [Math.floor((widest * hp * 10 * ASKED + 5000) / 10000), word]; // an em is 10 twips to the half-point
 }
 // Word's own table default; with no table style it would otherwise be 0 and text touches the borders
 const CELL_MARGINS = '<w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar>';
@@ -808,7 +812,7 @@ class Writer {
           for (const c of line) if (!THAI_MARKS.has(c.codePointAt(0))) count += 1;
           need[ci] = Math.max(need[ci], count);
         }
-        const [twips, token] = widestWord(text, hp);
+        const [twips, token] = widestWord(cell, hp);
         if (twips + CELL_MARGIN_TWIPS > hold[ci]) {
           hold[ci] = twips + CELL_MARGIN_TWIPS;
           word[ci] = token;

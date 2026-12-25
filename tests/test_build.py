@@ -423,11 +423,11 @@ def test_table_widths_auto_follows_the_longest_text_in_each_column(tmp_path):
         if expected is None:
             need = [4, 15, 7]  # ลำดับ less its ั; ปากกาลูกลื่นสีน้ำเงิน less 6 marks; หมายเหตุ less its ุ
             # the widest word of each column at 16 pt (32 half-points), by the class advances of
-            # writer.advance_milli, plus the two cell margins: ลำดับ is ล ำ ด บ, 406+308+406+406
-            # thousandths of an em → 488 twips; ปากกาลูกลื่นสีน้ำเงิน asks its first eight letters,
-            # ป า ก ก า ล ก ล, 6 consonants and 2 vowel letters → 977; หมายเหตุ 5 consonants and 2
-            # vowel letters → 847
-            hold = [488 + 216, 977 + 216, 847 + 216]
+            # writer.advance_milli and a tenth over, plus the two cell margins: ลำดับ is ล ำ ด บ,
+            # 406+308+406+406 thousandths of an em → 537 twips; ปากกาลูกลื่นสีน้ำเงิน asks its first
+            # eight letters, ป า ก ก า ล ก ล, 6 consonants and 2 vowel letters → 1074; หมายเหตุ 5
+            # consonants and 2 vowel letters → 931
+            hold = [537 + 216, 1074 + 216, 931 + 216]
             floor = width // 12
             base = [max(floor, h) for h in hold]
             expected = [base[i] + (width - sum(base)) * k // sum(need) for i, k in enumerate(need)]
@@ -447,12 +447,12 @@ def test_an_auto_column_is_never_narrower_than_its_longest_word(tmp_path):
     now holds its longest word (writer.widest_word); `equal` keeps the widths the flag promises
     and says which column is short of its word (outside review, 2026-12-10)."""
     width = b.PAPER["a4"][0] - 1440 - 2160
-    # 7 columns: an equal share is 1186 twips; 2026-12-10 asks 1269 (eight digits and two hyphens
-    # at 16 pt, plus the margins) and ผู้รับผิดชอบ 1255 (eight consonants); the others less
+    # 7 columns: an equal share is 1186 twips; 2026-12-10 asks 1374 (eight digits and two hyphens
+    # at 16 pt, plus the margins) and ผู้รับผิดชอบ 1359 (eight consonants); the others less
     table = "| ลำดับ | วันที่ | ก | ข | ค | ง | จ |\n|---|---|---|---|---|---|---|\n| 1 | 2026-12-10 | ผู้รับผิดชอบ | x | y | z | w |\n"
     result, out = build(tmp_path, table, **dict(b.DEFAULTS, table_widths="auto"))
     grid = [int(x) for x in re.findall(r'<w:gridCol w:w="(\d+)"/>', zipfile.ZipFile(out).read("word/document.xml").decode())]
-    assert result["ok"] and sum(grid) == width and grid[1] >= 1269 and grid[2] >= 1255 and grid[0] >= 704, grid
+    assert result["ok"] and sum(grid) == width and grid[1] >= 1374 and grid[2] >= 1359 and grid[0] >= 753, grid
     assert result["warnings"] == [], result["warnings"]
     result, out = build(tmp_path, table)
     grid = [int(x) for x in re.findall(r'<w:gridCol w:w="(\d+)"/>', zipfile.ZipFile(out).read("word/document.xml").decode())]
@@ -476,7 +476,7 @@ def test_an_auto_column_is_never_narrower_than_its_longest_word(tmp_path):
     # a Thai run of more than eight letters is a phrase an application breaks by dictionary: it
     # asks for eight; a run of other characters — a date, an address — asks for up to sixteen
     # — seen under equal widths, where a fifth of the text width (1661 twips) holds eight ก
-    # (1255) but not sixteen digits (2069), and forty of either would have asked for far more
+    # (1359) but not sixteen digits (2255), and forty of either would have asked for far more
     for long_word, warns in (("ก" * 40, False), ("1" * 40, True)):
         result, out = build(tmp_path, "| ก | ข | ค | ง | จ |\n|---|---|---|---|---|\n| " + long_word + " | x | y | z | w |\n")
         assert result["ok"] and bool(result["warnings"]) == warns, (long_word[:3], result["warnings"])
@@ -507,9 +507,15 @@ def _grid(out: pathlib.Path) -> list[int]:
         return [int(x) for x in re.findall(r'<w:gridCol w:w="(\d+)"/>', made.read("word/document.xml").decode())]
 
 
+def _cell(markdown: str) -> list[dict]:
+    """The inlines of a table's cell that holds this Markdown."""
+    return md.parse("| " + markdown + " |\n|---|\n").blocks[0]["rows"][0][0]
+
+
 def _asked(milli: int) -> int:
-    """The twips a column asks for beside its margins, at 16 pt, for a word of that width."""
-    return (milli * 32 * 10 + 500) // 1000
+    """The twips a column asks for beside its margins, at 16 pt, for a word of that width: a tenth
+    more than it measures."""
+    return (milli * 32 * 11 + 500) // 1000
 
 
 def test_a_number_in_thai_digits_is_no_thai_word(tmp_path):
@@ -519,7 +525,7 @@ def test_a_number_in_thai_digits_is_no_thai_word(tmp_path):
     digit in either script, a sign, a Latin letter and a short Thai word joined to them are held
     together, up to sixteen (outside review, 2026-12-25)."""
     for word, milli in WORDS_MEASURED:
-        assert wr.widest_word(word, 32)[0] == _asked(milli), word
+        assert wr.widest_word(_cell(word), 32)[0] == _asked(milli), word
     table = ("| ที่ | วันที่ | เลขที่ | จำนวนเงิน | ผู้รับ | หมายเหตุ |\n|---|---|---|---|---|---|\n"
              "| ๑ | ๑๐/๑๒/๒๕๖๙ | ศธ๐๒๐๑/๑๒๓๔ | ๑,๒๓๔,๕๖๗.๘๙ | นายตัวอย่าง | รอเอกสารเพิ่มเติมจากหน่วยงานต้นสังกัดก่อนดำเนินการ |\n")
     result, out = build(tmp_path, table, **dict(b.DEFAULTS, table_widths="auto"))
@@ -527,6 +533,59 @@ def test_a_number_in_thai_digits_is_no_thai_word(tmp_path):
     for ci, word in ((1, "๑๐/๑๒/๒๕๖๙"), (2, "ศธ๐๒๐๑/๑๒๓๔"), (3, "๑,๒๓๔,๕๖๗.๘๙")):
         assert grid[ci] - wr.CELL_MARGIN_TWIPS >= _asked(measured[word]), (word, grid)
     assert result["ok"] and result["warnings"] == [], result["warnings"]
+
+
+# The same for code, which is drawn in Consolas: every character as wide, but Thai, which it has not
+CODE_MEASURED = [
+    ("`customer_account`", 16 * 550),
+    ("`DOC-2026-0001`", 13 * 550),
+    ("`รหัส_๒๕๖๙`", 3 * 406 + 550 + 4 * 449),
+    ("DOC-`2026`", 3 * 401 + 198 + 4 * 550),
+]
+
+
+def test_a_word_of_code_is_measured_in_the_font_it_is_drawn_in(tmp_path):
+    """A table of field names written as code drew "customer_acc" with "ount" under it: a cell was
+    measured as TH Sarabun New whatever its words are drawn in, and Consolas, which code is drawn
+    in, is more than half as wide again. The same words as plain text ask for what they did
+    (outside review, 2026-12-25)."""
+    text = "คำอธิบายที่ยาวกว่าชื่อของทั้งสองช่องข้างหน้า และเขียนต่อไปอีกหลายคำจนครบสองบรรทัดของช่อง"
+    held = {}
+    for mark in ("", "`"):
+        row = "| " + mark + "DOC-2026-0001" + mark + " | " + mark + "customer_account" + mark + " | " + text + " |\n"
+        result, out = build(tmp_path, "| รหัส | ชื่อ | คำอธิบาย |\n|---|---|---|\n" + row, **dict(b.DEFAULTS, table_widths="auto"))
+        assert result["ok"] and result["warnings"] == [], result["warnings"]
+        held[mark] = [column - wr.CELL_MARGIN_TWIPS for column in _grid(out)]
+    assert held["`"][0] >= _asked(13 * 550) > held[""][0] and held["`"][1] >= _asked(16 * 550) > held[""][1], held
+    # and under equal widths the column is named: a quarter of the page holds the name as text and not as code
+    for mark, warnings in (("", 0), ("`", 1)):
+        result, _ = build(tmp_path, "| ชื่อ | ก | ข | ค |\n|---|---|---|---|\n| " + mark + "customer_account" + mark + " | x | y | z |\n")
+        assert len(result["warnings"]) == warnings, (mark, result["warnings"])
+    for word, milli in CODE_MEASURED:
+        assert wr.widest_word(_cell(word), 32)[0] == _asked(milli), word
+
+
+# Words as Markdown, and the twips each took on a page at 16 pt: read from the PDF LibreOffice 26.8
+# made with TH Sarabun New and Consolas (2026-12-25)
+WORDS_DRAWN = [
+    ("2026-12-10", 1064), ("10/12/2569", 1097), ("๑๐/๑๒/๒๕๖๙", 1320), ("DOC-2026-0001", 1487), ("customer_account", 1792),
+    ("user@example.org", 1757), ("**ลำดับที่**", 647), ("**งบประมาณ**", 1025), ("**ผู้รับผิดชอบ**", 1043), ("`customer_account`", 2810),
+]
+
+
+def test_a_column_asks_for_more_room_than_its_word_measures(tmp_path):
+    """Seven columns whose words added up to the width of the page, by the measure, broke four of
+    them — `2026-12-` with `10` under it — and the build said nothing. A class is a mean, and a
+    word of its wider letters is wider; the header row is bold; and a cell has to give a word a few
+    twips more than it is drawn in. A column asks for a tenth more than its word measures (outside
+    review, 2026-12-25)."""
+    tight = ("| ลำดับที่ | วันที่ | รหัส | งบประมาณ | ผู้รับผิดชอบ | สถานะ | ปี |\n|---|---|---|---|---|---|---|\n"
+             "| 1 | 2026-12-10 | DOC-2026-0001 | 1,234,567.89 | นายตัวอย่าง ทดสอบ | ดำเนินการ | 2569 |\n")
+    for size, held in ((None, False), (14, True)):
+        result, _ = build(tmp_path, tight, **dict(b.DEFAULTS, table_widths="auto", table_size=size))
+        assert result["ok"] and (result["warnings"] == []) == held, (size, result["warnings"])
+    for word, drawn in WORDS_DRAWN:
+        assert wr.widest_word(_cell(word), 32)[0] >= drawn + 4, word  # with less, LibreOffice broke some
 
 
 # A register of seven columns, as a user writes one: the table the record of 2026-12-12 measured

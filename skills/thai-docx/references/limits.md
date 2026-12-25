@@ -304,8 +304,8 @@ a region comment inside a list, quotation or footnote, or one misspelled (`<!-- 
 table column that may be narrower than its longest word under equal widths, which an application
 then breaks inside the word (`--table-widths auto` asks for the width of at most eight letters of a
 Thai word, or sixteen characters of a date, an address or a code, estimated by the class of each
-character in TH Sarabun New: a longer word, or one in code, in bold or of wide letters, can still be
-broken with nothing said), and a table whose columns may not all hold their words
+character in TH Sarabun New, and in Consolas for code, with a tenth to spare: a longer word, or one of
+the widest letters, can still be broken with nothing said), and a table whose columns may not all hold their words
 at the width there is, named by the column that falls shortest; a
 `--caption-hanging-indent` that leaves a caption boxed by `--caption-matches-object` less than an
 inch, whose caption takes the text width; `--thai-language`, `--table-size`, `--thai-digits`,

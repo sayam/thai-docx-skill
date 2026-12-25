@@ -294,6 +294,7 @@ def test_no_page_promises_a_column_the_width_of_its_word():
             "limits": "asks for the width of at most eight letters of a Thai word, or sixteen characters of a date, an address or a code"}
     for name, words in asks.items():
         assert words in pages[name] and "can still be broken with nothing said" in pages[name], name
+        assert re.search(r"in TH Sarabun New, and in Consolas for (?:code|`` `code` ``), with a tenth to spare", pages[name]), name
     assert (wr.UNBROKEN_THAI, wr.UNBROKEN_OTHER) == (8, 16)
 
 
