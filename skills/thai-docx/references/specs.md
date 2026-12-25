@@ -140,6 +140,7 @@ It stops rather than writes a file it is unsure of, and names the line — for a
 ## What only warns
 
 The file is written; pass the warnings on. An image with nothing between the brackets of `![]`;
+a link wrapped round an image, whose picture is written without the link;
 a heading level skipped; a link definition nobody uses; `ำ` typed as `ํ` + `า`; a paragraph that
 opens with `ตาราง:` or `รูป:` where a caption would go — the prefix is `Table:` or `Figure:`, in
 English, in every language; a `Table:` or `Figure:` line where no caption can go; a region comment

@@ -1680,3 +1680,157 @@
     - tests/test_repair_reads_xml_as_xml.py::test_an_element_is_empty_only_of_the_whitespace_xml_names
   holds:
     - V35-15
+
+- id: a-named-reference-is-not-judged
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    text = ENTITIES[ref[1:-1]]
+  replace: |-
+    return ENTITIES[ref[1:-1]]
+  test:
+    - tests/test_markdown.py::test_a_named_reference_to_a_refused_character_stops_as_its_number_does
+  holds:
+    - V35-16
+
+- id: js-a-named-reference-is-not-judged
+  file: js/40-markdown.js
+  find: |-
+    text = ENTITIES[ref.slice(1, -1)];
+  replace: |-
+    return ENTITIES[ref.slice(1, -1)];
+  test:
+    - tests/test_js_parity.py::test_a_named_reference_to_a_refused_character_is_refused_the_same
+  holds:
+    - V35-16
+
+- id: side-by-side-links-share-one-title
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    and prev.get("title") == node.get("title")):
+  replace: |-
+    ):
+  test:
+    - tests/test_markdown.py::test_links_to_one_address_each_keep_their_own_title
+  holds:
+    - V35-17
+
+- id: js-side-by-side-links-share-one-title
+  file: js/40-markdown.js
+  find: |-
+    prev.title === node.title) {
+  replace: |-
+    true) {
+  test:
+    - tests/test_js_parity.py::test_links_to_one_address_are_read_the_same
+  holds:
+    - V35-17
+
+- id: one-hyperlink-over-two-titles
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    and nodes[j].get("title") == n.get("title")):
+  replace: |-
+    ):
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_links_to_one_address_each_keep_their_own_tip
+  holds:
+    - V35-17
+
+- id: js-one-hyperlink-over-two-titles
+  file: js/50-writer.js
+  find: |-
+    && nodes[j].link === n.link && nodes[j].title === n.title) j++;
+  replace: |-
+    && nodes[j].link === n.link) j++;
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_links_to_one_address_each_keep_their_own_tip
+  holds:
+    - V35-17
+
+- id: a-link-on-a-picture-goes-in-silence
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    if link:
+  replace: |-
+    if link and False:
+  test:
+    - tests/test_markdown.py::test_a_link_wrapped_round_a_picture_is_named_where_it_is_not_written
+  holds:
+    - V35-18
+
+- id: js-a-link-on-a-picture-goes-in-silence
+  file: js/40-markdown.js
+  find: |-
+    if (link) {
+  replace: |-
+    if (link && false) {
+  test:
+    - tests/test_js_parity.py::test_a_link_wrapped_round_a_picture_is_named_the_same
+  holds:
+    - V35-18
+
+- id: one-written-with-zeros-is-not-one
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    if m and (container.type != "paragraph" or int(m.group(1)) == 1):
+  replace: |-
+    if m and (container.type != "paragraph" or m.group(1) == "1"):
+  test:
+    - tests/test_markdown.py::test_a_list_numbered_from_one_interrupts_a_paragraph_however_the_one_is_written
+  holds:
+    - V35-19
+
+- id: js-one-written-with-zeros-is-not-one
+  file: js/40-markdown.js
+  find: |-
+    if (m && (container.type !== "paragraph" || parseInt(m[1], 10) === 1)) {
+  replace: |-
+    if (m && (container.type !== "paragraph" || m[1] === "1")) {
+  test:
+    - tests/test_js_parity.py::test_a_number_written_with_leading_zeros_is_read_the_same
+  holds:
+    - V35-19
+
+- id: js-a-label-is-matched-in-utf16-units
+  file: js/40-markdown.js
+  find: |-
+    const reLinkLabel = sticky("\\[(?:[^\\\\\\[\\]]|\\\\[\\s\\S]){0,1000}\\]", "u");
+  replace: |-
+    const reLinkLabel = sticky("\\[(?:[^\\\\\\[\\]]|\\\\[\\s\\S]){0,1000}\\]");
+  test:
+    - tests/test_js_parity.py::test_a_link_label_is_measured_in_characters_by_both
+  holds:
+    - V35-20
+
+- id: js-a-label-is-measured-in-utf16-units
+  file: js/40-markdown.js
+  find: |-
+    if (m === null || codePointLength(m) > 1001) return 0;
+  replace: |-
+    if (m === null || m.length > 1001) return 0;
+  test:
+    - tests/test_js_parity.py::test_a_link_label_is_measured_in_characters_by_both
+  holds:
+    - V35-20
+
+- id: an-opener-nothing-closes-is-read-to-the-end-again
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    if self.html_never_closes(start):
+  replace: |-
+    if False and self.html_never_closes(start):
+  test:
+    - tests/test_markdown.py::test_html_openers_that_nothing_closes_are_read_in_a_moment
+  holds:
+    - V35-21
+
+- id: js-an-opener-nothing-closes-is-read-to-the-end-again
+  file: js/40-markdown.js
+  find: |-
+    if (this.htmlNeverCloses(start)) return false;
+  replace: |-
+    if (false && this.htmlNeverCloses(start)) return false;
+  test:
+    - tests/test_js_parity.py::test_html_openers_that_nothing_closes_are_read_in_a_moment_by_the_javascript
+  holds:
+    - V35-21

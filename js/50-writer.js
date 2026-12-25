@@ -375,7 +375,8 @@ class Writer {
       const n = nodes[i];
       if (n.t === "text" && n.link) {
         let j = i;
-        while (j < nodes.length && nodes[j].t === "text" && nodes[j].link === n.link) j++;
+        // one hyperlink runs as far as the text shares both its address and its title
+        while (j < nodes.length && nodes[j].t === "text" && nodes[j].link === n.link && nodes[j].title === n.title) j++;
         const rid = this.rel(REL + "hyperlink", uri(n.link), true);
         this.counts.links += 1;
         let runs = "";

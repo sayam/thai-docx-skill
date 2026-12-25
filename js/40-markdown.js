@@ -153,7 +153,9 @@ const reLinkTitle = sticky(
     "|\\((?:\\\\" + ESCAPABLE + "|\\\\[^\\\\]|[^\\\\()\\x00])*\\))"
 );
 const reLinkDestinationBraces = sticky("<(?:[^<>\\n\\\\\\x00]|\\\\[^\\n])*>");
-const reLinkLabel = sticky("\\[(?:[^\\\\\\[\\]]|\\\\[\\s\\S]){0,1000}\\]");
+// A label is counted in characters, as markdown.py counts it (ADR 0015): without the `u` flag a
+// character outside the BMP is two of the thousand the pattern allows.
+const reLinkLabel = sticky("\\[(?:[^\\\\\\[\\]]|\\\\[\\s\\S]){0,1000}\\]", "u");
 const reEmailAutolink = sticky(
   "<([a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*)>"
 );
@@ -200,16 +202,22 @@ const reTask = /^\[([ xX])\][ \t]+/;
 const reTableDelimCell = /^:?-+:?$/;
 
 function decodeEntity(ref, line) {
+  let text;
   if (ref[1] === "#") {
     const cp = ref[2] === "x" || ref[2] === "X" ? parseInt(ref.slice(3, -1), 16) : parseInt(ref.slice(2, -1), 10);
     if (cp === 0 || (cp >= 0xd800 && cp <= 0xdfff) || cp > 0x10ffff) return "�";
-    const ch = String.fromCodePoint(cp);
+    text = String.fromCodePoint(cp);
+  } else if (Object.prototype.hasOwnProperty.call(ENTITIES, ref.slice(1, -1))) {
+    text = ENTITIES[ref.slice(1, -1)];
+  } else {
+    return ref;
+  }
+  // refused by number or by name alike (markdown.py's _decode_entity says why)
+  for (const ch of text) {
     const label = ch === "\n" ? "a line break" : forbiddenChar(ch);
     if (label !== null) throw new Unsupported(line, "character reference " + ref + " is " + label + "; the build refuses it (ADR 0015)");
-    return ch;
   }
-  const name = ref.slice(1, -1);
-  return Object.prototype.hasOwnProperty.call(ENTITIES, name) ? ENTITIES[name] : ref;
+  return text;
 }
 
 function unescapeString(s, line) {
@@ -924,7 +932,8 @@ function parseListMarker(p, container) {
     data.bullet_char = m[0][0];
   } else {
     m = reOrderedListMarker.exec(rest);
-    if (m && (container.type !== "paragraph" || m[1] === "1")) {
+    // the number 1, however it is written: `01.` interrupts a paragraph too (markdown.py says why)
+    if (m && (container.type !== "paragraph" || parseInt(m[1], 10) === 1)) {
       data.type = "ordered";
       data.start = parseInt(m[1], 10);
       data.delimiter = m[2];
@@ -1021,6 +1030,7 @@ class InlineParser {
     this.bp = bp;
     this.subject = "";
     this.mathCloser = null;
+    this.lastHtmlCloser = new Map(); // what closes an HTML construct → where the last one stands
     this.pos = 0;
     this.delimiters = null;
     this.brackets = null;
@@ -1063,6 +1073,7 @@ class InlineParser {
   parse(block) {
     this.subject = stripWs(block.stringContent);
     this.mathCloser = null;
+    this.lastHtmlCloser = new Map();
     this.lineStarts = [0];
     for (let i = 0; i < this.subject.length; i++) if (this.subject[i] === "\n") this.lineStarts.push(i + 1);
     this.pos = 0;
@@ -1311,7 +1322,9 @@ class InlineParser {
 
   parseLinkLabel() {
     const m = this.match(reLinkLabel);
-    if (m === null || m.length > 1001) return 0;
+    // 999 characters between the brackets, not 999 UTF-16 units; what is returned is how far
+    // the label runs in the subject, which the callers slice by
+    if (m === null || codePointLength(m) > 1001) return 0;
     return m.length;
   }
 
@@ -1497,8 +1510,35 @@ class InlineParser {
     return false;
   }
 
+  // Whether what opens at `start` is a comment, processing instruction, CDATA section or
+  // declaration that nothing after it closes: where the last of what closes it stands is found
+  // once and kept (markdown.py's html_never_closes says why).
+  htmlNeverCloses(start) {
+    const subj = this.subject;
+    let closer, after;
+    if (subj.startsWith("<!--", start)) {
+      if (subj.startsWith("<!-->", start) || subj.startsWith("<!--->", start)) return false;
+      closer = "-->";
+      after = start + 4;
+    } else if (subj.startsWith("<?", start)) {
+      closer = "?>";
+      after = start + 2;
+    } else if (subj.startsWith("<![CDATA[", start)) {
+      closer = "]]>";
+      after = start + 9;
+    } else if (subj.startsWith("<!", start) && asciiAlpha(peekCh(subj, start + 2))) {
+      closer = ">";
+      after = start + 3;
+    } else {
+      return false;
+    }
+    if (!this.lastHtmlCloser.has(closer)) this.lastHtmlCloser.set(closer, subj.lastIndexOf(closer));
+    return this.lastHtmlCloser.get(closer) < after;
+  }
+
   parseHtmlTag(block) {
     const start = this.pos;
+    if (this.htmlNeverCloses(start)) return false;
     reHtmlTag.lastIndex = this.pos;
     const m = reHtmlTag.exec(this.subject);
     if (m === null) return false;
@@ -1583,6 +1623,7 @@ class InlineParser {
   parseReference(s, refmap) {
     this.subject = s;
     this.mathCloser = null;
+    this.lastHtmlCloser = new Map();
     this.pos = 0;
     const startpos = this.pos;
     const matchChars = this.parseLinkLabel();
@@ -1952,25 +1993,30 @@ function resolveInlines(bp, node) {
 function toInlines(bp, block, doc) {
   const out = [];
   const tags = { sup: 0, sub: 0, u: 0, kbd: 0 };
-  const titles = new Map(); // a link's title, written as its tooltip (B-11)
-  const walk = (node, flags, link, extended) => {
+  // `title` is the title of the link the text stands in (markdown.py's _inlines says why it
+  // goes with the text and not with the address)
+  const walk = (node, flags, link, extended, title) => {
     for (const n of node.children()) {
       const t = n.type;
       if (t === "text" || t === "code") {
         const f = { ...flags };
         if (t === "code") f.code = true;
-        out.push(["text", n.literal, f, link, { ...tags }, extended]);
+        out.push(["text", n.literal, f, link, { ...tags }, extended, title]);
       } else if (t === "softbreak") {
-        out.push(["soft", " ", { ...flags }, link, { ...tags }, extended]);
+        out.push(["soft", " ", { ...flags }, link, { ...tags }, extended, title]);
       } else if (t === "linebreak") {
         out.push(["hard"]);
       } else if (t === "emph" || t === "strong" || t === "strikethrough") {
         const key = t === "emph" ? "i" : t === "strong" ? "b" : "strike";
-        walk(n, { ...flags, [key]: true }, link, false);
+        walk(n, { ...flags, [key]: true }, link, false, title);
       } else if (t === "link") {
-        titles.set(n.destination, n.title || titles.get(n.destination) || "");
-        walk(n, flags, n.destination, n.extended);
+        walk(n, flags, n.destination, n.extended, n.title || "");
       } else if (t === "image") {
+        // a picture is written with no link, and the build says so (markdown.py's _inlines)
+        if (link) {
+          bp.warnings.push("line " + block.line + ": the link on the image '" + n.destination +
+            "' is not written, only the picture; it led to " + link);
+        }
         out.push(["image", n.destination, plainOf(n), n.title || ""]);
       } else if (t === "footnote_ref") {
         if (!doc.footnotes.has(n.label)) {
@@ -1984,7 +2030,7 @@ function toInlines(bp, block, doc) {
       }
     }
   };
-  walk(block, {}, null, false);
+  walk(block, {}, null, false, "");
   const result = block.task !== null ? [{ t: "task", checked: block.task }] : [];
   for (let i = 0; i < out.length; i++) {
     const item = out[i];
@@ -2005,7 +2051,7 @@ function toInlines(bp, block, doc) {
         t: "text", s, b: !!flags.b, i: !!flags.i, strike: !!flags.strike, code: !!(flags.code || tagsNow.kbd),
         u: !!tagsNow.u, sup: !!tagsNow.sup, sub: !!tagsNow.sub && !tagsNow.sup, link, autolink: !!(item[5] && link),
       };
-      if (link && titles.get(link)) node.title = titles.get(link);
+      if (link && item[6]) node.title = item[6];
       result.push(node);
     } else if (kind === "hard") {
       result.push({ t: "hardbreak" });
@@ -2050,7 +2096,8 @@ function mergeInlines(nodes) {
   for (const node of nodes) {
     if (node.t === "text" && !node.s) continue;
     const prev = out.length ? out[out.length - 1] : null;
-    if (node.t === "text" && prev !== null && prev.t === "text" && FLAGS.every((f) => prev[f] === node[f]) && prev.link === node.link && prev.autolink === node.autolink) {
+    if (node.t === "text" && prev !== null && prev.t === "text" && FLAGS.every((f) => prev[f] === node[f]) && prev.link === node.link && prev.autolink === node.autolink &&
+      prev.title === node.title) {
       prev.s += node.s;
     } else {
       out.push({ ...node });
