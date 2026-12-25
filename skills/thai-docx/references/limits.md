@@ -273,7 +273,8 @@ caption's hanging indent that leave less than an inch for text; and any differen
 the text written and the Markdown.
 
 **Refused before anything is read:** a Markdown file larger than 16 MiB, or one that is not a
-regular file (a FIFO, a device); an output path that is the Markdown file itself; an argument that
+regular file (a FIFO, a device); an output path that is the Markdown file itself, or whose
+`.partial` is — the name the file is written under first; an argument that
 is not UTF-8 text.
 
 **A picture is fitted to the page** — to the text width, and to the text height too, so a tall
@@ -293,8 +294,10 @@ inch, whose caption takes the text width; `--thai-language`, `--table-size`, `--
 `--heading-numbers` where the document has nothing for it, which reached no run, table, number or
 heading.
 
-**`build` overwrites the output path without asking** — any path but the Markdown's own. Give a
-new name to keep the old file.
+**`build` overwrites the output path without asking** — any path but the Markdown's own and that of
+the profile it was given. Give a new name to keep the old file. The file is written as `OUT.partial`
+first, and what a run stopped halfway left under that name is removed; the Markdown or the profile
+there is refused, never removed.
 
 **Exit 1 with `findings`, or with an `error` that says so, means a defect in this skill**: nothing
 was written, do not retry, quote the codes.
@@ -324,8 +327,8 @@ could not be written again without changing the text, so each of those keeps its
 English inside it keeps its underline; merges a word split across two runs (reported, left);
 removes an invisible character (reported, left); touches fonts, styles, layout, tracked changes,
 fields or document properties beyond the list above; or overwrites the original — a new file is
-written, always, both paths are given to the user, and an output that is the input — by its
-path, a link or a hard link — is refused. A file with nothing to repair is answered `ok`, with
+written, always, both paths are given to the user, and an output that is the input, or whose
+`.partial` is — by its path, a link or a hard link — is refused. A file with nothing to repair is answered `ok`, with
 nothing written; a mark on a run that is not complex script is something to repair, though
 `check` does not count it.
 

@@ -1034,3 +1034,91 @@
     - tests/test_js_parity.py::test_text_in_a_profile_is_the_value_of_its_own_setting_or_refused_and_never_a_flag
   holds:
     - V35-47
+
+- id: a-build-asks-nothing-of-the-partial-it-clears
+  file: skills/thai-docx/scripts/thai_docx/build.py
+  find: |-
+    elif package.same_file(given, out_path + package.PARTIAL):
+  replace: |-
+    elif False:
+  test:
+    - tests/test_what_a_command_takes.py::test_a_file_a_command_reads_is_never_cleared_away_for_its_output
+  holds:
+    - V35-35
+
+- id: javascript-a-build-asks-nothing-of-the-partial-it-clears
+  file: js/90-entry.js
+  find: |-
+    else if (sameFile(fs, given, outPath + PARTIAL)) said =
+  replace: |-
+    else if (false) said =
+  test:
+    - tests/test_what_a_command_takes.py::test_a_file_a_command_reads_is_never_cleared_away_for_its_output
+  holds:
+    - V35-35
+
+- id: a-build-forgets-the-profile-is-its-input
+  file: skills/thai-docx/scripts/thai_docx/build.py
+  find: |-
+    if refused is None and profile is not None:
+  replace: |-
+    if False:
+  test:
+    - tests/test_what_a_command_takes.py::test_a_file_a_command_reads_is_never_cleared_away_for_its_output
+  holds:
+    - V35-35
+
+- id: javascript-a-build-forgets-the-profile-is-its-input
+  file: js/90-entry.js
+  find: |-
+    if (refused === null && profile !== null) refused =
+  replace: |-
+    if (false) refused =
+  test:
+    - tests/test_what_a_command_takes.py::test_a_file_a_command_reads_is_never_cleared_away_for_its_output
+  holds:
+    - V35-35
+
+- id: repair-asks-nothing-of-the-partial-it-clears
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    if package.same_file(in_path, out_path + package.PARTIAL):
+  replace: |-
+    if False:
+  test:
+    - tests/test_what_a_command_takes.py::test_a_file_a_command_reads_is_never_cleared_away_for_its_output
+  holds:
+    - V35-35
+
+- id: javascript-repair-asks-nothing-of-the-partial-it-clears
+  file: js/90-entry.js
+  find: |-
+    if (sameFile(fs, inPath, outPath + PARTIAL)) {
+  replace: |-
+    if (false) {
+  test:
+    - tests/test_what_a_command_takes.py::test_a_file_a_command_reads_is_never_cleared_away_for_its_output
+  holds:
+    - V35-35
+
+- id: a-profile-command-asks-nothing-of-the-partial-it-clears
+  file: skills/thai-docx/scripts/thai_docx/profiles.py
+  find: |-
+    if given is not None and package.same_file(str(given), partial):
+  replace: |-
+    if False:
+  test:
+    - tests/test_what_a_command_takes.py::test_a_profile_file_is_never_cleared_away_for_the_one_made_from_it
+  holds:
+    - V35-35
+
+- id: javascript-a-profile-command-asks-nothing-of-the-partial-it-clears
+  file: js/55-profiles.js
+  find: |-
+    if (given !== null && sameFile(fs, given, partial)) {
+  replace: |-
+    if (false) {
+  test:
+    - tests/test_what_a_command_takes.py::test_a_profile_file_is_never_cleared_away_for_the_one_made_from_it
+  holds:
+    - V35-35

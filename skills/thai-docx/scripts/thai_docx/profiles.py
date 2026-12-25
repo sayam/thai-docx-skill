@@ -251,12 +251,17 @@ def load(name: str) -> tuple[dict, str, pathlib.Path]:
     return read(path), where, path
 
 
-def write(profile: dict, path: pathlib.Path, make_folder: bool = True) -> None:
+def write(profile: dict, path: pathlib.Path, given: pathlib.Path | None, make_folder: bool = True) -> None:
     """The whole file or none of it: written beside the target, then put in its place, so
-    a write that fails leaves the profile that was there as it was. Only the two profile
-    folders are made when missing (ADR 0040); `export` writes where it is told (`./NAME.json` when
-    told nothing), or nowhere."""
+    a write that fails leaves the profile that was there as it was. `given` is the file the
+    profile was read from, where it was: one that stands where the writer first writes, which it
+    clears, is refused. Only the two profile folders are made when missing (ADR 0040); `export`
+    writes where it is told (`./NAME.json` when told nothing), or nowhere."""
     data = canonical(profile).encode("utf-8")
+    partial = str(path) + package.PARTIAL
+    if given is not None and package.same_file(str(given), partial):
+        raise ProfileError("cannot write " + str(path) + ": it is first written as " + partial
+                           + ", which is the profile file given; give the new one another name")
     if make_folder:
         # the folder itself, never one a link points to: a link planted as .thai-docx or as
         # profiles took the file elsewhere, where write_whole's own guard does not look
@@ -422,7 +427,8 @@ def run(argv: list[str]) -> dict:
         rest, project = ([a for a in rest if a != "--project"], "--project" in rest)
         rest, reset = _defaults(rest)
         rest, base = _flag(rest, "--from")
-        settings = {k: v for k, v in load(base)[0]["settings"].items() if k not in reset} if base else {}
+        data, _where, given = load(base) if base else ({"settings": {}}, None, None)
+        settings = {k: v for k, v in data["settings"].items() if k not in reset}
         try:
             opts, _, _ = b.parse_args(as_flags(settings) + rest + ["in.md", "out.docx"])
         except b.BuildError as exc:
@@ -430,13 +436,13 @@ def run(argv: list[str]) -> dict:
         profile = {"schema": SCHEMA, "id": name, "settings": settings_of(opts)}
         path = target(name, project)
         existed = path.is_file()
-        write(profile, path)
+        write(profile, path, given)
         return _replacing({"ok": True, "name": name, "where": "project" if project else "home", "path": str(path),
                            "replaced": existed, "settings": profile["settings"], "sha256": digest(profile["settings"])})
     if command == "export" and 1 <= len(rest) <= 2:
         data, _where, path = load(rest[0])
         out = pathlib.Path(rest[1]) if len(rest) == 2 else pathlib.Path(path.stem + ".json")
-        write(data, out, make_folder=False)
+        write(data, out, path, make_folder=False)
         return {"ok": True, "name": path.stem, "path": str(out), "sha256": digest(data["settings"]),
                 "share": "send this file; the other side runs `thai_docx profile import " + _plain(out.name) + "`"}
     if command == "import" and rest:
@@ -452,7 +458,7 @@ def run(argv: list[str]) -> dict:
         data["id"] = name
         path = target(name, project)
         existed = path.is_file()
-        write(data, path)
+        write(data, path, pathlib.Path(source))
         return _replacing({"ok": True, "name": name, "where": "project" if project else "home", "path": str(path),
                            "replaced": existed, "settings": data["settings"], "sha256": digest(data["settings"])})
     raise ProfileError(USAGE)

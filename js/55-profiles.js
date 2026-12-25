@@ -386,13 +386,19 @@ function profileIsFile(p) {
 }
 
 // The whole file or none of it: written beside the target, then put in its place, so a
-// write that fails leaves the profile that was there as it was. Only the two profile folders
-// are made when missing (ADR 0040); `export` writes where it is told (`./NAME.json` when told
-// nothing), or nowhere.
-function profileWrite(profile, p, makeFolder = true) {
+// write that fails leaves the profile that was there as it was. `given` is the file the profile
+// was read from, or null: one that stands where the writer first writes, which it clears, is
+// refused. Only the two profile folders are made when missing (ADR 0040); `export` writes where
+// it is told (`./NAME.json` when told nothing), or nowhere.
+function profileWrite(profile, p, given, makeFolder = true) {
   const fs = require("fs");
   const path = require("path");
   const data = utf8(profileCanonical(profile));
+  const partial = p + PARTIAL;
+  if (given !== null && sameFile(fs, given, partial)) {
+    throw new ProfileError("cannot write " + p + ": it is first written as " + partial +
+      ", which is the profile file given; give the new one another name");
+  }
   // the folder itself, never one a link points to (profiles.py says why)
   if (makeFolder) {
     for (const folder of [path.dirname(path.dirname(p)), path.dirname(p)]) {
@@ -577,7 +583,8 @@ function profileRun(argv) {
     let base, reset;
     [rest, reset] = profileTakeDefaults(rest);
     [rest, base] = profileTakeFlag(rest, "--from");
-    const settings = base === null ? {} : profileWithout(profileRead(profileFind(base)[1]).settings, reset);
+    const given = base === null ? null : profileFind(base)[1];
+    const settings = given === null ? {} : profileWithout(profileRead(given).settings, reset);
     let opts;
     try {
       [opts] = parseArgs(profileAsFlags(settings).concat(rest, ["in.md", "out.docx"]));
@@ -588,7 +595,7 @@ function profileRun(argv) {
     const profile = { schema: PROFILE_SCHEMA, id: name, settings: profileSettingsOf(opts) };
     const p = profileTarget(name, project);
     const existed = profileIsFile(p);
-    profileWrite(profile, p);
+    profileWrite(profile, p, given);
     return profileReplacing({ ok: true, name, where: project ? "project" : "home", path: p, replaced: existed,
       settings: profile.settings, sha256: profileDigest(profile.settings) });
   }
@@ -596,8 +603,8 @@ function profileRun(argv) {
     const [, p] = profileFind(rest[0]);
     const data = profileRead(p);
     const name = path.basename(p, ".json");
-    const out = rest.length === 2 ? rest[1] : name + ".json";
-    profileWrite(data, out, false);
+    const out = rest.length === 2 ? profilePathString(rest[1]) : name + ".json";
+    profileWrite(data, out, p, false);
     return { ok: true, name, path: out, sha256: profileDigest(data.settings),
       share: "send this file; the other side runs `thai_docx profile import " + plainFileName(path.basename(out)) + "`" };
   }
@@ -615,7 +622,7 @@ function profileRun(argv) {
     data.id = name; // profileTarget judges the name
     const p = profileTarget(name, project);
     const existed = profileIsFile(p);
-    profileWrite(data, p);
+    profileWrite(data, p, source);
     return profileReplacing({ ok: true, name, where: project ? "project" : "home", path: p, replaced: existed,
       settings: data.settings, sha256: profileDigest(data.settings) });
   }

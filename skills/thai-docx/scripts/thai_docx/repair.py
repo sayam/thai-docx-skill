@@ -723,6 +723,10 @@ def repair(in_path: str, out_path: str, font: str | None = None, thai_language: 
     if package.same_file(in_path, out_path):
         result["error"] = "the output is the file to repair; repair writes a new file, never over the one given (ADR 0037)"
         return result
+    if package.same_file(in_path, out_path + package.PARTIAL):
+        result["error"] = ("the output is first written as " + out_path + package.PARTIAL + ", which is the file to repair;"
+                           " repair writes a new file, never over the one given (ADR 0037); give the output another name")
+        return result
     try:
         data = package.read_regular(in_path, package.MAX_FILE)
     except OSError as exc:

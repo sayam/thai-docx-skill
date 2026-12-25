@@ -60,6 +60,8 @@ to those 31, and names, under `--font`, the name given and the name it wrote.
   `./.thai-docx/profiles/`. Nowhere else; a name is a name, never a path: letters — Thai among
   them, with its marks — digits, `-` and `_`, 1 to 64 of them, never starting with `-`. A file is
   written whole or not at all: a save that fails leaves the profile that was there as it was.
+  It is written as `NAME.json.partial` first, so `save`, `import` and `export` refuse to make a
+  profile from the file that stands there (exit 2): give the new one another name.
   When `.thai-docx` or its `profiles` folder is a link, nothing is written (exit 2): tell the user
   the path the error names.
 - **A profile file is read only up to 64 KiB**, and only when it is a regular file; a larger one is
