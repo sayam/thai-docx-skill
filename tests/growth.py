@@ -15,10 +15,12 @@ language takes to start.
 from __future__ import annotations
 
 import base64
+import concurrent.futures
 import io
 import json
 import pathlib
 import subprocess
+import sys
 import time
 
 from thai_docx import build as build_mod
@@ -49,13 +51,21 @@ process.stdout.write(JSON.stringify(inputs.map(([input, turns]) => {
 """
 
 
+def _spent(read, given) -> float:
+    """The processor's seconds of `read(given)`, in a thread of its own that nothing follows. Coverage
+    follows each line of the thread it runs in, and Python 3.11, followed, copies the whole of a string
+    for each piece added to it: a reading in proportion to its text then took the square of it."""
+    def timed() -> float:
+        sys.settrace(None)  # this thread's alone: what follows the test itself is as it was
+        began = time.thread_time()
+        read(given)
+        return time.thread_time() - began
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as alone:
+        return alone.submit(timed).result()
+
+
 def _python(op: str, given, turns: int) -> float:
-    best = float("inf")
-    for _ in range(turns):
-        began = time.process_time()
-        PYTHON[op](given)
-        best = min(best, time.process_time() - began)
-    return best
+    return min(_spent(PYTHON[op], given) for _ in range(turns))
 
 
 def _javascript(op: str, inputs: list[tuple]) -> list[float]:
@@ -100,9 +110,5 @@ def in_proportion(op: str, make, n: int, what: str = "", javascript: int | None 
 def python_in_proportion(read, make, n: int, what: str) -> None:
     """in_proportion for one step of the Python by itself, which its other steps would hide: `read`
     of what `make` makes at a size and at four times that size."""
-    def spent(size: int) -> float:
-        given = make(size)
-        began = time.process_time()
-        read(given)
-        return time.process_time() - began
-    _told(lambda size: (min(spent(size) for _ in range(3)), spent(4 * size)), n, what)
+    # what is read is made again for each turn: a reading may use it up
+    _told(lambda size: (min(_spent(read, make(size)) for _ in range(3)), _spent(read, make(4 * size))), n, what)
