@@ -30,6 +30,10 @@ GOLDEN = ROOT / "tests" / "golden"
 PY = [sys.executable, str(ROOT / "skills" / "thai-docx" / "scripts" / "thai_docx")]
 JS = ["node", str(ROOT / "skills" / "thai-docx" / "scripts" / "thai_docx.js")]
 POSIX = os.name == "posix"
+# For a test that holds a time: `env=UNMEASURED` runs the program without coverage following it
+# (coverage's subprocess hook reads these two). Followed, a loop in Python takes five times as
+# long, and a limit then judges the measuring instead of the program.
+UNMEASURED = {"COVERAGE_PROCESS_CONFIG": "", "COVERAGE_PROCESS_START": ""}
 
 
 @pytest.fixture(autouse=True)
