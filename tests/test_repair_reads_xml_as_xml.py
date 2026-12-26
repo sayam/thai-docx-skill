@@ -18,6 +18,7 @@ repairs, since a correct repair never reaches them.
 from __future__ import annotations
 
 import io
+import pathlib
 import re
 import subprocess
 import zipfile
@@ -709,18 +710,43 @@ def test_a_repair_that_breaks_the_package_writes_nothing_and_is_this_versions_fa
     assert capsys.readouterr().out.count(rp.MADE_WORSE) == 1 and not (tmp_path / "out.docx").exists()
 
 
-def test_a_second_fault_of_a_code_a_part_already_had_is_one_the_repair_made(tmp_path):
-    """D-01 (the review of 0.3.4): the guard compared the codes of a part as a set, so a part with
-    one code 4 before and two after — a <w:noProof/> taken out made two runs alike — was written,
-    exit 1, as if nothing were worse. It counts: one more of a code in a part writes nothing."""
-    parts = replaced(good(), "word/document.xml", run("ข้อความทดสอบ "), run("ข้อความ") + run("ทดสอบ "))
-    parts = replaced(parts, "word/document.xml", run("รายการ"), run("ราย", "<w:noProof/>" + RUN_PROPS) + run("การ"))
-    (tmp_path / "in.docx").write_bytes(pack(parts))
-    code, before = both(["check", "in.docx"], tmp_path)
-    assert sorted(f["code"] for f in before["findings"]) == ["3", "4"], before
+@pytest.mark.parametrize("runs, repaired, fours", [
+    (run("ภาษา", CS) + bare("ไทย"), {"2": 1}, 1),
+    (run("ก", CS) + bare("ข") + run("ค", CS), {"2": 1}, 2),
+    (run("ราย", "<w:noProof/>" + CS) + run("การ", CS), {"3": 1}, 1),
+    (run("ก", CS) + run("ข", CS) + bare("ค"), {"2": 1}, 2),
+], ids=["a run a script added", "one put between two", "proofing off on one of them", "beside two alike already"])
+def test_two_runs_a_repair_leaves_alike_are_reported_not_refused(tmp_path, runs, repaired, fours):
+    """A run a script adds to a paragraph has no mark, and the run beside it has: marked too, the two
+    are the same, and finding 4 is there that `check` did not give before. That was refused with exit
+    1, a defect, so the commonest file there is to repair was not. The runs were two in the file as it
+    came: it is written, the finding is in `remaining`, and a warning says what became of it."""
+    body(tmp_path, runs, parts=replaced(good(), *NO_MARK_IN_THE_DEFAULTS))
+    before = [f["code"] for f in both(["check", "in.docx"], tmp_path)[1]["findings"]].count("4")
     code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
-    assert code == 1 and result["error"] == (rp.MADE_WORSE + " (4 in word/document.xml); nothing was written"), result
-    assert not (tmp_path / "out.docx").exists()
+    assert code == 1 and result["ok"] and result["repaired"] == repaired and [f["code"] for f in result["remaining"]] == ["4"] * fours, result
+    said = [w["message"] for w in result["warnings"] if w["code"] == "split-word"]
+    assert len(said) == 1 and " " + str(fours - before) + " in all: " in said[0], result
+    assert texts(tmp_path / "out.docx") == texts(tmp_path / "in.docx")
+
+
+def test_a_second_fault_of_a_code_a_part_already_had_is_one_the_repair_made(tmp_path):
+    """D-01 (the review of 0.3.4): the guard compared the codes of a part as a set, so a part with a
+    fault before and two after was written as if nothing were worse. It counts: one more of a code in
+    a part writes nothing. No correct repair makes one, so the same wrong one is planted in both: it
+    takes the twin off a run, in a part where another has none."""
+    body(tmp_path, run("ไทย", "<w:b/><w:cs/>") + run("ไทย", "<w:i/><w:iCs/><w:cs/>"))
+    scripts = str(pathlib.Path(PY[1]).parent)
+    planted = ("import sys; sys.path.insert(0, sys.argv[1]); from thai_docx import repair, __main__; "
+               'repair.fix_text_part = lambda xml, *a: (xml.replace(b"<w:iCs/>", b""), {"2": 1}); sys.exit(__main__.main(sys.argv[2:]))')
+    source = pathlib.Path(JS[1]).read_text(encoding="utf-8")
+    whole = "  const out = fixMarks(fixRuns(xml, font, counts, thaiLanguage, csAll), font, counts);\n"
+    assert source.count(whole) == 1
+    (tmp_path / "broken.cjs").write_text(source.replace(whole, '  const out = xml.replace("<w:iCs/>", "");\n  counts["2"] = 1;\n'), encoding="utf-8")
+    for cli in ([PY[0], "-c", planted, scripts], ["node", str(tmp_path / "broken.cjs")]):
+        done = subprocess.run(cli + ["repair", "in.docx", "out.docx"], cwd=tmp_path, capture_output=True, text=True, timeout=30)
+        assert done.returncode == 1 and rp.MADE_WORSE + " (5 in word/document.xml); nothing was written" in done.stdout, done
+        assert not (tmp_path / "out.docx").exists()
 
 
 def no_complex_script_font() -> dict:

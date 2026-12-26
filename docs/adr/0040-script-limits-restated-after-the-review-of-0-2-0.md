@@ -164,6 +164,13 @@ unchanged.
    > more finding of a code in a part than the input had is one, though the part had that code
    > before. The guard compared the codes of each part as a set (D-01).
 
+   > **Later (2026-12-27, before 0.3.6):** two findings can be the file's own though it had fewer of
+   > them. Two runs side by side that differed only by what is repaired — a mark or a twin one of
+   > them lacked, a `<w:noProof/>` it had — are the same once it is written, finding `4`: a word
+   > split in the file as it came, for no cut leaves two runs alike. It is reported in `remaining`,
+   > with a `split-word` warning, and is not a fault the repair made. A run that python-docx adds to
+   > a paragraph this skill built is that case, and was refused as a defect.
+
    > **Later (2026-09-27, the review of 0.3.0):** the caps counted bytes only, and 100 KB of zip
    > held 13 million empty elements under all of them, which ran Node out of memory with no JSON.
    > More than 3,000,000 elements in the XML read — counted on the bytes, the same count in both
