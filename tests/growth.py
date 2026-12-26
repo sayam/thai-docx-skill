@@ -5,10 +5,11 @@
 A limit on a file's size does not hold what a small one can ask for: three kilobytes that are
 read again from every element, or every character, take minutes. A ceiling in seconds does not
 hold it either, on a machine slower than the one it was set on, or busier. So one input is read
-at a size and at four times that size, and the larger may take eight times as long with a
-quarter of a second to spare: in proportion to the input it takes four times as long, and read
-again from every place in it, sixteen. The time is the processor's, spent on the reading alone:
-not the clock's, which other work on the machine makes longer, nor what a language takes to start.
+at a size and at four times that size: in proportion to the input the larger takes four times as
+long, and read again from every place in it, sixteen. What is neither, on a machine fast enough to
+be done with both in a moment, is read again at twice the size. The time is the processor's, spent on
+the reading alone: not the clock's, which other work on the machine makes longer, nor what a
+language takes to start.
 """
 
 from __future__ import annotations
@@ -59,7 +60,9 @@ def _python(op: str, given, turns: int) -> float:
 
 def _javascript(op: str, inputs: list[tuple]) -> list[float]:
     request = json.dumps({"op": op, "inputs": [[base64.b64encode(g).decode() if op == "check" else g, turns] for g, turns in inputs]})
-    done = subprocess.run(["node", "-e", JAVASCRIPT, str(BUNDLE)], input=request, capture_output=True, text=True, timeout=600)
+    # one thread: the time is the whole process's, and what Node clears and compiles beside the reading is not the reading
+    done = subprocess.run(["node", "--single-threaded", "-e", JAVASCRIPT, str(BUNDLE)], input=request, capture_output=True, text=True,
+                          timeout=600)
     assert done.returncode == 0, done.stderr[-2000:]
     return json.loads(done.stdout)
 
@@ -72,13 +75,26 @@ def seconds(op: str, inputs: list[tuple]):
     yield "javascript", _javascript(op, inputs)
 
 
+def _told(spent, size: int, *what: str) -> None:
+    """`spent(size)`, the seconds a size and four times it take, are in proportion to the size. Under
+    six times as long is; eight times, with a quarter of a second to spare for what else the machine
+    did, is not. Between them nothing is told yet, and twice the size is asked: that quarter alone let
+    a reading by the square pass on a machine that took less than it for the larger (2026-12-26)."""
+    for size in [size * 2 ** i for i in range(6)]:
+        small, large = spent(size)
+        assert large < 8 * small + 0.25, (*what, size, small, large)
+        if large < 6 * small:
+            return
+    raise AssertionError((*what, size, small, large, "not told apart"))
+
+
 def in_proportion(op: str, make, n: int, what: str = "", javascript: int | None = None) -> None:
     """`make(n)` and `make(4 * n)` take each implementation a time in proportion to their size.
     `javascript` is the size for the JavaScript where it needs a larger one for a spot to show."""
-    for runtime, size in (("python", n), ("javascript", javascript or n)):
-        inputs = [(make(size), 3), (make(4 * size), 1)]
-        small, large = [_python(op, *given) for given in inputs] if runtime == "python" else _javascript(op, inputs)
-        assert large < 8 * small + 0.25, (what, runtime, size, small, large)
+    def inputs(size: int) -> list[tuple]:
+        return [(make(size), 3), (make(4 * size), 1)]
+    _told(lambda size: [_python(op, *given) for given in inputs(size)], n, what, "python")
+    _told(lambda size: _javascript(op, inputs(size)), javascript or n, what, "javascript")
 
 
 def python_in_proportion(read, make, n: int, what: str) -> None:
@@ -89,5 +105,4 @@ def python_in_proportion(read, make, n: int, what: str) -> None:
         began = time.process_time()
         read(given)
         return time.process_time() - began
-    small, large = min(spent(n) for _ in range(3)), spent(4 * n)
-    assert large < 8 * small + 0.25, (what, n, small, large)
+    _told(lambda size: (min(spent(size) for _ in range(3)), spent(4 * size)), n, what)
