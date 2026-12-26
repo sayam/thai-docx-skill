@@ -49,3 +49,4 @@ file that is gone, a repeated number or a gap in the numbering is red.
 | 0041 | [A finding is closed by a control, not by a fix](0041-a-finding-is-closed-by-a-control.md) | 2026-09-26 | accepted |
 | 0042 | [A C1 test is shown to fail on every change, by a mutant kept in the repository](0042-a-c1-test-is-shown-to-fail-on-every-change.md) | 2026-10-02 | accepted |
 | 0043 | [A dot that closes a Thai character is Thai to the soft break after it](0043-a-dot-closing-thai-is-thai-to-a-soft-break.md) | 2026-10-10 | accepted |
+| 0044 | [A name in XML is judged by the table, whichever expat reads](0044-xml-names-by-the-table-whichever-expat-reads.md) | 2026-12-26 | accepted |

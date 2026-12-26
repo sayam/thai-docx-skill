@@ -90,6 +90,8 @@ STRUCTURE = (("sectPr", rank(SECTPR_ORDER)), ("tblPr", rank(TBLPR_ORDER)), ("trP
              ("tcPr", rank(TCPR_ORDER)))
 DOCTYPE = re.compile(rb"<!DOCTYPE", re.IGNORECASE)
 DECLARED_ENCODING = re.compile("\ufeff?<\\?xml[^>]*?[ \\t\\r\\n]encoding[ \\t\\r\\n]*=[ \\t\\r\\n]*[\"']([^\"']*)[\"']")
+# an XML declaration of a version that is not 1 and a number after a dot: expat refuses it since 2.8.5 (ADR 0044)
+OTHER_VERSION = re.compile("\ufeff?<\\?xml[ \\t\\r\\n]+version[ \\t\\r\\n]*=[ \\t\\r\\n]*[\"'](?!1\\.[0-9]+[\"'])")
 
 
 # How much of one code the JSON lists: the rest are counted (the review of 0.3.0, D-11). A file
@@ -244,10 +246,50 @@ def _read_parts(data: bytes, report: Report) -> tuple[dict[str, bytes], list[str
     return parts, [i.name for i in infos]
 
 
+class _Tree(ET.TreeBuilder):
+    """A part's tree, and beside it the names no tree keeps: a declared prefix, an instruction's target."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.names: set[str] = set()
+
+    def start_ns(self, prefix: str, uri: str) -> None:
+        self.names.add(prefix)
+
+    def pi(self, target: str, text: str | None = None) -> None:
+        self.names.add(target)
+
+
+NAME: list[re.Pattern[str]] = []  # the pattern of a name, read from the table when a part first asks for it
+
+
+def _is_name(name: str) -> bool:
+    """Whether the table both implementations hold takes `name`: XML 1.0's before the fifth edition,
+    whatever the expat that reads here takes (ADR 0044). In ASCII every edition is the same."""
+    if name.isascii():
+        return True
+    if not NAME:
+        table = json.loads((pathlib.Path(__file__).resolve().parents[2] / "assets" / "xml-names.json").read_text(encoding="utf-8"))
+        start, char = ("[" + "".join(re.escape(chr(a)) + "-" + re.escape(chr(b)) for a, b in table[key]) + "]" for key in ("start", "char"))
+        NAME.append(re.compile(start + char + "*"))
+    return NAME[0].fullmatch(name) is not None
+
+
 def parsed(data: bytes) -> ET.Element:
     """A part's XML, read as the UTF-8 that `_parse` found it to be. Given the bytes, the parser goes
-    by the name the declaration gives, and it knows no encoding `utf8`, as some programs spell it."""
-    return ET.fromstring(data.decode("utf-8"))
+    by the name the declaration gives, and it knows no encoding `utf8`, as some programs spell it.
+    What one expat takes and another refuses is refused here: a name, a declaration's version (ADR 0044)."""
+    text = data.decode("utf-8")
+    tree = _Tree()
+    parser = ET.XMLParser(target=tree)
+    parser.feed(text)
+    root = parser.close()
+    for el in root.iter():
+        tree.names.add(el.tag)
+        tree.names.update(el.attrib)
+    if OTHER_VERSION.match(text) or not all(_is_name(name.rpartition("}")[2]) for name in tree.names):
+        raise ET.ParseError("a name or a version that not every expat takes")
+    return root
 
 
 def _parse(parts: dict[str, bytes], report: Report) -> dict[str, ET.Element]:

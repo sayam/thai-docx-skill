@@ -592,8 +592,21 @@ def named_packages() -> list[tuple[str, bytes, str | None]]:
         ("a colon in a processing instruction target", _with_document_edit("<w:body>", "<w:body><?a:b x?>"), NOT_XML),
         ("control: a processing instruction", _with_document_edit("<w:body>", "<w:body><?ab x?>"), None),
         ("a local name starting with -", _with_document_edit("<w:body>", "<w:body><w:-b/>"), NOT_XML),
-        ("U+0E2F in a name: fifth-edition ranges allow it, expat does not", _with_document_edit("<w:body>", "<w:body><w:aฯ/>"), NOT_XML),
+        # names by the table, whichever expat reads: it takes the fifth edition's since 2.11.0 (ADR 0044)
+        ("U+0E2F in an element's name", _with_document_edit("<w:body>", "<w:body><w:aฯ/>"), NOT_XML),
         ("control: U+0E01 in a name", _with_document_edit("<w:body>", "<w:body><w:aก/>"), None),
+        ("a tone mark opening a name", _with_document_edit("<w:body>", "<w:body><w:่ก/>"), NOT_XML),
+        ("control: the same mark further on in it", _with_document_edit("<w:body>", "<w:body><w:ก่/>"), None),
+        ("a character above U+FFFF in a name", _with_document_edit("<w:body>", "<w:body><w:a\U00020000/>"), NOT_XML),
+        ("U+0E2F in an attribute's name", _with_document_edit("<w:body>", '<w:body><w:p w:aฯ="1"/>'), NOT_XML),
+        ("U+0E2F in a prefix nothing uses", _with_document_edit(root, root + 'xmlns:aฯ="urn:x" '), NOT_XML),
+        ("control: U+0E01 in a prefix", _with_document_edit(root, root + 'xmlns:aก="urn:x" '), None),
+        ("U+0E2F in a processing instruction's target", _with_document_edit("<w:body>", "<w:body><?aฯ x?>"), NOT_XML),
+        ("control: U+0E2F after its target", _with_document_edit("<w:body>", "<w:body><?a ฯ?>"), None),
+        # an XML declaration's version: expat refuses any but 1 and a number since 2.8.5 (ADR 0044)
+        *((f"an XML declaration of version {v!r}", _with_document_edit('version="1.0"', f'version="{v}"'), NOT_XML)
+          for v in ("2.0", "1", "1.", "", "1.0a", "1.๐")),
+        ("control: version 1.1", _with_document_edit('version="1.0"', "version='1.1'"), None),
         # read without recursion in both: expat's depth, not a stack's
         ("control: elements nested 20,000 deep", _with_document_edit("<w:body>", "<w:body>" + "<w:customXml>" * 20000 + "</w:customXml>" * 20000),
          None),

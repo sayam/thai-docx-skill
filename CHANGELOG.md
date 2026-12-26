@@ -824,6 +824,17 @@ before two applications were read; the exception and what is owed are in
   (`tests/test_commit_authors.py::test_a_sign_off_in_another_shape_is_named`).
 - The credit check reads a long link and a run of open credits once: 140 KB took minutes
   (`tests/test_credit_lines.py::test_a_long_link_and_many_open_credits_are_read_in_linear_time`).
+- `check` and `repair` judge a name in XML the same whichever Python reads. expat, Python's XML
+  parser, went over to the names of XML 1.0's fifth edition in 2.11.0: a part with `<w:aฯ/>` was read
+  by a Python that carries it and refused by every other and by the JavaScript. Both hold to the names
+  they always took, so no verdict moves but that one (ADR 0044;
+  `tests/test_check.py::test_a_name_is_judged_by_the_table_whatever_expat_takes`,
+  `tests/test_check.py::test_the_table_holds_the_names_xml_had_before_its_fifth_edition`).
+- `check` and `repair` refuse a part whose XML declaration gives a version other than `1.` and a
+  number, in both implementations. expat refuses it since 2.8.5, so `version="2.0"` was read or
+  refused by the Python that read it, and always read by the JavaScript (ADR 0044;
+  `tests/test_check.py::test_a_declarations_version_is_one_and_a_number`,
+  `tests/test_js_parity.py::test_check_decides_each_named_rule_the_same`).
 
 ### Security
 

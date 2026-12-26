@@ -11,7 +11,8 @@ class XmlError extends Error {}
 
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
 const XMLNS_NS = "http://www.w3.org/2000/xmlns/";
-// Name characters as expat classifies them, measured by tools/measure_xml_names.py
+// Name characters: XML 1.0's before its fifth edition, as expat classified them until 2.11.0. Both
+// implementations hold to this table, whichever expat reads in the Python (ADR 0044)
 const XML_NAMES = /*@@XML_NAMES@@*/ null;
 const nameClass = (ranges) => "[" + ranges.map(([a, b]) => "\\u" + a.toString(16).padStart(4, "0") + (a === b ? "" : "-\\u" + b.toString(16).padStart(4, "0"))).join("") + "]";
 // a name without a colon; expat, reading namespaces, allows one colon between two of these
@@ -159,7 +160,7 @@ function parseXml(source) {
     const end = s.indexOf("?>", pos);
     if (end < 0) fail("unterminated XML declaration");
     const decl = s.slice(pos + 5, end);
-    if (!/^[ \t\n]+version[ \t\n]*=[ \t\n]*("[A-Za-z0-9._-]*"|'[A-Za-z0-9._-]*')([ \t\n]+encoding[ \t\n]*=[ \t\n]*("[A-Za-z][A-Za-z0-9._-]*"|'[A-Za-z][A-Za-z0-9._-]*'))?([ \t\n]+standalone[ \t\n]*=[ \t\n]*("(yes|no)"|'(yes|no)'))?[ \t\n]*$/.test(decl)) fail("bad XML declaration");
+    if (!/^[ \t\n]+version[ \t\n]*=[ \t\n]*("1\.[0-9]+"|'1\.[0-9]+')([ \t\n]+encoding[ \t\n]*=[ \t\n]*("[A-Za-z][A-Za-z0-9._-]*"|'[A-Za-z][A-Za-z0-9._-]*'))?([ \t\n]+standalone[ \t\n]*=[ \t\n]*("(yes|no)"|'(yes|no)'))?[ \t\n]*$/.test(decl)) fail("bad XML declaration");
     pos = end + 2;
   }
   misc();
