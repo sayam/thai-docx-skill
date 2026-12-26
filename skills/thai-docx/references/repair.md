@@ -27,7 +27,8 @@ answer: give a name that is not taken.
 Findings `4` (a word split across two runs) and `invisible` are **reported and left**, in
 `remaining`. Two runs side by side that differed only by what it repaired — a mark or a twin one
 of them lacked, a `<w:noProof/>` it had — are the same afterwards, and finding `4` where `check` gave
-none: a `split-word` warning says how many. A file whose only findings are those is not written at all, unless a run whose text is not complex script carries the mark: that is no finding to `check`, but `repair` takes it off (`unmarked`) and writes the file — so a file `check` passes can come back rewritten, a file built with `--force-cs-whole-doc` among them. An invisible character
+none: a `split-word` warning says how many. A run cut between two invisible characters is an
+`invisible` for each run that holds one. A file whose only findings are those is not written at all, unless a run whose text is not complex script carries the mark: that is no finding to `check`, but `repair` takes it off (`unmarked`) and writes the file — so a file `check` passes can come back rewritten, a file built with `--force-cs-whole-doc` among them. An invisible character
 inside a word is never a place to cut a run.
 
 A run is cut only in its plain shape: its properties, then one `w:t` holding text. Each piece

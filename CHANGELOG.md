@@ -841,6 +841,11 @@ before two applications were read; the exception and what is owed are in
   file there is to repair was not repaired. The finding is in `remaining`, as `SKILL.md` says of a
   split word, and a `split-word` warning says how many
   (`tests/test_repair_reads_xml_as_xml.py::test_two_runs_a_repair_leaves_alike_are_reported_not_refused`).
+- `repair` writes a file in which it cuts a run that holds an invisible character on both sides of
+  the cut: Thai with zero-width spaces, as it comes from a web page, with English in the middle. One
+  `invisible` was two after the cut, and the file was refused with exit 1, "a defect", though no
+  character had moved
+  (`tests/test_repair_reads_xml_as_xml.py::test_a_run_cut_between_two_characters_nobody_sees_is_written`).
 
 ### Security
 

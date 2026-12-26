@@ -2648,3 +2648,11 @@
   found_by: planted-input
   test:
     - tests/test_repair_reads_xml_as_xml.py::test_two_runs_a_repair_leaves_alike_are_reported_not_refused
+
+- id: V36-04
+  what: "repair of a run with an invisible character on both sides of a change of script cut it into two runs that each hold one, and refused the file with exit 1, a defect, because the checker then gave one finding more"
+  class: C1
+  found_by: planted-input
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_run_cut_between_two_characters_nobody_sees_is_written
+    - tests/test_repair_reads_xml_as_xml.py::test_a_character_nobody_sees_that_a_repair_puts_in_writes_nothing

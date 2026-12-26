@@ -730,21 +730,51 @@ def test_two_runs_a_repair_leaves_alike_are_reported_not_refused(tmp_path, runs,
     assert texts(tmp_path / "out.docx") == texts(tmp_path / "in.docx")
 
 
+def planted(tmp_path, python: str, javascript: str):
+    """`repair in.docx out.docx` by each implementation, with what it does to a part of text put in
+    place of its own: `xml` is the part as it came, and one fault of code 2 is said repaired."""
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); from thai_docx import repair, __main__; "
+            "repair.fix_text_part = lambda xml, *a: (" + python + ', {"2": 1}); sys.exit(__main__.main(sys.argv[2:]))')
+    source = pathlib.Path(JS[1]).read_text(encoding="utf-8")
+    whole = "  const out = fixMarks(fixRuns(xml, font, counts, thaiLanguage, csAll), font, counts);\n"
+    assert source.count(whole) == 1
+    (tmp_path / "broken.cjs").write_text(source.replace(whole, "  const out = " + javascript + ';\n  counts["2"] = 1;\n'), encoding="utf-8")
+    for cli in ([PY[0], "-c", code, str(pathlib.Path(PY[1]).parent)], ["node", str(tmp_path / "broken.cjs")]):
+        yield subprocess.run(cli + ["repair", "in.docx", "out.docx"], cwd=tmp_path, capture_output=True, text=True, timeout=30)
+
+
+@pytest.mark.parametrize("text, cut", [
+    ("ภาษา\u200bไทย Eng\u00adlish", 2),
+    ("ภาษา\u200bไทย English ภาษา\u200bไทย", 2),
+    ("ภาษา\u200bไทย English ภาษาไทย", 1),
+], ids=["one in each script", "one in the Thai at both ends", "one alone"])
+def test_a_run_cut_between_two_characters_nobody_sees_is_written(tmp_path, text, cut):
+    """A finding is one run, whatever it holds, so a run with a zero-width space in its Thai and one
+    more past the cut is one `invisible` before and two after. That was refused with exit 1, a
+    defect, though no character had moved: the characters are the file's, reported and left."""
+    body(tmp_path, bare(text))
+    assert [f["code"] for f in both(["check", "in.docx"], tmp_path)[1]["findings"]] == ["2", "invisible"]
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 1 and result["ok"] and [f["code"] for f in result["remaining"]] == ["invisible"] * cut, result
+    assert texts(tmp_path / "out.docx") == texts(tmp_path / "in.docx")
+
+
+def test_a_character_nobody_sees_that_a_repair_puts_in_writes_nothing(tmp_path):
+    """The other side of it: where the part had none, one the output holds is the repair's own. The
+    same wrong repair is planted in both; it puts a zero-width space in a run it marks."""
+    body(tmp_path, bare("ข้อความ"))
+    for done in planted(tmp_path, 'xml.replace(b"</w:t>", b"&#x200B;</w:t>", 1)', 'xml.replace("</w:t>", "&#x200B;</w:t>")'):
+        assert done.returncode == 1 and rp.MADE_WORSE + " (invisible in word/document.xml); nothing was written" in done.stdout, done
+        assert not (tmp_path / "out.docx").exists()
+
+
 def test_a_second_fault_of_a_code_a_part_already_had_is_one_the_repair_made(tmp_path):
     """D-01 (the review of 0.3.4): the guard compared the codes of a part as a set, so a part with a
     fault before and two after was written as if nothing were worse. It counts: one more of a code in
     a part writes nothing. No correct repair makes one, so the same wrong one is planted in both: it
     takes the twin off a run, in a part where another has none."""
     body(tmp_path, run("ไทย", "<w:b/><w:cs/>") + run("ไทย", "<w:i/><w:iCs/><w:cs/>"))
-    scripts = str(pathlib.Path(PY[1]).parent)
-    planted = ("import sys; sys.path.insert(0, sys.argv[1]); from thai_docx import repair, __main__; "
-               'repair.fix_text_part = lambda xml, *a: (xml.replace(b"<w:iCs/>", b""), {"2": 1}); sys.exit(__main__.main(sys.argv[2:]))')
-    source = pathlib.Path(JS[1]).read_text(encoding="utf-8")
-    whole = "  const out = fixMarks(fixRuns(xml, font, counts, thaiLanguage, csAll), font, counts);\n"
-    assert source.count(whole) == 1
-    (tmp_path / "broken.cjs").write_text(source.replace(whole, '  const out = xml.replace("<w:iCs/>", "");\n  counts["2"] = 1;\n'), encoding="utf-8")
-    for cli in ([PY[0], "-c", planted, scripts], ["node", str(tmp_path / "broken.cjs")]):
-        done = subprocess.run(cli + ["repair", "in.docx", "out.docx"], cwd=tmp_path, capture_output=True, text=True, timeout=30)
+    for done in planted(tmp_path, 'xml.replace(b"<w:iCs/>", b"")', 'xml.replace("<w:iCs/>", "")'):
         assert done.returncode == 1 and rp.MADE_WORSE + " (5 in word/document.xml); nothing was written" in done.stdout, done
         assert not (tmp_path / "out.docx").exists()
 
