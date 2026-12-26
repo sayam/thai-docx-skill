@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import concurrent.futures
+import gc
 import io
 import json
 import pathlib
@@ -37,31 +38,38 @@ const { op, inputs } = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const read = { check: (b64) => { const b = new Uint8Array(Buffer.from(b64, "base64")); return () => api.checkDocument(b); },
   parse: (text) => () => api.parseMarkdown(text),
   build: (text) => () => api.buildDocument(text, op.split(" ").slice(1), {}) }[op.split(" ")[0]];
-process.stdout.write(JSON.stringify(inputs.map(([input, turns]) => {
-  const once = read(input);
-  let best = Infinity;
-  for (let i = 0; i < turns; i++) {
+const each = inputs.map(([input, turns]) => ({ once: read(input), turns, best: Infinity }));
+// the inputs take turns: Node makes code fast only after it has run for long, and the best time of
+// each is then of the same fast code, where one read before it would hide how much longer the other takes
+for (let i = 0; each.some((one) => i < one.turns); i++) {
+  for (const one of each) {
+    if (i >= one.turns) continue;
     const began = process.cpuUsage();
-    once();
+    one.once();
     const spent = process.cpuUsage(began);
-    best = Math.min(best, (spent.user + spent.system) / 1e6);
+    one.best = Math.min(one.best, (spent.user + spent.system) / 1e6);
   }
-  return best;
-})));
+}
+process.stdout.write(JSON.stringify(each.map((one) => one.best)));
 """
 
 
 def _spent(read, given) -> float:
     """The processor's seconds of `read(given)`, in a thread of its own that nothing follows. Coverage
     follows each line of the thread it runs in, and Python 3.11, followed, copies the whole of a string
-    for each piece added to it: a reading in proportion to its text then took the square of it."""
+    for each piece added to it: a reading in proportion to its text then took the square of it. Nor is
+    anything cleared meanwhile: what other tests left to be looked over can take longer than a reading."""
     def timed() -> float:
         sys.settrace(None)  # this thread's alone: what follows the test itself is as it was
         began = time.thread_time()
         read(given)
         return time.thread_time() - began
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as alone:
-        return alone.submit(timed).result()
+    gc.disable()
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as alone:
+            return alone.submit(timed).result()
+    finally:
+        gc.enable()
 
 
 def _python(op: str, given, turns: int) -> float:
@@ -102,7 +110,7 @@ def in_proportion(op: str, make, n: int, what: str = "", javascript: int | None 
     """`make(n)` and `make(4 * n)` take each implementation a time in proportion to their size.
     `javascript` is the size for the JavaScript where it needs a larger one for a spot to show."""
     def inputs(size: int) -> list[tuple]:
-        return [(make(size), 3), (make(4 * size), 1)]
+        return [(make(size), 3), (make(4 * size), 2)]
     _told(lambda size: [_python(op, *given) for given in inputs(size)], n, what, "python")
     _told(lambda size: _javascript(op, inputs(size)), javascript or n, what, "javascript")
 
@@ -111,4 +119,4 @@ def python_in_proportion(read, make, n: int, what: str) -> None:
     """in_proportion for one step of the Python by itself, which its other steps would hide: `read`
     of what `make` makes at a size and at four times that size."""
     # what is read is made again for each turn: a reading may use it up
-    _told(lambda size: (min(_spent(read, make(size)) for _ in range(3)), _spent(read, make(4 * size))), n, what)
+    _told(lambda size: [min(_spent(read, make(of)) for _ in range(turns)) for of, turns in ((size, 3), (4 * size, 2))], n, what)
