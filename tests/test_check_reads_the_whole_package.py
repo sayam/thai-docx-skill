@@ -15,7 +15,7 @@ import zipfile
 
 from docx_fixture import REVISION, RUN_PROPS, W, good, pack, replaced
 from growth import in_proportion
-from test_what_a_command_takes import _node, both  # noqa: F401  the fixture runs here too
+from test_what_a_command_takes import UNMEASURED, _node, both  # noqa: F401  the fixture runs here too
 
 STRICT_W = "http://purl.oclc.org/ooxml/wordprocessingml/main"
 TRANSITIONAL_W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -252,5 +252,5 @@ def test_forty_thousand_fonts_and_thirty_thousand_parts_are_read_in_seconds(tmp_
     (tmp_path / "parts.docx").write_bytes(pack(replaced(parts, "word/document.xml", "<w:cs/>", "", 1)))
     for args in (["check", "fonts.docx"], ["repair", "parts.docx", "out.docx"]):
         started = time.monotonic()
-        both(args, tmp_path)
+        both(args, tmp_path, env=UNMEASURED)
         assert time.monotonic() - started < 30, args  # both runtimes; each took minutes before

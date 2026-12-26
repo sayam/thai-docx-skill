@@ -27,7 +27,7 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from docx_fixture import REVISION, RUN_PROPS, good, pack, replaced, run
-from test_what_a_command_takes import JS, PY, _node, both  # noqa: F401  the fixture runs here too
+from test_what_a_command_takes import JS, PY, UNMEASURED, _node, both  # noqa: F401  the fixture runs here too
 from thai_docx import repair as rp
 from thai_docx.check import check
 
@@ -286,7 +286,7 @@ def test_putting_properties_in_order_takes_time_in_proportion_to_the_part(tmp_pa
         body(tmp_path, f'<w:r><w:rPr>{REVISION}<w:cs/></w:rPr><w:t xml:space="preserve">ไทย</w:t></w:r>' * n)
         (tmp_path / "out.docx").unlink(missing_ok=True)
         began = time.monotonic()
-        code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+        code, result = both(["repair", "in.docx", "out.docx"], tmp_path, env=UNMEASURED)
         took[n] = time.monotonic() - began
         assert result["ok"] and result["repaired"].get("order") == n, result
     assert took[10000] / took[2500] < 8, took
