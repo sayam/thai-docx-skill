@@ -893,6 +893,10 @@ def repair(in_path: str, out_path: str, font: str | None = None, thai_language: 
         had[key] = had.get(key, 0) - 1
         if had[key] < 0:
             made.append(f)
+    # two runs side by side are never the repair's own — a cut leaves none alike — so two it left the
+    # same, by a mark or a twin one of them lacked or a w:noProof it had, are a split word the file came with
+    alike = [f for f in made if f["code"] == "4"]
+    made = [f for f in made if f["code"] != "4"]
     if made:
         result["error"] = MADE_WORSE + " (" + made[0]["code"] + " in " + str(made[0].get("part")) + "); nothing was written"
         return result
@@ -919,7 +923,9 @@ def repair(in_path: str, out_path: str, font: str | None = None, thai_language: 
     # in repair.md only, Haiku left it out three runs of three (the review of 0.3.0, E-03)
     reflow = [{"code": "layout", "message": "compatibility mode 15 reflows the document: page breaks can move"
                " — say so before the file is sent to anyone"}] if repaired.get("1") else []
-    warnings = reflow + ([chosen] if chosen else []) + left + after.warnings
+    split = [{"code": "split-word", "message": "runs side by side that the repair left the same, " + str(len(alike)) + " in all: a word"
+              " split across them was split in the file as it came, and repair joins no runs (finding 4)"}] if alike else []
+    warnings = reflow + ([chosen] if chosen else []) + left + split + after.warnings
     if marked:
         warnings = warnings + [{"code": "thai-language", "message":
                                 'the Thai complex-script language w:bidi="th-TH" was written into '

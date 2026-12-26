@@ -4567,3 +4567,25 @@
     - tests/test_js_parity.py::test_check_decides_each_named_rule_the_same
   holds:
     - V36-02
+
+- id: repair-refuses-two-runs-it-left-alike
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    made = [f for f in made if f["code"] != "4"]
+  replace: |-
+    made = list(made)
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_two_runs_a_repair_leaves_alike_are_reported_not_refused
+  holds:
+    - V36-03
+
+- id: javascript-repair-refuses-two-runs-it-left-alike
+  file: js/90-entry.js
+  find: |-
+    made = made.filter((f) => f.code !== "4");
+  replace: |-
+    made = made.filter((f) => f.code !== "0");
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_two_runs_a_repair_leaves_alike_are_reported_not_refused
+  holds:
+    - V36-03

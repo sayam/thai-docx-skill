@@ -25,7 +25,9 @@ answer: give a name that is not taken.
 | `order` | puts a paragraph's, a section's, a table's, a row's, a cell's, a style's, a numbering level's and the settings' properties back in the order the schema fixes; in a run's or a paragraph mark's it moves only `w:rPrChange` to the end, and leaves the rest in the order they came |
 
 Findings `4` (a word split across two runs) and `invisible` are **reported and left**, in
-`remaining`. A file whose only findings are those is not written at all, unless a run whose text is not complex script carries the mark: that is no finding to `check`, but `repair` takes it off (`unmarked`) and writes the file — so a file `check` passes can come back rewritten, a file built with `--force-cs-whole-doc` among them. An invisible character
+`remaining`. Two runs side by side that differed only by what it repaired — a mark or a twin one
+of them lacked, a `<w:noProof/>` it had — are the same afterwards, and finding `4` where `check` gave
+none: a `split-word` warning says how many. A file whose only findings are those is not written at all, unless a run whose text is not complex script carries the mark: that is no finding to `check`, but `repair` takes it off (`unmarked`) and writes the file — so a file `check` passes can come back rewritten, a file built with `--force-cs-whole-doc` among them. An invisible character
 inside a word is never a place to cut a run.
 
 A run is cut only in its plain shape: its properties, then one `w:t` holding text. Each piece

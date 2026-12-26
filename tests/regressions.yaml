@@ -2641,3 +2641,10 @@
   test:
     - tests/test_check.py::test_a_declarations_version_is_one_and_a_number
     - tests/test_js_parity.py::test_check_decides_each_named_rule_the_same
+
+- id: V36-03
+  what: "repair of a run without the mark, or a twin, beside one that has it left the two the same, finding 4, and was refused with exit 1, a defect, so a file this skill built with one run added by python-docx was not repaired"
+  class: C1
+  found_by: planted-input
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_two_runs_a_repair_leaves_alike_are_reported_not_refused

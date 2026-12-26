@@ -835,6 +835,12 @@ before two applications were read; the exception and what is owed are in
   refused by the Python that read it, and always read by the JavaScript (ADR 0044;
   `tests/test_check.py::test_a_declarations_version_is_one_and_a_number`,
   `tests/test_js_parity.py::test_check_decides_each_named_rule_the_same`).
+- `repair` writes a file in which a run it marks becomes the same as the run beside it. A run that
+  python-docx adds to a paragraph has no mark, the run beside it has, and marked too the two are
+  finding `4`, which the file did not have: it was refused with exit 1, "a defect", so the commonest
+  file there is to repair was not repaired. The finding is in `remaining`, as `SKILL.md` says of a
+  split word, and a `split-word` warning says how many
+  (`tests/test_repair_reads_xml_as_xml.py::test_two_runs_a_repair_leaves_alike_are_reported_not_refused`).
 
 ### Security
 

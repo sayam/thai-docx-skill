@@ -8880,12 +8880,15 @@ function nodeRepair(argv) {
   const after = checkBytes(out, outPath);
   const had = new Map();
   for (const f of before.findings) had.set(f.code + "\u0000" + f.part, (had.get(f.code + "\u0000" + f.part) || 0) + 1);
-  const made = [];
+  let made = [];
   for (const f of after.findings) {
     const key = f.code + "\u0000" + f.part;
     had.set(key, (had.get(key) || 0) - 1);
     if (had.get(key) < 0) made.push(f);
   }
+  // two runs side by side that it left the same are a split word the file came with (repair.py says why)
+  const alikeNow = made.filter((f) => f.code === "4").length;
+  made = made.filter((f) => f.code !== "4");
   if (made.length) {
     result.error = MADE_WORSE + " (" + made[0].code + " in " + made[0].part + "); nothing was written";
     process.stdout.write(pyDumps(result) + "\n");
@@ -8928,7 +8931,9 @@ function nodeRepair(argv) {
   // what the user must hear before sending the file on (repair.py says why: E-03)
   const reflow = repaired["1"] ? [{ code: "layout", message: "compatibility mode 15 reflows the document: page breaks can move" +
     " — say so before the file is sent to anyone" }] : [];
-  let warnings = reflow.concat(chosen ? [chosen] : [], left, after.warnings);
+  const split = alikeNow ? [{ code: "split-word", message: "runs side by side that the repair left the same, " + alikeNow + " in all: a word" +
+    " split across them was split in the file as it came, and repair joins no runs (finding 4)" }] : [];
+  let warnings = reflow.concat(chosen ? [chosen] : [], left, split, after.warnings);
   if (marked) {
     warnings = warnings.concat([{ code: "thai-language", message:
       'the Thai complex-script language w:bidi="th-TH" was written into ' + marked +
