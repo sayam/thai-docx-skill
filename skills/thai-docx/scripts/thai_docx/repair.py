@@ -897,6 +897,10 @@ def repair(in_path: str, out_path: str, font: str | None = None, thai_language: 
     # same, by a mark or a twin one of them lacked or a w:noProof it had, are a split word the file came with
     alike = [f for f in made if f["code"] == "4"]
     made = [f for f in made if f["code"] != "4"]
+    # a run cut between two characters nobody sees is two runs that each hold one: in a part that
+    # had one they are the file's, for the text is compared below
+    unseen = {f.get("part") for f in before.findings if f["code"] == "invisible"}
+    made = [f for f in made if f["code"] != "invisible" or f.get("part") not in unseen]
     if made:
         result["error"] = MADE_WORSE + " (" + made[0]["code"] + " in " + str(made[0].get("part")) + "); nothing was written"
         return result

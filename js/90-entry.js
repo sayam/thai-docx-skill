@@ -445,6 +445,9 @@ function nodeRepair(argv) {
   // two runs side by side that it left the same are a split word the file came with (repair.py says why)
   const alikeNow = made.filter((f) => f.code === "4").length;
   made = made.filter((f) => f.code !== "4");
+  // a run cut between two characters nobody sees is two runs that each hold one
+  const unseen = new Set(before.findings.filter((f) => f.code === "invisible").map((f) => f.part));
+  made = made.filter((f) => f.code !== "invisible" || !unseen.has(f.part));
   if (made.length) {
     result.error = MADE_WORSE + " (" + made[0].code + " in " + made[0].part + "); nothing was written";
     process.stdout.write(pyDumps(result) + "\n");

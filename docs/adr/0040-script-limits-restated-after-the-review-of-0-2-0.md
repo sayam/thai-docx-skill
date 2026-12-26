@@ -169,7 +169,10 @@ unchanged.
    > them lacked, a `<w:noProof/>` it had — are the same once it is written, finding `4`: a word
    > split in the file as it came, for no cut leaves two runs alike. It is reported in `remaining`,
    > with a `split-word` warning, and is not a fault the repair made. A run that python-docx adds to
-   > a paragraph this skill built is that case, and was refused as a defect.
+   > a paragraph this skill built is that case, and was refused as a defect. So was a run cut
+   > between two characters nobody sees, one `invisible` before and one for each piece after: in a
+   > part that had one they are the file's own, for the text is compared character by character. In
+   > a part that had none, one is the repair's, and nothing is written.
 
    > **Later (2026-09-27, the review of 0.3.0):** the caps counted bytes only, and 100 KB of zip
    > held 13 million empty elements under all of them, which ran Node out of memory with no JSON.

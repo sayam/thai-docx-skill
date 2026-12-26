@@ -4589,3 +4589,47 @@
     - tests/test_repair_reads_xml_as_xml.py::test_two_runs_a_repair_leaves_alike_are_reported_not_refused
   holds:
     - V36-03
+
+- id: repair-refuses-a-run-it-cut-between-two-invisibles
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    made = [f for f in made if f["code"] != "invisible" or f.get("part") not in unseen]
+  replace: |-
+    made = list(made)
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_run_cut_between_two_characters_nobody_sees_is_written
+  holds:
+    - V36-04
+
+- id: repair-takes-an-invisible-of-its-own-for-the-files
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    made = [f for f in made if f["code"] != "invisible" or f.get("part") not in unseen]
+  replace: |-
+    made = [f for f in made if f["code"] != "invisible"]
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_character_nobody_sees_that_a_repair_puts_in_writes_nothing
+  holds:
+    - V36-04
+
+- id: javascript-repair-refuses-a-run-it-cut-between-two-invisibles
+  file: js/90-entry.js
+  find: |-
+    made = made.filter((f) => f.code !== "invisible" || !unseen.has(f.part));
+  replace: |-
+    made = made.slice();
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_run_cut_between_two_characters_nobody_sees_is_written
+  holds:
+    - V36-04
+
+- id: javascript-repair-takes-an-invisible-of-its-own-for-the-files
+  file: js/90-entry.js
+  find: |-
+    made = made.filter((f) => f.code !== "invisible" || !unseen.has(f.part));
+  replace: |-
+    made = made.filter((f) => f.code !== "invisible");
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_a_character_nobody_sees_that_a_repair_puts_in_writes_nothing
+  holds:
+    - V36-04
