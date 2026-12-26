@@ -194,7 +194,7 @@
     173,
        173
   replace: |-
-    173,
+    172,
        172
   test:
     - tests/test_build_writes_what_it_was_given.py::test_every_format_character_and_noncharacter_is_refused_by_name
