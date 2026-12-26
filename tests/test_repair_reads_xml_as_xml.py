@@ -20,13 +20,13 @@ from __future__ import annotations
 import io
 import re
 import subprocess
-import time
 import zipfile
 from xml.etree import ElementTree as ET
 
 import pytest
 
 from docx_fixture import REVISION, RUN_PROPS, good, pack, replaced, run
+from growth import in_proportion, python_in_proportion
 from test_what_a_command_takes import JS, PY, UNMEASURED, _node, both  # noqa: F401  the fixture runs here too
 from thai_docx import repair as rp
 from thai_docx.check import check
@@ -361,28 +361,19 @@ def test_a_picture_is_left_byte_for_byte_whatever_its_bytes_spell(tmp_path):
 
 def test_putting_properties_in_order_takes_time_in_proportion_to_the_part(tmp_path):
     """Once the whole part was copied at every element put right: twenty seconds for nine
-    kilobytes, and far longer for a real document. Four times the runs takes about four times
-    as long, measured as a ratio: a fixed 30 seconds for 20,000 runs failed on a slower machine
-    at 31 (the reviews of 0.3.1), and a part copied at each element would take sixteen times."""
-    took = {}
-    for n in (2500, 10000):
-        body(tmp_path, f'<w:r><w:rPr>{REVISION}<w:cs/></w:rPr><w:t xml:space="preserve">ไทย</w:t></w:r>' * n)
-        (tmp_path / "out.docx").unlink(missing_ok=True)
-        began = time.monotonic()
-        code, result = both(["repair", "in.docx", "out.docx"], tmp_path, env=UNMEASURED)
-        took[n] = time.monotonic() - began
-        assert result["ok"] and result["repaired"].get("order") == n, result
-    assert took[10000] / took[2500] < 8, took
-    # the walk itself, where no start-up or check hides it: a copy of the part at every element
-    # put right took this ratio from 3 to 15
+    kilobytes, and far longer for a real document. A fixed 30 seconds for 20,000 runs failed on a
+    slower machine at 31 (the reviews of 0.3.1), so it is held by how the time grows."""
+    def unordered(n: int) -> bytes:
+        return body(tmp_path, f'<w:r><w:rPr>{REVISION}<w:cs/></w:rPr><w:t xml:space="preserve">ไทย</w:t></w:r>' * n).read_bytes()
+    unordered(1000)
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert result["ok"] and result["repaired"].get("order") == 1000, result
+    # the walk itself, where no check hides it, then all of a repair
     from thai_docx import ooxml
-    walked = {}
-    for n in (5000, 20000):
-        xml = b"<w:body>" + f'<w:r><w:rPr>{REVISION}<w:cs/></w:rPr><w:t>x</w:t></w:r>'.encode() * n + b"</w:body>"
-        began = time.perf_counter()
-        assert rp.reorder(xml, b"w:rPr", ooxml.RPR_ORDER)[1] == n
-        walked[n] = time.perf_counter() - began
-    assert walked[20000] / walked[5000] < 8, walked
+    part = f'<w:r><w:rPr>{REVISION}<w:cs/></w:rPr><w:t>x</w:t></w:r>'.encode()
+    python_in_proportion(lambda xml: rp.reorder(xml, b"w:rPr", ooxml.RPR_ORDER), lambda n: b"<w:body>" + part * n + b"</w:body>",
+                         5000, "the walk")
+    in_proportion("repair", unordered, 500, "runs out of order", javascript=1000)
 
 
 # --- what a list of properties holds, a repair writes back ----------------------------------------
@@ -673,17 +664,11 @@ def test_what_repair_asks_of_a_part_it_leaves_it_asks_once(tmp_path, monkeypatch
 def test_code_whose_proofing_is_off_is_told_from_text_in_one_walk():
     """Whether a `<w:noProof/>` stands on code was asked of every run of code there is, for each: 8,000
     runs, a document of 4.5 KB, took Python 15 seconds (outside review, 2026-12-25)."""
-    code = '<w:r><w:rPr><w:noProof/></w:rPr><w:t>x</w:t></w:r>'
-    took = {}
-    for n in (2000, 8000):
-        xml = ("<w:p>" + code * n + "<w:pPr><w:rPr><w:noProof/></w:rPr></w:pPr>" + code + "</w:p>").encode()
-        took[n] = float("inf")
-        for _ in range(3):
-            began = time.process_time()
-            done = rp.remove_no_proof(xml)
-            took[n] = min(took[n], time.process_time() - began)
-            assert done == (xml.replace(b"<w:pPr><w:rPr><w:noProof/>", b"<w:pPr><w:rPr>"), 1)
-    assert took[8000] / took[2000] < 8, took  # four times the runs: about four where one walk tells, fifteen where each asked
+    def code(n: int) -> bytes:
+        run = '<w:r><w:rPr><w:noProof/></w:rPr><w:t>x</w:t></w:r>'
+        return ("<w:p>" + run * n + "<w:pPr><w:rPr><w:noProof/></w:rPr></w:pPr>" + run + "</w:p>").encode()
+    assert rp.remove_no_proof(code(2000)) == (code(2000).replace(b"<w:pPr><w:rPr><w:noProof/>", b"<w:pPr><w:rPr>"), 1)
+    python_in_proportion(rp.remove_no_proof, code, 2000, "runs of code")
 
 
 # --- the guards, shown on planted repairs --------------------------------------------------------

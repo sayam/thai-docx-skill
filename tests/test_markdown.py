@@ -6,8 +6,6 @@ on everything outside it. Uses the parser directly; the build tests cover the XM
 
 from __future__ import annotations
 
-import time
-
 import pytest
 
 from growth import in_proportion, python_in_proportion
@@ -287,20 +285,14 @@ def test_an_html_opener_is_text_where_nothing_closes_it(text, read):
 def test_html_openers_that_nothing_closes_are_read_in_a_moment():
     """`<!--`, `<?`, `<!DOCTYPE` or `<![CDATA[` with nothing after it to close it was read on to
     the end of the paragraph, and read on again from every one of them: 80 KB of `<!--` took 47 s
-    to build. Held by how the time grows, not by a ceiling, and on the inline parser alone, where
-    nothing else hides it: four times the input may take eight times as long, with a quarter
-    of a second to spare; read on from every opener it takes sixteen. The time is the
-    processor's, which other work on the machine does not make longer."""
-    def read(opener: str, n: int) -> float:
+    to build. Asked of the inline parser alone, where nothing else hides it."""
+    def paragraph(text: str) -> md.Node:
         block = md.Node("paragraph", 1)
-        block.string_content = "x " + opener * n
-        began = time.process_time()
-        md.InlineParser(md.BlockParser(), 1).parse(block)
-        return time.process_time() - began
+        block.string_content = text
+        return block
     for opener, n in (("<!--", 2500), ("<?", 4000), ("<!DOCTYPE html ", 4500), ("<![CDATA[", 2000)):
-        # the smaller input three times, and its best time: one slow turn is not the reading
-        small, large = min(read(opener, n) for _ in range(3)), read(opener, 4 * n)
-        assert large < 8 * small + 0.25, (opener, n, small, large)
+        python_in_proportion(lambda block: md.InlineParser(md.BlockParser(), 1).parse(block),
+                             lambda n, opener=opener: paragraph("x " + opener * n), n, opener)
 
 
 # a text with a bare address in it, and what is made a link, as cmark-gfm makes it

@@ -18,11 +18,11 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 
 import pytest
 
 import parity
+from growth import javascript_in_proportion
 from test_build import CODE_MEASURED, LONG_CODE, OVERFULL, REGISTER, TWO_SHORT, WORDS_MEASURED
 from test_markdown import (FENCES, HTML_OPENERS, LINKS_ON_PICTURES, LINKS_TO_ONE_ADDRESS, NUMBERED_UNDER_TEXT, REFUSED_BY_NAME,
                            WHERE_A_REFERENCE_IS_READ, fenced, titles_of)
@@ -613,21 +613,9 @@ def test_the_warnings_on_the_widths_of_a_table_are_the_same():
 def test_html_openers_that_nothing_closes_are_read_in_a_moment_by_the_javascript():
     """The JavaScript read on to the end of the paragraph from every `<!--`, `<?`, `<!a` or
     `<![CDATA[` that nothing closes, as the Python did (tests/test_markdown.py holds the Python):
-    80 KB of `<!--` took Node 3 s, and four times as much sixteen times as long. Held by how the
-    time grows, on the reading alone: four times the input is read within eight times the time
-    and a second, or it is stopped there."""
-    def read(opener: str, n: int, within: float | None = None) -> float:
-        request = json.dumps({"op": "ast", "texts": ["x " + opener * n + "\n"]})
-        began = time.monotonic()
-        done = subprocess.run(["node", str(parity.PARITY_JS)], input=request, capture_output=True, text=True, timeout=within)
-        assert done.returncode == 0 and "blocks" in json.loads(done.stdout)[0], done.stderr[-600:]
-        return time.monotonic() - began
-    for opener, n in (("<!--", 16000), ("<?", 24000), ("<!a", 10000), ("<![CDATA[", 16000)):
-        small = min(read(opener, n) for _ in range(2))  # its best time: one slow start is not the reading
-        try:
-            read(opener, 4 * n, within=8 * small + 1)
-        except subprocess.TimeoutExpired:
-            pytest.fail(f"{n} of {opener} were read in {small:.2f} s, and four times as many not in {8 * small + 1:.2f} s")
+    80 KB of `<!--` took Node 3 s, and four times as much sixteen times as long."""
+    for opener, n in (("<!--", 8000), ("<?", 12000), ("<!a", 6000), ("<![CDATA[", 8000)):
+        javascript_in_proportion("parse", lambda n, opener=opener: "x " + opener * n + "\n", n, opener)
 
 
 def test_html_openers_and_what_closes_them_are_read_the_same():

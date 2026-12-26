@@ -19,23 +19,44 @@ import concurrent.futures
 import gc
 import io
 import json
+import math
 import pathlib
 import subprocess
 import sys
+import tempfile
 import time
 
 from thai_docx import build as build_mod
 from thai_docx import check as check_mod
 from thai_docx import markdown as md
+from thai_docx import repair as repair_mod
 
 BUNDLE = pathlib.Path(__file__).resolve().parent.parent / "skills" / "thai-docx" / "scripts" / "thai_docx.js"
+
+
+def _repair(package: bytes) -> None:
+    with tempfile.TemporaryDirectory() as at:
+        given, out = pathlib.Path(at, "in.docx"), pathlib.Path(at, "out.docx")
+        given.write_bytes(package)
+        assert repair_mod.repair(str(given), str(out))["ok"]
+
+
 PYTHON = {"check": lambda package: check_mod.check(io.BytesIO(package)), "parse": md.parse,
+          "repair": _repair,
           "build": lambda text: build_mod.build_text(text, dict(build_mod.DEFAULTS), None),
           "build --thai-language": lambda text: build_mod.build_text(text, dict(build_mod.DEFAULTS, thai_language=True), None)}
 JAVASCRIPT = """
 const api = require(process.argv[1]);
-const { op, inputs } = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const fs = require("fs");
+const { op, inputs } = JSON.parse(fs.readFileSync(0, "utf8"));
+const say = process.stdout.write.bind(process.stdout);
+let answer;
+process.stdout.write = (text) => { answer = text; return true; }; // a command prints its answer; what this prints is the times
 const read = { check: (b64) => { const b = new Uint8Array(Buffer.from(b64, "base64")); return () => api.checkDocument(b); },
+  repair: (b64) => { fs.writeFileSync("in" + b64.length, Buffer.from(b64, "base64")); return () => {
+    fs.rmSync("out", { force: true });
+    api.cliMain(["repair", "in" + b64.length, "out"]);
+    if (!JSON.parse(answer).ok) throw new Error(answer); }; },
   parse: (text) => () => api.parseMarkdown(text),
   build: (text) => () => api.buildDocument(text, op.split(" ").slice(1), {}) }[op.split(" ")[0]];
 const each = inputs.map(([input, turns]) => ({ once: read(input), turns, best: Infinity }));
@@ -50,7 +71,7 @@ for (let i = 0; each.some((one) => i < one.turns); i++) {
     one.best = Math.min(one.best, (spent.user + spent.system) / 1e6);
   }
 }
-process.stdout.write(JSON.stringify(each.map((one) => one.best)));
+say(JSON.stringify(each.map((one) => one.best)));
 """
 
 
@@ -72,24 +93,33 @@ def _spent(read, given) -> float:
         gc.enable()
 
 
-def _python(op: str, given, turns: int) -> float:
-    return min(_spent(PYTHON[op], given) for _ in range(turns))
+def _python(read, inputs: list[tuple]) -> list[float]:
+    """The best time of each of `inputs`, what makes it and how many times it is read. They take turns, as
+    in the JavaScript: a machine slow for a while is slow for each, not for all the turns of the smaller,
+    which would hide how much longer the larger takes. It is made for each turn: a reading may use it up."""
+    best = [math.inf] * len(inputs)
+    for turn in range(max(turns for _, turns in inputs)):
+        for at, (make, turns) in enumerate(inputs):
+            if turn < turns:
+                best[at] = min(best[at], _spent(read, make()))
+    return best
 
 
 def _javascript(op: str, inputs: list[tuple]) -> list[float]:
-    request = json.dumps({"op": op, "inputs": [[base64.b64encode(g).decode() if op == "check" else g, turns] for g, turns in inputs]})
+    request = json.dumps({"op": op, "inputs": [[base64.b64encode(g).decode() if isinstance(g, bytes) else g, turns] for g, turns in inputs]})
     # one thread: the time is the whole process's, and what Node clears and compiles beside the reading is not the reading
-    done = subprocess.run(["node", "--single-threaded", "-e", JAVASCRIPT, str(BUNDLE)], input=request, capture_output=True, text=True,
-                          timeout=600)
+    with tempfile.TemporaryDirectory() as at:
+        done = subprocess.run(["node", "--single-threaded", "-e", JAVASCRIPT, str(BUNDLE)], input=request, capture_output=True, text=True,
+                              timeout=600, cwd=at)
     assert done.returncode == 0, done.stderr[-2000:]
     return json.loads(done.stdout)
 
 
 def seconds(op: str, inputs: list[tuple]):
     """(implementation, the processor's seconds each of `inputs` takes it), one implementation after
-    the other. An input is a package `check` reads, or a text `parse` or `build` reads, and how many
+    the other. An input is a package `check` or `repair` reads, or a text `parse` or `build` reads, and how many
     times it is read: its best time is taken, because one slow turn is not the reading."""
-    yield "python", [_python(op, *given) for given in inputs]
+    yield "python", _python(PYTHON[op], [(lambda given=given: given, turns) for given, turns in inputs])
     yield "javascript", _javascript(op, inputs)
 
 
@@ -109,14 +139,16 @@ def _told(spent, size: int, *what: str) -> None:
 def in_proportion(op: str, make, n: int, what: str = "", javascript: int | None = None) -> None:
     """`make(n)` and `make(4 * n)` take each implementation a time in proportion to their size.
     `javascript` is the size for the JavaScript where it needs a larger one for a spot to show."""
-    def inputs(size: int) -> list[tuple]:
-        return [(make(size), 3), (make(4 * size), 2)]
-    _told(lambda size: [_python(op, *given) for given in inputs(size)], n, what, "python")
-    _told(lambda size: _javascript(op, inputs(size)), javascript or n, what, "javascript")
+    python_in_proportion(PYTHON[op], make, n, what, "python")
+    javascript_in_proportion(op, make, javascript or n, what)
 
 
-def python_in_proportion(read, make, n: int, what: str) -> None:
+def javascript_in_proportion(op: str, make, n: int, what: str = "") -> None:
+    """in_proportion for the JavaScript by itself, where the Python is asked of a step of its own."""
+    _told(lambda size: _javascript(op, [(make(size), 3), (make(4 * size), 2)]), n, what, "javascript")
+
+
+def python_in_proportion(read, make, n: int, *what: str) -> None:
     """in_proportion for one step of the Python by itself, which its other steps would hide: `read`
     of what `make` makes at a size and at four times that size."""
-    # what is read is made again for each turn: a reading may use it up
-    _told(lambda size: [min(_spent(read, make(of)) for _ in range(turns)) for of, turns in ((size, 3), (4 * size, 2))], n, what)
+    _told(lambda size: _python(read, [(lambda: make(size), 3), (lambda: make(4 * size), 2)]), n, *what)

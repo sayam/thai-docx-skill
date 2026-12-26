@@ -17,14 +17,13 @@ from __future__ import annotations
 import re
 import struct
 import subprocess
-import time
 import zipfile
 import zlib
 
 import pytest
 
 from docx_fixture import good, pack, replaced
-from growth import python_in_proportion, seconds
+from growth import in_proportion, python_in_proportion, seconds
 from test_what_a_command_takes import JS, PY, _node, both  # noqa: F401  the fixture runs here too
 
 
@@ -86,19 +85,11 @@ def test_a_link_target_is_a_uri_and_its_text_is_unchanged(tmp_path):
     assert "a b" in texts(tmp_path / "out.docx") and "ไทย" in texts(tmp_path / "out.docx")
 
 
-def test_two_thousand_open_links_are_read_in_a_moment(tmp_path):
+def test_two_thousand_open_links_are_read_in_a_moment():
     """Open link destinations were read in quadratic time. Held by how the time grows, not by a
     fixed ceiling: under coverage, on a loaded machine, 8,000 of them came within 3 % of the 10 s
-    that ceiling allowed (the review of 0.3.0, F-04). Four times the input may take eight times
-    as long, with a second to spare; a quadratic reading takes sixteen."""
-    def timed(n: int) -> float:
-        (tmp_path / "in.md").write_text("[a](" * n + "\n", encoding="utf-8")
-        began = time.monotonic()
-        code, result = both(["build", "in.md", "out.docx"], tmp_path)
-        assert code == 0, result
-        return time.monotonic() - began
-    small, large = timed(4000), timed(16000)
-    assert large < 8 * small + 1, (small, large)
+    that ceiling allowed (the review of 0.3.0, F-04)."""
+    in_proportion("build", lambda n: "[a](" * n + "\n", 2000, "open links")
 
 
 # --- what no document can hold ----------------------------------------------------------------------

@@ -23,6 +23,7 @@ import zipfile
 import pytest
 
 from docx_fixture import good, pack, replaced
+from growth import in_proportion
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -1496,58 +1497,16 @@ def test_repair_adds_to_an_element_that_closes_with_an_end_tag(tmp_path):
         assert written in xml, (name, xml[:2000])
 
 
-# the JavaScript check timed in one process, best of three after one to warm it: how long each
-# document takes, one line of seconds per document
-TIME_JS_CHECK = """
-const api = require(process.argv[1]);
-const fs = require("fs");
-for (const file of process.argv.slice(2)) {
-  const bytes = new Uint8Array(fs.readFileSync(file));
-  api.checkDocument(bytes);
-  let best = Infinity;
-  for (let i = 0; i < 3; i++) {
-    const began = process.hrtime.bigint();
-    api.checkDocument(bytes);
-    best = Math.min(best, Number(process.hrtime.bigint() - began) / 1e9);
-  }
-  process.stdout.write(best + "\\n");
-}
-"""
-
-
-def test_check_reads_runs_nested_in_runs_in_a_moment(tmp_path):
+def test_check_reads_runs_nested_in_runs_in_a_moment():
     """Each run read the text of every run inside it, so four thousand runs nested in each other
     took 43 seconds in Python and 6 in JavaScript. A run's text is its own w:t now. A ceiling of
-    10 seconds on both let the JavaScript one back in (the review of 0.3.1, A-06): four times the
-    runs must now take less than eight times as long in each, where reading every run inside
-    each run takes sixteen. Each is timed in its own process, without the time it takes to start."""
-    import io
-    import time
-
-    from thai_docx import check as check_mod
-
+    10 seconds on both let the JavaScript one back in (the review of 0.3.1, A-06), so it is held by
+    how the time grows."""
     def nested(n: int) -> bytes:
         runs = "<w:r><w:rPr><w:cs/></w:rPr>" * n + '<w:t xml:space="preserve">ไทย</w:t>' + "</w:r>" * n
         return pack(replaced(good(), "word/document.xml", "<w:body>", "<w:body><w:p>" + runs + "</w:p>"))
 
-    docs = {n: nested(n) for n in (1000, 4000)}
-    took = {}
-    for n, data in docs.items():
-        check_mod.check(io.BytesIO(data))
-        best = float("inf")
-        for _ in range(3):
-            began = time.perf_counter()
-            check_mod.check(io.BytesIO(data))
-            best = min(best, time.perf_counter() - began)
-        took[n] = best
-    assert took[4000] / took[1000] < 8, ("python", took)
-    for n, data in docs.items():
-        (tmp_path / (str(n) + ".docx")).write_bytes(data)
-    done = subprocess.run(["node", "-e", TIME_JS_CHECK, JS[1]] + [str(tmp_path / (str(n) + ".docx")) for n in docs],
-                          capture_output=True, text=True, timeout=120)
-    assert done.returncode == 0, done.stderr
-    js = dict(zip(docs, (float(s) for s in done.stdout.split()), strict=True))
-    assert js[4000] / js[1000] < 8, ("javascript", js)
+    in_proportion("check", nested, 750, "runs in runs")
 
 
 def test_what_the_file_says_is_shown_as_a_name_not_as_a_sentence(tmp_path):
