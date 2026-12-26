@@ -3999,9 +3999,9 @@
 - id: check-lets-the-declaration-choose-the-encoding
   file: skills/thai-docx/scripts/thai_docx/check.py
   find: |-
-    return ET.fromstring(data.decode("utf-8"))
+    parser.feed(text)
   replace: |-
-    return ET.fromstring(data)
+    parser.feed(data)
   test:
     - tests/test_js_parity.py::test_check_decides_each_named_rule_the_same
   holds:
@@ -4479,3 +4479,91 @@
     - tests/test_credit_lines.py::test_a_long_link_and_many_open_credits_are_read_in_linear_time
   holds:
     - V35-133
+
+- id: a-name-is-what-the-expat-that-reads-takes
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    if OTHER_VERSION.match(text) or not all(_is_name(name.rpartition("}")[2]) for name in tree.names):
+  replace: |-
+    if OTHER_VERSION.match(text):
+  test:
+    - tests/test_check.py::test_a_name_is_judged_by_the_table_whatever_expat_takes
+  holds:
+    - V36-01
+
+- id: a-prefix-is-not-asked-of-the-table
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+            self.names.add(prefix)
+  replace: |-
+            self.prefix = prefix
+  test:
+    - tests/test_check.py::test_a_name_is_judged_by_the_table_whatever_expat_takes
+  holds:
+    - V36-01
+
+- id: an-instructions-target-is-not-asked-of-the-table
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+            self.names.add(target)
+  replace: |-
+            self.target = target
+  test:
+    - tests/test_check.py::test_a_name_is_judged_by_the_table_whatever_expat_takes
+  holds:
+    - V36-01
+
+- id: an-attributes-name-is-not-asked-of-the-table
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+            tree.names.update(el.attrib)
+  replace: |-
+            tree.names.update(())
+  test:
+    - tests/test_check.py::test_a_name_is_judged_by_the_table_whatever_expat_takes
+  holds:
+    - V36-01
+
+- id: a-name-may-open-with-what-only-goes-on-in-one
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    NAME.append(re.compile(start + char + "*"))
+  replace: |-
+    NAME.append(re.compile(char + "+"))
+  test:
+    - tests/test_check.py::test_the_table_holds_the_names_xml_had_before_its_fifth_edition
+  holds:
+    - V36-01
+
+- id: the-table-is-widened-to-the-fifth-edition
+  file: skills/thai-docx/assets/xml-names.json
+  find: |-
+    [3585,3630],[3632,3642]
+  replace: |-
+    [3585,3642]
+  test:
+    - tests/test_check.py::test_the_table_holds_the_names_xml_had_before_its_fifth_edition
+  holds:
+    - V36-01
+
+- id: an-xml-declaration-of-any-version-is-read
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    (?!1\\.[0-9]+[\"'])")
+  replace: |-
+    (?!)")
+  test:
+    - tests/test_check.py::test_a_declarations_version_is_one_and_a_number
+  holds:
+    - V36-02
+
+- id: javascript-an-xml-declaration-of-any-version-is-read
+  file: js/20-xml.js
+  find: |-
+    ("1\.[0-9]+"|'1\.[0-9]+')
+  replace: |-
+    ("[A-Za-z0-9._-]*"|'[A-Za-z0-9._-]*')
+  test:
+    - tests/test_js_parity.py::test_check_decides_each_named_rule_the_same
+  holds:
+    - V36-02

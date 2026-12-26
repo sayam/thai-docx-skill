@@ -5,7 +5,7 @@
 # id        the finding's name in the review that found it; V3- marks the review of 0.3.0,
 #           whose names repeat those of the review of 0.2.0; AU3- the documentation audit of 0.3.0;
 #           V31- the reviews of 0.3.1, numbered as they were triaged; V32- found while making 0.3.2;
-#           V33- found while making 0.3.3; V34- the review of 0.3.3, fixed in 0.3.4
+#           V33- found while making 0.3.3; V34- the review of 0.3.3, fixed in 0.3.4; V36- found while making 0.3.6
 # what      the fault, as a user or an agent met it
 # class     how it is held (comma-separated): C0 the wrong path no longer exists (one reader, one escape point);
 #           C1 a test that fails when it returns; C2 a rule a person or a model reads — only
@@ -2623,3 +2623,21 @@
   found_by: outside-review
   test:
     - tests/test_credit_lines.py::test_a_long_link_and_many_open_credits_are_read_in_linear_time
+
+- id: V36-01
+  what: "a part with a name of XML 1.0's fifth edition, `<w:aฯ/>`, was read by a Python that carries expat 2.11.0 and refused by every other and by the JavaScript"
+  class: C0, C1
+  found_by: parity
+  test:
+    - tests/test_check.py::test_a_name_is_judged_by_the_table_whatever_expat_takes
+    - tests/test_check.py::test_the_table_holds_the_names_xml_had_before_its_fifth_edition
+    - tests/test_check.py::test_an_expat_that_refuses_a_name_of_the_table_is_told
+    - tests/test_js_parity.py::test_check_decides_each_named_rule_the_same
+
+- id: V36-02
+  what: "an XML declaration of a version other than 1 and a number, `version=\"2.0\"`, was refused by a Python that carries expat 2.8.5 or later and read by every other and by the JavaScript"
+  class: C1
+  found_by: parity
+  test:
+    - tests/test_check.py::test_a_declarations_version_is_one_and_a_number
+    - tests/test_js_parity.py::test_check_decides_each_named_rule_the_same

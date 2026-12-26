@@ -87,9 +87,14 @@ def test_a_difference_between_the_two_is_named_and_not_written_out():
 
 
 def test_bundle_is_built_from_the_committed_sources():
-    for tool in ("bundle_js.py", "measure_xml_names.py"):
-        done = subprocess.run([sys.executable, str(ROOT / "tools" / tool), "--check"], capture_output=True, text=True)
-        assert done.returncode == 0, done.stdout + done.stderr
+    done = subprocess.run([sys.executable, str(ROOT / "tools" / "bundle_js.py"), "--check"], capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_the_expat_that_reads_here_takes_every_name_of_the_table():
+    """ADR 0044: a name the table holds and this expat refuses would part the Python from the JavaScript."""
+    done = subprocess.run([sys.executable, str(ROOT / "tools" / "measure_xml_names.py")], capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 # what the JavaScript file may not hold; beside each name, the ways round a name-by-name reading

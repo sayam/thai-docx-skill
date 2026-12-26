@@ -7,8 +7,10 @@ violation is reported under its own code (ADR 0004, 0023, 0040; gate
 
 from __future__ import annotations
 
+import io
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -416,3 +418,42 @@ def test_every_part_the_gate_names_is_checked_in_both(tmp_path, name, root, wrap
     (tmp_path / "in.docx").write_bytes(pack(parts))
     code, result = both(["check", "in.docx"], tmp_path)
     assert [(f["code"], f["part"]) for f in result["findings"]] == [("2", name)], result
+
+
+@pytest.mark.parametrize("old, new", [
+    ("<w:body>", "<w:body><w:aก/>"),
+    ("<w:body>", '<w:body><w:p w:aก="1"/>'),
+    ("<w:document ", '<w:document xmlns:aก="urn:x" '),
+    ("<w:body>", "<w:body><?aก x?>"),
+], ids=["element", "attribute", "prefix", "instruction"])
+def test_a_name_is_judged_by_the_table_whatever_expat_takes(monkeypatch, old, new):
+    """expat went over to the names of XML 1.0's fifth edition in 2.11.0, so a part named with ฯ was
+    read by a Python that carries it and refused by every other and by the JavaScript (ADR 0044). No
+    test here can choose the expat it runs on: the table is narrowed instead, to take what this one
+    takes and the table does not."""
+    package = pack(replaced(good(), "word/document.xml", old, new))
+    assert check(io.BytesIO(package)).findings == []
+    monkeypatch.setattr(check_mod, "NAME", [re.compile("[a-z]+")])
+    assert [f["message"] for f in check(io.BytesIO(package)).findings] == ["XML is not well-formed"]
+
+
+def test_the_table_holds_the_names_xml_had_before_its_fifth_edition():
+    taken = {name: check_mod._is_name(name) for name in ("aก", "ก่", "é", "aฯ", "ฯก", "a๏", "่ก", "a\U00020000", "a\u200d")}
+    assert taken == {"aก": True, "ก่": True, "é": True, "aฯ": False, "ฯก": False, "a๏": False, "่ก": False, "a\U00020000": False, "a\u200d": False}
+
+
+def test_a_declarations_version_is_one_and_a_number():
+    """expat refuses any other since 2.8.5, and read it before (ADR 0044). The rule is asked by itself:
+    where this expat refuses them, what `check` says of a package does not show who did."""
+    refused = {v: check_mod.OTHER_VERSION.match(f'<?xml version="{v}" encoding="UTF-8"?><a/>') is not None
+               for v in ("1.0", "1.1", "1.10", "2.0", "1", "1.", "", "1.0a", "1.๐")}
+    assert refused == {"1.0": False, "1.1": False, "1.10": False, "2.0": True, "1": True, "1.": True, "": True, "1.0a": True, "1.๐": True}
+    assert check_mod.OTHER_VERSION.match("\ufeff<?xml\n version = '2.0'?><a/>") and not check_mod.OTHER_VERSION.match("<a version='2.0'/>")
+
+
+def test_an_expat_that_refuses_a_name_of_the_table_is_told():
+    """The other way round no code could mend: such a name would part the Python from the JavaScript."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import measure_xml_names
+    assert measure_xml_names.refused({"start": [[0x2D, 0x2D]], "char": [[0x2D, 0x2D], [0x20, 0x21]]}) == [
+        "U+002D opening a name", "U+0021 in a name"]

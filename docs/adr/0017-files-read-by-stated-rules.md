@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Decided: 2026-09-15
+- Amended by: [0044](0044-xml-names-by-the-table-whichever-expat-reads.md) (XML parts: names and the declaration's version)
 
 ## Where it came from
 
@@ -90,6 +91,11 @@ continue a name — the table is measured from expat by
 `tools/measure_xml_names.py`, committed as `assets/xml-names.json`, and
 re-measured by the test suite on every run, so a different expat shows up as a
 red test rather than as two verdicts.
+
+> **Later (2026-12-26):** expat takes the names of XML 1.0's fifth edition since 2.11.0, and refuses a
+> declaration of a version other than `1.` and a number since 2.8.5. Both implementations hold to the
+> table as it was measured, and to that version, whichever expat reads (0044); the tool asks only
+> whether an expat takes every name of the table.
 
 **Nesting.** Neither implementation reads by recursion where its input sets the depth.
 (**Later, 2026-09-26:** what holds for the Markdown is a limit, not the absence of recursion — the

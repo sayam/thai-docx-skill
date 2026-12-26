@@ -1,17 +1,16 @@
 # SPDX-FileCopyrightText: 2026 Sayam Sriphua
 # SPDX-License-Identifier: MIT
-"""Measure which characters expat — the XML parser behind the Python checker —
-accepts in names, and write them to skills/thai-docx/assets/xml-names.json for
-the JavaScript XML reader (ADR 0008, 0017).
+"""Does the expat that reads here take every name both implementations take (ADR 0017, 0044)?
 
-    python3 tools/measure_xml_names.py           # write the asset
-    python3 tools/measure_xml_names.py --check   # exit 1 if the asset differs
+    python3 tools/measure_xml_names.py
 
-Expat classifies name characters by its own tables, which are not the ranges of
-XML 1.0 fifth edition (U+0E2F, for one); the reader in js/20-xml.js must agree
-with it character for character, so the table is measured, not transcribed.
+skills/thai-docx/assets/xml-names.json holds which characters may start a name and which may go on
+in one. It was measured from expat 2.7.1, character by character, and is a rule since: expat went
+over to the names of XML 1.0's fifth edition in 2.11.0, and both readers hold to the table, which is
+part of those. What an expat takes beyond it, check.py refuses; what the table holds and an expat
+refuses, no code here could read, and this exits 1 and names it.
 
-Role: generator (writes the asset) and decider (`--check`).
+Role: decider.
 """
 
 from __future__ import annotations
@@ -26,48 +25,26 @@ ASSET = pathlib.Path(__file__).resolve().parent.parent / "skills" / "thai-docx" 
 
 def _parses(text: str) -> bool:
     try:
-        ET.fromstring(text.encode("utf-8"))
+        ET.fromstring(text)
     except ET.ParseError:
         return False
     return True
 
 
-def _ranges(code_points: list[int]) -> list[list[int]]:
-    out: list[list[int]] = []
-    for cp in code_points:
-        if out and out[-1][1] == cp - 1:
-            out[-1][1] = cp
-        else:
-            out.append([cp, cp])
-    return out
+def refused(table: dict) -> list[str]:
+    """Each character of the table that this expat refuses where the table takes it."""
+    return [f"U+{cp:04X} {where} a name" for key, where, before in (("start", "opening", "<"), ("char", "in", "<a"))
+            for first, last in table[key] for cp in range(first, last + 1) if not _parses(before + chr(cp) + "/>")]
 
 
-def measure() -> dict:
-    start, char = [], []
-    # expat never takes a character above U+FFFF into a name, so the BMP is the table
-    for cp in range(0x10000):
-        if 0xD800 <= cp <= 0xDFFF or cp in (0x09, 0x0A, 0x0D, 0x20):  # whitespace ends a name
-            continue
-        c = chr(cp)
-        if _parses("<" + c + "/>"):
-            start.append(cp)
-        if _parses("<a" + c + "/>"):
-            char.append(cp)
-    return {"start": _ranges(start), "char": _ranges(char)}
-
-
-def main(argv: list[str]) -> int:
-    text = json.dumps(measure(), separators=(",", ":")) + "\n"
-    if argv == ["--check"]:
-        if not ASSET.exists() or ASSET.read_text(encoding="utf-8") != text:
-            print("skills/thai-docx/assets/xml-names.json differs from this expat: run python3 tools/measure_xml_names.py")
-            return 1
-        print("xml-names.json matches this expat")
-        return 0
-    ASSET.write_text(text, encoding="utf-8")
-    print("wrote " + str(ASSET.name))
+def main() -> int:
+    found = refused(json.loads(ASSET.read_text(encoding="utf-8")))
+    if found:
+        print(f"this expat refuses {len(found)} characters of assets/xml-names.json, the first " + ", ".join(found[:5]))
+        return 1
+    print("this expat takes every name of assets/xml-names.json")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())
