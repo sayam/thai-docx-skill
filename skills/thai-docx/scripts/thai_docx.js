@@ -4844,12 +4844,19 @@ function thaiCaptionKind(b) {
 }
 
 // Whether block i is the heading just above <!-- toc -->, a region comment between them aside:
-// the contents' own title, not listed in them and given no number (layout.py says why).
-function contentsTitle(blocks, i, region) {
+// the contents' own title, not listed in them and given no number, unless the next heading of its
+// region stands under it (layout.py says why).
+function contentsTitle(blocks, i, region, sub) {
   if (blocks[i].t !== "heading" || region === "chapters" || region === "appendices") return false;
   let after = i + 1;
   while (after < blocks.length && blocks[after].t === "directive" && REGIONS.includes(blocks[after].name)) after += 1;
-  return after < blocks.length && blocks[after].t === "directive" && blocks[after].name === "toc";
+  if (after === blocks.length || blocks[after].t !== "directive" || blocks[after].name !== "toc") return false;
+  while (after < blocks.length && blocks[after].t !== "heading") {
+    if (blocks[after].t === "directive" && REGIONS.includes(blocks[after].name)) return true;
+    after += 1;
+  }
+  const level = blocks[i].level;
+  return after === blocks.length || blocks[after].level <= level || sub[level - 1] > 0;
 }
 
 // A numbered level-one heading in the chapters or the appendices: the one heading
@@ -4939,7 +4946,7 @@ function layout(doc, opts) {
         item.number = opts.appendix_label + " " + numberText(appendix, opts.appendix_numbers, opts.thai_digits);
       }
     }
-    if (contentsTitle(blocks, i, region)) {
+    if (contentsTitle(blocks, i, region, sub)) {
       item.toc_heading = true;
     } else if (b.t === "heading") {
       countHeading(b.level, sub);
@@ -4947,7 +4954,7 @@ function layout(doc, opts) {
       if (number !== null && !opts.auto_numbering) held.more("numbers", number);
       if (number !== null) item.number = number;
     }
-    if (b.t === "heading") {
+    if (b.t === "heading" && item.toc_heading === undefined) { // the contents' title is in no outline
       if (b.level > lastLevel + 1 && lastLevel) {
         warnings.push("line " + b.line + ": a heading of level " + b.level + " follows one of level "
           + lastLevel + "; the contents and a screen reader read the levels in order");

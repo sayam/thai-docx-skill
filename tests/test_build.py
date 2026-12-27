@@ -702,6 +702,23 @@ CONTENTS_TITLES = [
      ["ภาคผนวก ก แบบสอบถาม", "ก.1 ตอนที่หนึ่ง", "ภาคผนวก ก แบบสอบถาม", "ก.1 ตอนที่หนึ่ง", "ภาคผนวก ข แบบประเมิน", "ภาคผนวก ข แบบประเมิน"]),
 ]
 
+# a heading just above <!-- toc --> that the headings after it stand under is no title of the contents:
+# without it they would be numbered from nought
+HEADINGS_ABOVE_THE_CONTENTS = [
+    # the document's own title, its sections one level down
+    (["--heading-numbers"], "# รายงานประจำปี\n\n<!-- toc -->\n\n## บทนำ\n\n## ผล\n\n### ย่อย\n",
+     ["1. รายงานประจำปี", "1. รายงานประจำปี", "1.1 บทนำ", "1.2 ผล", "1.2.1 ย่อย", "1.1 บทนำ", "1.2 ผล", "1.2.1 ย่อย"]),
+    # text and a list of tables between them change nothing: it is the next heading that tells
+    (["--heading-numbers"], "# รายงาน\n\n<!-- toc -->\n\nย่อหน้า\n\n<!-- list-of-tables -->\n\n## บทนำ\n\n# ภาคสอง\n",
+     ["1. รายงาน", "1. รายงาน", "1.1 บทนำ", "2. ภาคสอง", "ย่อหน้า", "1.1 บทนำ", "2. ภาคสอง"]),
+    # a level further down, where the headings before it hold none of its own level since the last above it
+    (["--heading-numbers"], "# หนึ่ง\n\n## ก\n\n# สอง\n\n## ภาพรวม\n\n<!-- toc -->\n\n### ย่อย\n",
+     ["1. หนึ่ง", "1.1 ก", "2. สอง", "2.1 ภาพรวม", "1. หนึ่ง", "1.1 ก", "2. สอง", "2.1 ภาพรวม", "2.1.1 ย่อย", "2.1.1 ย่อย"]),
+    # before the chapters nothing is numbered, and it is listed; a region that begins ends the question
+    (["--heading-numbers"], "<!-- front -->\n\n# รายงาน\n\n<!-- toc -->\n\n## บทสรุป\n\n<!-- chapters -->\n\n# บทนำ\n\n## ที่มา\n",
+     ["รายงาน", "รายงาน", "บทสรุป", "บทที่ 1 บทนำ", "1.1 ที่มา", "บทสรุป", "บทที่ 1 บทนำ", "1.1 ที่มา"]),
+]
+
 
 def test_the_contents_title_takes_no_number_and_moves_none(tmp_path):
     """The heading above <!-- toc --> was known for the contents' title only once every heading had
@@ -722,6 +739,37 @@ def test_the_contents_title_takes_no_number_and_moves_none(tmp_path):
         result, out = build(tmp_path, text, heading_numbers=True, auto_numbering=True)
         assert out.read_bytes() == written, text
         assert result["warnings"][0]["message"].startswith("--auto-numbering changed nothing: "), result["warnings"]
+
+
+def test_a_heading_the_next_ones_stand_under_is_no_title_of_the_contents(tmp_path):
+    """`# รายงานประจำปี`, `<!-- toc -->` and then `##` headings is a document's title above its
+    contents. It was taken for the contents' own title, so `--heading-numbers` wrote 0.1 and 0.2 and
+    the title was in neither the outline nor the contents (review of 0.3.6, B-01)."""
+    for flags, text, reads in HEADINGS_ABOVE_THE_CONTENTS:
+        for counts in ([], ["--auto-numbering"]):
+            opts, _, _ = b.parse_args([*flags, *counts, "in.md", "out.docx"])
+            result, out = build(tmp_path, text, **opts)
+            assert result["ok"] and result["findings"] == [] and result["warnings"] == [], (text, result)
+            assert counted(out.read_bytes()) == reads, (counts, text)
+            assert "TOCHeading" not in zipfile.ZipFile(out).read("word/document.xml").decode()
+
+
+# the contents' title is in no outline: it neither skips a level nor hides that another heading does
+LEVELS_AROUND_THE_CONTENTS = [
+    ("# ก\n\n### สารบัญ\n\n<!-- toc -->\n\n## ข\n", []),
+    ("# ก\n\n#### สารบัญ\n\n<!-- toc -->\n\n### ข\n", ["line 7: a heading of level 3 follows one of level 1"]),
+    ("# ก\n\n## ข\n\n## สารบัญ\n\n<!-- toc -->\n\n#### ค\n", ["line 9: a heading of level 4 follows one of level 2"]),
+    ("# ก\n\n# สารบัญ\n\n<!-- toc -->\n\n## ข\n", []),
+]
+
+
+def test_the_contents_title_is_no_level_of_the_outline(tmp_path):
+    """The warning of a level skipped counted the contents' title, which the outline leaves out: it
+    named a title that skips nothing, and passed over the heading after it that does (review of
+    0.3.6, B-02)."""
+    for text, said in LEVELS_AROUND_THE_CONTENTS:
+        warnings = [w["message"] for w in build(tmp_path, text)[0]["warnings"]]
+        assert [w.split(";")[0] for w in warnings] == said, text
 
 
 def test_page_numbers_go_where_the_flag_places_them(tmp_path):

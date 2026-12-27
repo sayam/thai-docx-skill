@@ -383,6 +383,21 @@ def test_the_contents_title_takes_no_number_in_either():
     assert [counted(base64.b64decode(built["bytes"])) for built in js] == [reads for *_, reads in both_ways]
 
 
+def test_a_heading_the_next_ones_stand_under_is_no_title_of_the_contents_in_either():
+    """The document's title above its contents, put to both, whoever counts, and the levels around a
+    contents' title: the same bytes, the same warnings, and the numbers the list says (review of
+    0.3.6, B-01, B-02)."""
+    from test_build import HEADINGS_ABOVE_THE_CONTENTS, LEVELS_AROUND_THE_CONTENTS, counted
+
+    both_ways = [(flags + counts, text, reads) for flags, text, reads in HEADINGS_ABOVE_THE_CONTENTS for counts in ([], ["--auto-numbering"])]
+    cases = [{"text": text, "args": flags} for flags, text, _ in both_ways] + [{"text": text, "args": []} for text, _ in LEVELS_AROUND_THE_CONTENTS]
+    js = parity.run_js(parity.js_build_request(cases))
+    _same([parity.py_build(c) for c in cases], js, cases)
+    assert [counted(base64.b64decode(built["bytes"])) for built in js[:len(both_ways)]] == [reads for *_, reads in both_ways]
+    warned = [[w["message"].split(";")[0] for w in built["result"]["warnings"]] for built in js[len(both_ways):]]
+    assert warned == [said for _, said in LEVELS_AROUND_THE_CONTENTS]
+
+
 def test_an_english_contents_title_is_aligned_the_same():
     """The generated cases title no contents in English under `--align thai`, so one is put to both
     here: the same bytes, and no heading of level one is aligned apart from its style."""
