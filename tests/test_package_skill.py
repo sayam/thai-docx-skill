@@ -6,6 +6,7 @@ nothing else, the same bytes on every run, and one version everywhere it is stat
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import os
 import pathlib
@@ -355,3 +356,51 @@ def test_the_skill_is_packed_as_it_is_committed_on_any_checkout():
                  "skills/thai-docx/references/limits.md", "skills/thai-docx/assets/ooxml.json"):
         done = subprocess.run(["git", "check-attr", "text", "eol", "--", path], cwd=ROOT, capture_output=True, text=True)
         assert f"{path}: text: unset" in done.stdout, done.stdout
+
+
+RECORD = re.compile(r"\bADR \d{4}")  # a decision record by its number: docs/adr/ stays in the repository
+HOME = "https://github.com/sayam/thai-docx-skill"
+
+
+def _packed(*kinds: str) -> list[pathlib.Path]:
+    """The skill's files of these kinds, by walking it: a copy that is no repository has the same."""
+    found = [p for p in sorted((ROOT / "skills" / "thai-docx").rglob("*")) if p.suffix in kinds]
+    assert found, kinds
+    return found
+
+
+def test_no_page_a_user_receives_sends_them_to_a_file_they_do_not_have():
+    """A user is given the skill directory alone (ADR 0018), and twelve lines of its pages gave a
+    decision's number as the reason, three named a record under docs/evidence/ and one a tool: none
+    of them can be opened from the skill. A page says the reason itself, and gives a record it
+    wants read as a whole address, of a file that is there."""
+    elsewhere = [p.name for p in ROOT.iterdir() if p.name != "skills"]
+    folders = [name for name in elsewhere if (ROOT / name).is_dir()]
+    alone = {name for name in elsewhere if (ROOT / name).is_file()} - {p.name for p in _packed(".md", ".txt", ".json")}
+    assert {"docs", "tools", "tests", "js"} <= set(folders) and "gates.yaml" in alone
+    for page in _packed(".md", ".json"):
+        text, name = page.read_text(encoding="utf-8"), page.relative_to(ROOT).as_posix()
+        assert RECORD.findall(text) == [], name
+        for path in re.findall(re.escape(HOME) + r"/(?:blob|tree)/main/([^\s)>\"#]+)", text):
+            assert (ROOT / path).exists(), (name, path)
+        for word in re.findall(r"[\w.…/-]+", re.sub(r"https?://[^\s)>\"]+", " ", text)):
+            word = word.rstrip(".")
+            assert word not in alone and not word.startswith((*(folder + "/" for folder in folders), "…/")), (name, word)
+
+
+def test_no_message_gives_a_record_s_number_for_its_reason():
+    """Eight refusals ended in a number, `(ADR 0040 §4)`, and in two of them it was all the reason
+    given: a user has no such file, and an agent that passes it on explains nothing. The strings of
+    the Python are read here, those of js/ by ESLint (tests/js/eslint.config.cjs). A comment keeps
+    its number, which is for whoever changes the code, and the head of each program says where the
+    records are."""
+    for module in _packed(".py"):
+        tree = ast.parse(module.read_text(encoding="utf-8"))
+        told = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}  # a docstring is not printed
+        said = [node.value for node in ast.walk(tree)
+                if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in told]
+        assert [text for text in said if RECORD.search(text)] == [], module.name
+    scripts = ROOT / "skills" / "thai-docx" / "scripts"
+    for head in ((scripts / "thai_docx" / "__init__.py").read_text(encoding="utf-8"),
+                 (scripts / "thai_docx.js").read_text(encoding="utf-8").split("(function (root)", 1)[0]):
+        assert "records of the repository: " + HOME + "\n" in head

@@ -232,7 +232,7 @@ def image_reader(md_dir: str, allow_dirs: list[str], at_root: bool = False, out_
 
     def read(given: str) -> tuple[str, bytes]:
         src = check_mod.quoted_path(given)  # as every message here shows it
-        network = "image '" + src + "': a network path is never read (ADR 0040 §4)"
+        network = "image '" + src + "': a network path is never read"
         if NETWORK.match(given):
             raise BuildError(network)  # judged as written: looking it up is what reaches the host
         if len(given.encode("utf-8", "surrogatepass")) > MAX_PATH:
@@ -246,9 +246,8 @@ def image_reader(md_dir: str, allow_dirs: list[str], at_root: bool = False, out_
         if not any(_inside(path, root) for root in roots):
             if at_root:
                 raise BuildError("image '" + src + "' lies outside the folders a build may read: the Markdown file is at the"
-                                 " filesystem's root, which allows no picture by itself; pass --allow-dir for its directory"
-                                 " (ADR 0040 §4)")
-            raise BuildError("image '" + src + "' lies outside the Markdown file's directory; pass --allow-dir for its directory (ADR 0040 §4)")
+                                 " filesystem's root, which allows no picture by itself; pass --allow-dir for its directory")
+            raise BuildError("image '" + src + "' lies outside the Markdown file's directory; pass --allow-dir for its directory")
         refused = None if out_path is None else over_input("the picture", path, out_path)
         if refused is not None:
             raise BuildError("image '" + src + "': " + refused)

@@ -10,8 +10,7 @@ Nothing here is a surprise to be found later; every line is measured or refused,
 of marks on one Thai letter**, which the build puts in Unicode's composed form (NFC,
 [markdown.md](markdown.md)). Not a space is added
 between Thai words, not an invisible character is inserted, nothing is re-worded to make a page
-look better. Where the skill cannot do that, it writes no file and says which line stopped it
-(ADR 0023).
+look better. Where the skill cannot do that, it writes no file and says which line stopped it.
 
 Everything the skill adds around that text — a heading's number, a caption's label and number, a
 list marker, the entries of a table of contents — is **generated matter**. It belongs to the
@@ -30,10 +29,10 @@ build, and the build is the only thing that changes it.
 Windows (the reference application, which must pass every item), Word for macOS, LibreOffice
 Writer, Google Docs and WPS Writer before every release that changes a document's bytes. v0.2.0
 went out with Word for macOS not yet read on its bytes and LibreOffice Writer read on the
-`--auto-numbering` document only (record: `docs/evidence/2026-09-24-what-v0.2.0-was-read-in.md`
-in the repository); 0.3.0's files were read in both, and in the other three, on 2026-09-26 and
-2026-09-27, and again where they moved, on 2026-09-28 (records:
-`docs/evidence/2026-09-27-what-v0.3.0-was-read-in.md` and `…/2026-09-28-what-v0.3.0-was-read-in.md`,
+`--auto-numbering` document only ([record](https://github.com/sayam/thai-docx-skill/blob/main/docs/evidence/2026-09-24-what-v0.2.0-was-read-in.md));
+0.3.0's files were read in both, and in the other three, on 2026-09-26 and
+2026-09-27, and again where they moved, on 2026-09-28 ([the first record](https://github.com/sayam/thai-docx-skill/blob/main/docs/evidence/2026-09-27-what-v0.3.0-was-read-in.md)
+and [the second](https://github.com/sayam/thai-docx-skill/blob/main/docs/evidence/2026-09-28-what-v0.3.0-was-read-in.md),
 which say what the reading did not cover).
 **Nothing outside those five applications is covered**, and it must never be described as working.
 
@@ -78,12 +77,12 @@ accessibility standard is built with `--auto-numbering`, and without `--no-repea
   update in Word, LibreOffice or WPS. Nothing the file could say differently reaches this, and the
   way back is to download the document again.
 - **Have Thai among the machine's languages, or build with `--thai-language`.** By default the
-  document does not say which complex-script language its Thai is (ADR 0038), so Word uses the
+  document does not say which complex-script language its Thai is, so Word uses the
   machine's own. Every machine that types Thai has it, and nothing is underlined. On a machine
   that does not — a colleague abroad, a shared machine, a server that renders documents — Word
   underlines every correctly spelled Thai word. Building again with `--thai-language` writes the
   language into the document and settles it in Word. It is written into the document's defaults
-  and its Normal style (ADR 0038), so a run of another complex script — Lao, Arabic — takes Thai
+  and its Normal style, so a run of another complex script — Lao, Arabic — takes Thai
   as its language too. **The cost is WPS Writer**: in a document built with that flag it places
   SARA AM (ำ) over the wrong letter. **LibreOffice Writer does not
   read the machine's languages**: it takes its own default for complex text layout (Tools →
@@ -124,7 +123,7 @@ text; it does not watch it afterwards.
 - **The way back is to change the Markdown and build again**, where every number is worked out
   afresh. That is what the skill is for, and it is the answer whenever the Markdown still exists.
 - **Bringing the edited file back to `repair`** so that it re-runs the numbers and brings a
-  paragraph into line with its neighbours is decided (ADR 0037) and **not yet shipped**. Today
+  paragraph into line with its neighbours is decided and **not yet shipped**. Today
   repair changes attributes only — see §10. Do not offer it.
 
 ## 5. What the reader adds to the document, in either kind
@@ -160,7 +159,7 @@ text to Justify or Align Left.
 - **`--auto-numbering` is one answer for the whole document**, never a mix.
 - **A caption the reader adds joins the lists in both kinds of document — by a different route
   in each.** Measured in Word 365 for Windows on 2026-09-23
-  (record: `docs/evidence/2026-09-23-editing-in-word-after-the-build.md` in the repository).
+  ([record](https://github.com/sayam/thai-docx-skill/blob/main/docs/evidence/2026-09-23-editing-in-word-after-the-build.md)).
 
   **Ready-to-use (the default).** Add the table or figure, then **copy a caption that is already
   there — the whole paragraph, including its paragraph mark — paste it, and type the new number
@@ -196,7 +195,7 @@ application. None can be reached by anything the file could say differently.
 
 | application | what it draws its own way |
 |---|---|
-| **WPS Writer** | **with `--thai-language`, SARA AM (ำ) placed over the wrong letter** — it is that flag's `w:bidi="th-TH"` that WPS trips over, measured attribute by attribute on 2026-09-20 and again on 2026-09-23, and a ำ under a tone mark (น้ำ) is drawn correctly; the three lists show no page numbers until References → Update (§3); a thesis flows shorter than in Word — in the release oracle's `sample-thesis`, picture ๔-๑ falls on page 11, not 14, and WPS's own list of figures agrees (2026-09-28). A chapter label drawn as Latin letters (`ÓõõõyA 1`) and the value 1 drawn as ๕, recorded on 2026-09-19, did not reproduce on 2026-09-23 — on a build from before ADR 0039 as well as the current one — and what changed is not established |
+| **WPS Writer** | **with `--thai-language`, SARA AM (ำ) placed over the wrong letter** — it is that flag's `w:bidi="th-TH"` that WPS trips over, measured attribute by attribute on 2026-09-20 and again on 2026-09-23, and a ำ under a tone mark (น้ำ) is drawn correctly; the three lists show no page numbers until References → Update (§3); a thesis flows shorter than in Word — in the release oracle's `sample-thesis`, picture ๔-๑ falls on page 11, not 14, and WPS's own list of figures agrees (2026-09-28). A chapter label drawn as Latin letters (`ÓõõõyA 1`) and the value 1 drawn as ๕, recorded on 2026-09-19, did not reproduce on 2026-09-23 — on a build from before 0.2.0 as well as the current one — and what changed is not established |
 | **LibreOffice Writer** | **page numbers set to Thai digits, and footnote numbers, drawn as 1, 2, 3** — front pages counted ก ข ค or i ii iii are drawn as set; **Thai distributed alignment drawn as left-aligned**: it does not know `thaiDistribute`, whether the paragraph or the document defaults say it (measured 2026-09-26); with `--auto-numbering`: Thai-digit numbering drawn as 1, 2, 3, and a chapter-numbered caption as `ตารางที่ บทนำ-ก` — it answers the chapter-number field with the chapter's *title*, ignores the restart at each chapter and draws the Thai-digit counter as Thai letters (ก, ข, ค). A chapter-numbered caption LibreOffice makes itself loses its chapter number the same way once saved as .docx, opened again and updated (measured 2026-09-24) |
 | **Google Docs** | converts a table of contents into an object of its own, with its own font and page numbers; **has no list of tables and no list of figures**, so asking it to update rewrites all three as heading lists and the two lose their entries (§3 — do not ask it to update); **draws every page number in Arabic digits** — the front pages' ก ข ค or i ii iii and the chapters' Thai digits are not kept — and footnote numbers in Arabic too; a table that ends at the foot of the last page of a chapter is followed by a page blank but for its number (seen 2026-09-26, not recorded); the three lists keep the entries the file carries but show no page numbers, since it updates no field and must not be asked to (§3; read 2026-09-27) |
 | **Word on the web** | **has no TH Sarabun New in its font list** (TH SarabunPSK is there), and the font it substitutes floats the tone marks above the letter (§3 — build with `--font "TH SarabunPSK"` for that destination); cannot insert a section break (Layout → Breaks offers Page and Column only); Format Painter does not carry a heading's number — apply the Heading style instead; **its table-of-contents update numbers each entry by the page's place counted from the cover, in Arabic digits** (บทที่ 1 listed at 7 where its page shows 1), not by the page number each region prints — a second update gives the same, and the list of tables and list of figures are numbered right (seen 2026-09-26, not recorded); proofs Thai as Arabic (§3); its Download as PDF is made on a server with no TH Sarabun New either (Cordia New stands in), so that PDF shows the layout, not the font |
@@ -386,7 +385,7 @@ about the layout of a document somebody else made; it is measured only by its ow
   systems take has not been measured.
 - **It is made for Thai.** A run of Lao, Khmer, Arabic, Devanagari or another script on the
   skill's list — Hebrew to the Arabic extensions, the Indic blocks to Sinhala, Thai, Lao, Tibetan,
-  Myanmar, Khmer (ADR 0039) — is marked as complex script and takes the complex-script font. A
+  Myanmar, Khmer — is marked as complex script and takes the complex-script font. A
   script outside that list, such as Adlam, is written and checked as Latin. The fonts the skill
   knows carry Thai glyphs: unless `--font` names one that also carries that script, the
   application draws it in a substitute. Right-to-left text (Arabic, Hebrew) is marked, not set

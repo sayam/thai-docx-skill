@@ -56,7 +56,7 @@ Only what has been measured is here. A blank is not a promise.
 
 These are those applications' own behaviour on the numbering the file asks for; no attribute in
 the file changes them. WPS Writer was measured on 2026-09-23; an earlier reading of `ÓõõõyA` and ๕
-there did not reproduce, on a build from before ADR 0039 either, and what changed is not established. Until an application is updated, the way to have it draw the numbers right
+there did not reproduce, on a build from before 0.2.0 either, and what changed is not established. Until an application is updated, the way to have it draw the numbers right
 is to leave `--auto-numbering` off.
 
 ## Inserting a caption yourself, in Word

@@ -126,7 +126,7 @@ gates:
     severity: blocking
     enforced_by: {job: release-check}
   - id: skill-archive-is-the-skill
-    title: The archive a user downloads holds exactly skills/thai-docx — the same names and the same bytes the installers copy — gives the same bytes on every run and on any machine, its entries stored with one date and one mode, states one version in SKILL.md, the Python package and the JavaScript file, and states it in a front matter that survives being sorted, flattened and unquoted as an installer rewrites it (ADR 0012, 0018)
+    title: The archive a user downloads holds exactly skills/thai-docx — the same names and the same bytes the installers copy — gives the same bytes on every run and on any machine, its entries stored with one date and one mode, states one version in SKILL.md, the Python package and the JavaScript file, states it in a front matter that survives being sorted, flattened and unquoted as an installer rewrites it, and sends its reader to no file it does not hold — no page and no message gives a decision record's number, and a record a page wants read is the whole address of a file that is there (ADR 0012, 0018)
     kind: test
     severity: blocking
     enforced_by: {job: tests, tests: [tests/test_package_skill.py]}
@@ -174,7 +174,7 @@ gates:
     enforced_by: {job: lint}
     proved_by: docs/evidence/2026-09-17-coding-standards.md
   - id: javascript-lints-clean
-    title: ESLint's recommended rules find nothing in js/*.js, each part read with the names the others give it in the bundle (tests/js/eslint.config.cjs)
+    title: ESLint's recommended rules find nothing in js/*.js, each part read with the names the others give it in the bundle, and no string there gives a decision record's number (tests/js/eslint.config.cjs)
     kind: step
     severity: blocking
     enforced_by: {job: lint, step: eslint}

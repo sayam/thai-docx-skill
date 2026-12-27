@@ -847,11 +847,11 @@ def repair(in_path: str, out_path: str, font: str | None = None, thai_language: 
            cs_all: bool = False) -> dict:
     result: dict = {"ok": False, "file": out_path}
     if package.same_file(in_path, out_path):
-        result["error"] = "the output is the file to repair; repair writes a new file, never over the one given (ADR 0037)"
+        result["error"] = "the output is the file to repair; repair writes a new file, never over the one given"
         return result
     if package.same_file(in_path, out_path + package.PARTIAL):
         result["error"] = ("the output is first written as " + out_path + package.PARTIAL + ", which is the file to repair;"
-                           " repair writes a new file, never over the one given (ADR 0037); give the output another name")
+                           " repair writes a new file, never over the one given; give the output another name")
         return result
     try:
         data = package.read_regular(in_path, package.MAX_FILE)

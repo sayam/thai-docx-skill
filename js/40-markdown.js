@@ -222,7 +222,7 @@ function decodeEntity(ref, line, s = "", at = 0) {
   // refused by number or by name alike (markdown.py's _decode_entity says why)
   for (const ch of text) {
     const label = ch === "\n" ? "a line break" : forbiddenChar(ch);
-    if (label !== null) throw new Unsupported(line + countChar(s, "\n", 0, at), "character reference " + ref + " is " + label + "; the build refuses it (ADR 0015)");
+    if (label !== null) throw new Unsupported(line + countChar(s, "\n", 0, at), "character reference " + ref + " is " + label + "; the build refuses it: a reader of the document would not see it");
   }
   return text;
 }
@@ -1954,7 +1954,7 @@ function parseMarkdown(text) {
     const chars = Array.from(rawLines[no - 1]);
     for (let i = 0; i < chars.length; i++) {
       const label = joins(chars, i) ? null : forbiddenChar(chars[i]);
-      if (label !== null) throw new Unsupported(no, "text contains " + label + "; the build refuses it (ADR 0023, 0015)");
+      if (label !== null) throw new Unsupported(no, "text contains " + label + "; the build refuses it: a reader of the document would not see it");
     }
     // ำ written the long way. No normalisation joins these: NFC leaves them apart and NFKC
     // takes ำ the other way, into these two. So it is named and left alone (ADR 0034).
@@ -1970,7 +1970,7 @@ function parseMarkdown(text) {
   doc.blocks = toBlocks(bp, root, doc);
   for (const fn of bp.footnoteDefs.values()) {
     if (!doc.footnotes.has(fn.label)) {
-      throw new Unsupported(fn.line, "footnote [^" + quoted(fn.label) + "] is defined but never referenced; nothing may be dropped silently (ADR 0023)");
+      throw new Unsupported(fn.line, "footnote [^" + quoted(fn.label) + "] is defined but never referenced; nothing may be dropped silently");
     }
   }
   // a link definition nobody refers to is dropped by CommonMark itself. This project promises

@@ -136,7 +136,7 @@ def test_a_file_a_command_reads_is_never_cleared_away_for_its_output(tmp_path):
         return setup
 
     first, never = "the output is first written as %s.partial, which is ", "; give the output another name"
-    build, repair = " itself; the build writes a new file, never over its input", "; repair writes a new file, never over the one given (ADR 0037)"
+    build, repair = " itself; the build writes a new file, never over its input", "; repair writes a new file, never over the one given"
     for given, out in (("out.docx.partial", "out.docx"), ("soft", "out.docx"), ("hard", "out.docx"),
                        ("sub/../out.docx.partial", "./out.docx"), ("out.docx.partial", "other.docx")):
         assert refusal(["build", given, out], tmp_path, plant(text)) == first % out + "the Markdown file" + build + never
@@ -1345,12 +1345,12 @@ def test_an_image_path_that_names_a_network_share_is_refused_before_any_lookup(t
     as written, and so is a link inside the folder that points to one."""
     (tmp_path / "in.md").write_text("![a](//host.invalid/share/p.png)\n", encoding="utf-8")
     code, result = both(["build", "in.md", "out.docx"], tmp_path)
-    assert code == 2 and result["error"] == "image '//host.invalid/share/p.png': a network path is never read (ADR 0040 §4)", result
+    assert code == 2 and result["error"] == "image '//host.invalid/share/p.png': a network path is never read", result
     if POSIX:
         (tmp_path / "p.png").symlink_to("//host.invalid/share/p.png")
         (tmp_path / "in.md").write_text("![a](p.png)\n", encoding="utf-8")
         code, result = both(["build", "in.md", "out.docx"], tmp_path)
-        assert code == 2 and result["error"] == "image 'p.png': a network path is never read (ADR 0040 §4)", result
+        assert code == 2 and result["error"] == "image 'p.png': a network path is never read", result
 
 
 def test_pictures_past_the_package_cap_stop_at_the_first_that_crosses_it(tmp_path):
