@@ -298,6 +298,47 @@ def test_no_page_promises_a_column_the_width_of_its_word():
     assert (wr.UNBROKEN_THAI, wr.UNBROKEN_OTHER) == (8, 16)
 
 
+def _repaired(tmp_path, change, *flags) -> tuple[dict, str]:
+    """What `repair` answers of a sound file changed so, and the body it wrote."""
+    from docx_fixture import good, pack
+    from thai_docx import repair
+
+    parts = good()
+    parts["word/document.xml"] = change(parts["word/document.xml"])
+    (tmp_path / "in.docx").write_bytes(pack(parts))
+    result = repair.repair(str(tmp_path / "in.docx"), str(tmp_path / "out.docx"), **dict.fromkeys(flags, True))
+    with zipfile.ZipFile(tmp_path / "out.docx") as made:
+        return result, made.read("word/document.xml").decode("utf-8")
+
+
+def test_no_page_promises_that_a_repair_leaves_three_findings_at_most(tmp_path):
+    """SKILL.md and check.md said that `repair` writes "every finding gone but" three. A part that holds
+    a comment is left as it came, so Thai with no mark stayed in a file an agent was told is mended
+    (outside review of 0.3.6). The pages say where to read what is left."""
+    result, _ = _repaired(tmp_path, lambda x: x.replace("<w:body>", "<w:body><!-- note -->", 1).replace("<w:cs/>", "", 1))
+    assert [f["code"] for f in result["remaining"]] == ["2"] and "left" in [w["code"] for w in result["warnings"]], result
+    skill = " ".join((SKILL / "SKILL.md").read_text(encoding="utf-8").split())
+    pages = {"SKILL.md": skill, "check.md": " ".join(REF["check"].split())}
+    assert not [name for name, text in pages.items() if "every finding gone" in text]
+    assert "lists the rest in `remaining`: tell the user each, and never that all is fixed while it holds one" in skill
+    assert "every finding of a part it could not edit, which a `left` warning names" in pages["check.md"]
+
+
+def test_the_repair_page_says_what_the_thai_language_does_beside_another_script(tmp_path):
+    """`repair --thai-language` leaves Thai and Lao side by side in one run, and writes th-TH over the
+    language the run named; the build cuts them (outside review of 0.3.6). The maintainer keeps it as
+    a limit of the flag: 0.3.6 is the last version with the command."""
+    from docx_fixture import run
+
+    for text, languages in (("ไทยລາວ", ["th-TH"]), ("ไทย مرحبا", ["th-TH"]), ("ไทย Word ລາວ", ["th-TH", "lo-LA", "lo-LA"]), ("ລາວ", ["lo-LA"])):
+        marked = run(text, '<w:lang w:bidi="lo-LA"/>')
+        result, body = _repaired(tmp_path, lambda x, marked=marked: re.sub("<w:p>.*?</w:p>", "<w:p>" + marked + "</w:p>", x, count=1, flags=re.S),
+                                 "thai_language")
+        assert re.findall('w:bidi="([^"]*)"', re.search("<w:p>.*?</w:p>", body, re.S).group(0)) == languages, (text, result)
+    assert ("a run in which Thai stands beside another complex script, Lao or Arabic, with no Latin letter between is not cut there and"
+            " says `th-TH` whole, over the language it named") in " ".join(REF["repair"].split())
+
+
 def test_a_picture_in_a_table_is_said_not_to_be_counted(tmp_path):
     """`--table-widths auto` measures text. A column whose cells hold pictures is as wide as its
     header asks, and each picture is drawn to fit it: one of two inches came out at two thirds of

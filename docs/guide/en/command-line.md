@@ -171,7 +171,10 @@ It writes a new file — the one you gave is never changed, and nothing is writt
 every Thai run needs, proofing switched off, the complex-script twins, properties in the wrong
 order, and the compatibility mode when the file declares one. A file that declares no mode is
 left so, and the mode stays under `"remaining"`. A word split across two runs and invisible
-characters are listed there too, because fixing either would change the text. The report also names the font it wrote where a run named none;
+characters are listed there too, because fixing either would change the text. So is every fault in a
+part that holds an XML comment, a CDATA section or a processing instruction, which Word never writes:
+that part is left as it came, and a `left` warning names it. Whatever `"remaining"` lists is still in
+the new file. The report also names the font it wrote where a run named none;
 add `--font "Sarabun"` after the two file names to choose it yourself.
 
 **Careful:** `repair` replaces `theirs-fixed.docx` if it already exists, without asking. Use a new

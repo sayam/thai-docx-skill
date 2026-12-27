@@ -934,9 +934,9 @@
 - id: skill-md-says-repair-always-names-its-font
   file: skills/thai-docx/SKILL.md
   find: |-
-    reports, and a file with nothing to repair is answered
+    it holds one. A file with nothing to repair is answered
   replace: |-
-    reports; it says which complex-script font it wrote, and a file with nothing to repair is answered
+    it holds one; it says which complex-script font it wrote. A file with nothing to repair is answered
   test:
     - tests/test_skill_md.py::test_the_font_repair_wrote_is_said_only_where_repair_gives_it
   holds:
@@ -5209,3 +5209,36 @@
     - tests/test_js_parity.py::test_a_link_with_no_text_is_named_the_same
   holds:
     - V36-14
+
+- id: skill-md-promises-every-finding-gone
+  file: skills/thai-docx/SKILL.md
+  find: |-
+    tell the user each, and never that all is fixed while
+  replace: |-
+    tell the user each while
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_no_page_promises_that_a_repair_leaves_three_findings_at_most
+  holds:
+    - V36-15
+
+- id: check-page-says-three-findings-are-left
+  file: skills/thai-docx/references/check.md
+  find: |-
+    and every finding of a part it could not edit, which a `left` warning names
+  replace: |-
+    and no other
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_no_page_promises_that_a_repair_leaves_three_findings_at_most
+  holds:
+    - V36-15
+
+- id: repair-page-says-every-script-keeps-its-language
+  file: skills/thai-docx/references/repair.md
+  find: |-
+    and says `th-TH` whole, over the language it named
+  replace: |-
+    and keeps the language it named
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_the_repair_page_says_what_the_thai_language_does_beside_another_script
+  holds:
+    - V36-16
