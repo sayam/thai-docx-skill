@@ -3045,7 +3045,7 @@
 - id: a-record-of-a-change-is-read-for-each-around-it
   file: skills/thai-docx/scripts/thai_docx/check.py
   find: |-
-    if change.tag in (w("rPrChange"), w("pPrChange")) and id(change) not in history:
+    if change.tag in (w("rPrChange"), w("pPrChange")) and change not in out:
   replace: |-
     if change.tag in (w("rPrChange"), w("pPrChange")):
   test:
@@ -3056,7 +3056,7 @@
 - id: javascript-a-record-of-a-change-is-read-for-each-around-it
   file: js/30-check.js
   find: |-
-    if ((change.tag !== w("rPrChange") && change.tag !== w("pPrChange")) || history.has(change)) continue;
+    if ((change.tag !== w("rPrChange") && change.tag !== w("pPrChange")) || out.has(change)) continue;
   replace: |-
     if (change.tag !== w("rPrChange") && change.tag !== w("pPrChange")) continue;
   test:
@@ -4043,9 +4043,9 @@
 - id: repair-asks-every-run-of-code-for-each-no-proof
   file: skills/thai-docx/scripts/thai_docx/repair.py
   find: |-
-    if _off(m.group(0)) or at < len(code) and code[at][0] <= m.start():
+    if _off(m.group(0)) or at < len(spared) and spared[at][0] <= m.start():
   replace: |-
-    if _off(m.group(0)) or any(a <= m.start() < b for a, b in code):
+    if _off(m.group(0)) or any(a <= m.start() < b for a, b in spared):
   test:
     - tests/test_repair_reads_xml_as_xml.py::test_code_whose_proofing_is_off_is_told_from_text_in_one_walk
   holds:
@@ -4765,3 +4765,47 @@
     - tests/test_credit_lines.py::test_a_long_link_and_many_open_credits_are_read_in_linear_time
   holds:
     - V36-09
+
+- id: check-counts-proofing-off-in-the-history
+  file: skills/thai-docx/scripts/thai_docx/check.py
+  find: |-
+    spared = _proofless_code(root) | _history(root)
+  replace: |-
+    spared = _proofless_code(root)
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_tracked_change_says_was_off_is_history
+  holds:
+    - V36-10
+
+- id: js-check-counts-proofing-off-in-the-history
+  file: js/30-check.js
+  find: |-
+    if (isOn(el) && !code.has(el) && !history.has(el)) off = false;
+  replace: |-
+    if (isOn(el) && !code.has(el)) off = false;
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_tracked_change_says_was_off_is_history
+  holds:
+    - V36-10
+
+- id: repair-takes-proofing-off-out-of-the-history
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    spared = sorted(_proofless_code(xml) + _history(xml))
+  replace: |-
+    spared = sorted(_proofless_code(xml))
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_tracked_change_says_was_off_is_history
+  holds:
+    - V36-10
+
+- id: js-repair-takes-proofing-off-out-of-the-history
+  file: js/54-repair.js
+  find: |-
+    [...prooflessSpans(xml), ...historySpans(xml)]
+  replace: |-
+    [...prooflessSpans(xml)]
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_tracked_change_says_was_off_is_history
+  holds:
+    - V36-10

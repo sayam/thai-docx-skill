@@ -333,7 +333,7 @@ script, and take the marker off where it is not** — off the document defaults 
 without which a run that leaves it off only inherits it again; **cut a run that holds both scripts
 where the script changes**, so the English inside a Thai sentence stops being proofed with a
 complex-script dictionary; remove `noProof` — but not from a run whose text holds no complex script,
-which is how the build writes code; write the missing twin of a size, bold or italic;
+which is how the build writes code, nor from what a tracked change says the formatting was; write the missing twin of a size, bold or italic;
 give a run that names only a Latin font a complex-script one; give a Symbol bullet a font with Thai
 in it; put properties back into schema order. `--force-cs-whole-doc` marks every run instead and cuts nothing — in a file it repairs for a `2` or a `5`; a file with neither is repaired as if the flag were not there — which is the shape
 releases before 0.2.0 wrote.

@@ -594,6 +594,42 @@ def test_a_run_is_judged_by_what_is_its_own(tmp_path, came, repaired, written):
     assert "<w:p>" + written + "</w:p>" in part(tmp_path / "out.docx", "word/document.xml")
 
 
+WAS_UNPROOFED = WAS_RTL.replace("<w:rtl/>", "<w:noProof/>")
+CODE_ONCE_UNPROOFED = "<w:r><w:rPr><w:b/><w:bCs/>" + WAS_UNPROOFED + "</w:rPr>" + _t("Word") + "</w:r>"
+
+
+@pytest.mark.parametrize("came, repaired, written", [
+    (CODE_ONCE_UNPROOFED, None, None),
+    (run("ไทย", CS + WAS_UNPROOFED), None, None),
+    ("<w:pPr><w:rPr>" + WAS_UNPROOFED + "</w:rPr></w:pPr>" + run("ไทย", CS), None, None),
+    (CODE_ONCE_UNPROOFED + run("ไทย", "<w:noProof/>" + CS), {"3": 1}, CODE_ONCE_UNPROOFED + run("ไทย", CS)),
+    (run("ไทย", "<w:noProof/>" + CS + WAS_UNPROOFED), {"3": 1}, run("ไทย", CS + WAS_UNPROOFED)),
+    ("<w:r><w:rPr><w:noProof/>" + WAS_UNPROOFED + "</w:rPr>" + _t("Word") + "</w:r>" + run("ไทย", "<w:noProof/>" + CS), {"3": 1},
+     "<w:r><w:rPr><w:noProof/>" + WAS_UNPROOFED + "</w:rPr>" + _t("Word") + "</w:r>" + run("ไทย", CS)),
+], ids=["English", "Thai", "a paragraph mark", "English beside Thai unproofed now", "Thai, then and now", "code, then and now"])
+def test_proofing_that_a_tracked_change_says_was_off_is_history(tmp_path, came, repaired, written):
+    """A `<w:noProof/>` in what a tracked change says the formatting was switches nothing off. `check`
+    counted it, and `repair` left it on a run of English and refused the whole file with exit 1 or 2,
+    for the finding was still there; on a run of Thai it took it out of the history (review of 0.3.6)."""
+    body(tmp_path, came, parts=replaced(good(), *NO_MARK_IN_THE_DEFAULTS))
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    if repaired is None:
+        assert both(["check", "in.docx"], tmp_path)[1]["ok"]
+        assert code == 0 and [w["code"] for w in result["warnings"]] == ["clean"], result
+        return
+    assert [f["code"] for f in both(["check", "in.docx"], tmp_path)[1]["findings"]] == ["3"]
+    assert code == 0 and result["repaired"] == repaired and result["remaining"] == [], result
+    assert "<w:p>" + written + "</w:p>" in part(tmp_path / "out.docx", "word/document.xml")
+
+
+def test_proofing_that_a_style_once_had_off_is_history(tmp_path):
+    """The same in a style, whose history is no style's formatting either."""
+    ends = "</w:rPr></w:style>"
+    parts = replaced(good(), "word/styles.xml", '<w:szCs w:val="40"/>' + ends, '<w:szCs w:val="40"/>' + WAS_UNPROOFED + ends)
+    (tmp_path / "in.docx").write_bytes(pack(parts))
+    assert both(["check", "in.docx"], tmp_path)[1]["ok"]
+
+
 DECIMAL, HEX = "&#3652;&#3607;&#3618;", "&#xE44;&#xe17;&#x0E22;"  # ไทย
 
 

@@ -593,13 +593,18 @@ function checkTextPart(name, root, report, roles) {
   }
 }
 
-function checkStyles(name, root, report) {
-  // what a tracked change says the formatting was: history, not formatting any text has
-  const history = new Set();
+// What a tracked change says the formatting was: history, not formatting any text has.
+function historyOf(root) {
+  const out = new Set();
   for (const change of root.iter()) {
-    if ((change.tag !== w("rPrChange") && change.tag !== w("pPrChange")) || history.has(change)) continue; // one inside another was read with it
-    for (const el of change.iter()) if (el !== change) history.add(el);
+    if ((change.tag !== w("rPrChange") && change.tag !== w("pPrChange")) || out.has(change)) continue; // one inside another was read with it
+    for (const el of change.iter()) if (el !== change) out.add(el);
   }
+  return out;
+}
+
+function checkStyles(name, root, report) {
+  const history = historyOf(root);
   for (const style of root.iter(w("style"))) checkOrder(style, STYLE_RANK, name, report, "w:style");
   for (const rpr of root.iter(w("rPr"))) {
     checkOrder(rpr, RPR_RANK, name, report, "a style's w:rPr");
@@ -678,9 +683,9 @@ function checkBytes(bytes, label) {
   const named = new Set([roles.styles, roles.numbering, roles.settings, ...roles.text].filter((n) => n !== null));
   for (const [name, root] of trees) {
     if (!name.startsWith("word/") && !named.has(name)) continue;
-    const code = prooflessCode(root);
+    const code = prooflessCode(root), history = historyOf(root);
     let off = true;
-    for (const el of root.iter(w("noProof"))) if (isOn(el) && !code.has(el)) off = false;
+    for (const el of root.iter(w("noProof"))) if (isOn(el) && !code.has(el) && !history.has(el)) off = false;
     if (!off) report.find("3", name, "<w:noProof/> switches Thai proofing — and Thai line breaking — off");
   }
   const settings = roles.settings || "word/settings.xml";

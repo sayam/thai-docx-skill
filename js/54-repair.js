@@ -88,15 +88,32 @@ function prooflessSpans(xml) {
   return spans;
 }
 
+// Where a tracked change says what the formatting was: a <w:noProof/> there switches nothing off,
+// and the checker does not report it (check.py's _history).
+function historySpans(xml) {
+  const spans = [];
+  for (const name of ["w:rPrChange", "w:pPrChange"]) {
+    let end = 0;
+    for (const m of xml.matchAll(opening(name))) {
+      if (m[1] || m.index < end) continue; // empty, or inside the last one and read with it
+      const from = m.index + m[0].length, [innerEnd, after] = endOf(xml, from, name);
+      end = after;
+      spans.push([from, innerEnd]);
+    }
+  }
+  return spans;
+}
+
 // Every <w:noProof/> that switches proofing off gone. Removing it leaves the default, which is
-// proofing on; one that says w:val="0" says that already, and stays, and so does one on code.
+// proofing on; one that says w:val="0" says that already, and stays, and so does one on code and
+// one in the history.
 function removeNoProof(xml) {
   let count = 0, next = 0;
-  const code = prooflessSpans(xml);
+  const spared = [...prooflessSpans(xml), ...historySpans(xml)].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const out = xml.replace(RE_NO_PROOF, (found, ...rest) => {
     const at = rest[rest.length - 2];
-    while (next < code.length && code[next][1] <= at) next += 1; // both stand in the order of the part
-    if (saysOff(found) || (next < code.length && code[next][0] <= at)) return found;
+    while (next < spared.length && spared[next][1] <= at) next += 1; // both stand in the order of the part
+    if (saysOff(found) || (next < spared.length && spared[next][0] <= at)) return found;
     count += 1;
     return "";
   });

@@ -50,6 +50,10 @@ included: a property in the wrong position can be ignored without any error.
 > From 0.3.2 `order` in a run's properties is that one place alone. The sentence above was never
 > measured, and for a run's properties it does not hold.
 
+> **Later (2026-12-27):** cause 3 is a `<w:noProof/>` in the formatting a text has. One inside
+> `<w:rPrChange>` or `<w:pPrChange>` says what the formatting was before a tracked change: it
+> switches nothing off, `check` does not count it and `repair` leaves it, from 0.3.6.
+
 Left out on purpose: anything beyond these five. They are the causes found and
 confirmed, not a complete theory of Thai in OOXML; a sixth becomes a new record.
 

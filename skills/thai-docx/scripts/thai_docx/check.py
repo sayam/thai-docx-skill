@@ -550,18 +550,23 @@ def _check_text_part(name: str, root: ET.Element, report: Report, roles: dict) -
         )
 
 
-def _check_styles(name: str, root: ET.Element, report: Report) -> None:
-    # what a tracked change says the formatting was: history, not formatting any text has
-    history: set[int] = set()
+def _history(root: ET.Element) -> set[ET.Element]:
+    """What a tracked change says the formatting was: history, not formatting any text has."""
+    out: set[ET.Element] = set()
     for change in root.iter():
         # one inside another comes after it, and was read with it
-        if change.tag in (w("rPrChange"), w("pPrChange")) and id(change) not in history:
-            history.update(id(el) for el in change.iter() if el is not change)
+        if change.tag in (w("rPrChange"), w("pPrChange")) and change not in out:
+            out.update(el for el in change.iter() if el is not change)
+    return out
+
+
+def _check_styles(name: str, root: ET.Element, report: Report) -> None:
+    history = _history(root)
     for style in root.iter(w("style")):
         _check_order(style, STYLE_RANK, name, report, "w:style")
     for rpr in root.iter(w("rPr")):
         _check_order(rpr, RPR_RANK, name, report, "a style's w:rPr")
-        if id(rpr) not in history:
+        if rpr not in history:
             _check_rpr_twins(rpr, name, report, "a style")
     for ppr in root.iter(w("pPr")):
         _check_order(ppr, PPR_RANK, name, report, "a style's w:pPr")
@@ -646,8 +651,8 @@ def check(path) -> Report:
     for name, root in trees.items():
         if not (name.startswith("word/") or name in named):
             continue
-        code = _proofless_code(root)
-        if any(is_on(e) for e in root.iter(w("noProof")) if e not in code):
+        spared = _proofless_code(root) | _history(root)
+        if any(is_on(e) for e in root.iter(w("noProof")) if e not in spared):
             report.find("3", name, "<w:noProof/> switches Thai proofing — and Thai line breaking — off")
     settings = roles["settings"] or "word/settings.xml"
     if settings not in trees:

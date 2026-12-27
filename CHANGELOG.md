@@ -39,6 +39,10 @@ before two applications were read; the exception and what is owed are in
   the Thai `โดยใช้` and `ร่วมกับ`. A mention in the middle of a sentence still passes
   (`tests/test_credit_lines.py::test_a_credit_with_a_word_before_or_inside_its_verb_is_refused`,
   `tests/test_credit_lines.py::test_a_worded_mention_or_a_phrase_after_the_verb_passes`).
+- `check` and `repair` leave what a tracked change says the formatting was: a `<w:noProof/>` there
+  switches nothing off now. It was finding `3`; on a run of English `repair` could not take it out and
+  refused the whole file for it, and on a run of Thai it took it out of the history. 0.3.5 did the same
+  (`tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_tracked_change_says_was_off_is_history`).
 - The credit checks read a whole word where a credit joins its name: `Generated without external
   dependencies.` was refused as a credit to `out external dependencies.` A credit in underscores,
   `__Generated with …__`, is refused as one in stars is, and so are `Helped by …` and `ร่วมเขียนโดย …`;

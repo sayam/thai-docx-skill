@@ -123,18 +123,32 @@ def _proofless_code(xml: bytes) -> list[tuple[int, int]]:
     return spans
 
 
+def _history(xml: bytes) -> list[tuple[int, int]]:
+    """Where a tracked change says what the formatting was: a <w:noProof/> there switches nothing
+    off, and the checker does not report it (check._history)."""
+    spans = []
+    for name in (b"w:rPrChange", b"w:pPrChange"):
+        end = 0
+        for m in opening(name).finditer(xml):
+            if m.group(1) or m.start() < end:  # empty, or inside the last one and read with it
+                continue
+            inner_end, end = _end_of(xml, m.end(), name)
+            spans.append((m.end(), inner_end))
+    return spans
+
+
 def remove_no_proof(xml: bytes) -> tuple[bytes, int]:
     """Every <w:noProof/> that switches proofing off gone. Removing it leaves the default, which
     is proofing on; one that says `w:val="0"` says that already, and stays, and so does one on
-    code (`_proofless_code`)."""
+    code (`_proofless_code`) and one in the history (`_history`)."""
     count = at = 0
-    code = _proofless_code(xml)
+    spared = sorted(_proofless_code(xml) + _history(xml))
 
     def drop(m: re.Match) -> bytes:
         nonlocal count, at
-        while at < len(code) and code[at][1] <= m.start():  # both stand in the order of the part
+        while at < len(spared) and spared[at][1] <= m.start():  # both stand in the order of the part
             at += 1
-        if _off(m.group(0)) or at < len(code) and code[at][0] <= m.start():
+        if _off(m.group(0)) or at < len(spared) and spared[at][0] <= m.start():
             return m.group(0)
         count += 1
         return b""
