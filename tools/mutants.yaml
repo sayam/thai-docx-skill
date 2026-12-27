@@ -5330,3 +5330,25 @@
     - tests/test_build_writes_what_it_was_given.py::test_a_footnote_with_no_thai_is_not_spread_across_its_line
   holds:
     - V36-18
+
+- id: repair-past-a-cap-is-a-defect
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    if any(f["code"] == "size" for f in after.findings):
+  replace: |-
+    if False:
+  test:
+    - tests/test_check_holds_its_limits.py::test_a_file_that_passes_a_cap_only_once_repaired_is_too_large_and_no_defect
+  holds:
+    - V36-19
+
+- id: js-repair-past-a-cap-is-a-defect
+  file: js/90-entry.js
+  find: |-
+    if (after.findings.some((f) => f.code === "size")) {
+  replace: |-
+    if (after.findings.some((f) => f.code === "none")) {
+  test:
+    - tests/test_check_holds_its_limits.py::test_a_file_that_passes_a_cap_only_once_repaired_is_too_large_and_no_defect
+  holds:
+    - V36-19

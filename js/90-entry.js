@@ -317,6 +317,8 @@ function nodeCheck(argv) {
 }
 
 const MADE_WORSE = "the repair made a file its own checker faults";
+const TOO_LARGE = "once repaired, the file would be larger than this version reads: 32 MiB of XML in one part, 64 MiB in all, 3,000,000" +
+  " elements; nothing was written. Divide it into smaller documents";
 
 function nodeRepair(argv) {
   let font = null;
@@ -434,6 +436,12 @@ function nodeRepair(argv) {
   // a repair answers for the file it writes: a fault its own checker finds there that the input
   // did not have is this version's, and nothing is written (exit 1) — counted (repair.py says why)
   const after = checkBytes(out, outPath);
+  // a cut run is two: a limit the repair itself passes is a limit met, not a fault (repair.py says why)
+  if (after.findings.some((f) => f.code === "size")) {
+    result.error = TOO_LARGE;
+    process.stdout.write(pyDumps(result) + "\n");
+    return 2;
+  }
   const had = new Map();
   for (const f of before.findings) had.set(f.code + "\u0000" + f.part, (had.get(f.code + "\u0000" + f.part) || 0) + 1);
   let made = [];

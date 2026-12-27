@@ -16,14 +16,16 @@ refusal that reads bytes as ASCII, and expanded the entities it declared.
 from __future__ import annotations
 
 import io
+import json
 import os
 import re
+import subprocess
 import zlib
 
 import pytest
 
 import parity
-from docx_fixture import W, XML, good, pack, replaced
+from docx_fixture import W, XML, good, pack, replaced, run
 from growth import in_proportion, seconds
 from test_what_a_command_takes import JS, _node, both  # noqa: F401  the fixture runs here too
 from thai_docx import build, check, package, profiles, repair
@@ -265,3 +267,30 @@ def test_both_implementations_name_the_same_part_of_two_that_are_refused(tmp_pat
     (tmp_path / "two.docx").write_bytes(pack(parts))
     code, result = both(["repair", "two.docx", "out.docx"], tmp_path)
     assert code == 2 and result["error"].startswith("word/a?-first.xml writes WordprocessingML under a prefix"), result
+
+
+@pytest.mark.parametrize("cap", ["MAX_PART", "MAX_TOTAL", "MAX_ELEMENTS"])
+def test_a_file_that_passes_a_cap_only_once_repaired_is_too_large_and_no_defect(tmp_path, monkeypatch, capsys, cap):
+    """A run of Thai and digits is cut in two, so a part within the caps can pass one once repaired.
+    The guard that keeps a repair from making a file worse met that first: `the repair made a file
+    its own checker faults (size in )`, exit 1, which SKILL.md has the agent tell the user is a
+    defect of the skill (the review of 0.3.6). It is a limit met: exit 2, and what to do."""
+    parts = replaced(good(), "word/document.xml", "<w:body>", "<w:body><w:p>" + run("ไทย 2024 ", "<w:b/>") * 50 + "</w:p>")
+    held = [text.encode("utf-8") for text in parts.values()]
+    most = {"MAX_PART": max(map(len, held)), "MAX_TOTAL": sum(map(len, held)),
+            "MAX_ELEMENTS": sum(len(re.findall(rb"<[A-Za-z]", part)) for part in held)}[cap] + 20
+    (tmp_path / "in.docx").write_bytes(pack(parts))
+    monkeypatch.chdir(tmp_path)
+    assert repair.main(["in.docx", "whole.docx"]) == 0, capsys.readouterr().out
+    capsys.readouterr()
+    monkeypatch.setattr(check, cap, most)
+    assert check.check("in.docx").findings and not any(f["code"] == "size" for f in check.check("in.docx").findings)
+    source, n = re.subn(r"\bconst " + cap + r" = [0-9 *]+;", f"const {cap} = {most};", open(BUNDLE, encoding="utf-8").read())
+    assert n == 1
+    (tmp_path / "capped.js").write_text(source, encoding="utf-8")
+    code = repair.main(["in.docx", "out.docx"])
+    done = subprocess.run([JS[0], "capped.js", "repair", "in.docx", "out.docx"], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8")
+    result = json.loads(capsys.readouterr().out)
+    assert json.loads(done.stdout) == result and done.returncode == code == 2, (code, done.returncode, result, done.stdout)
+    assert result["error"].startswith("once repaired, the file would be larger than this version reads") and "Divide it" in result["error"]
+    assert not (tmp_path / "out.docx").exists()

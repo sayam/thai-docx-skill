@@ -67,7 +67,8 @@ make it smaller.
 - A part where an element stands more than 100 deep in elements of its own name — which Word
   never writes — is refused (exit 2): the repair edits it level by level.
 - A file it cannot read — damaged, not a Word file, past the size caps — is refused, as `check`
-  refuses it; and so is a package of more than 65,535 entries, which `check` reads.
+  refuses it; and so is a package of more than 65,535 entries, which `check` reads, and a file that
+  would pass a size cap once repaired, as a run cut in two is longer: divide it (exit 2).
 
 ## What comes back
 
