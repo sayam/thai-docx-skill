@@ -43,6 +43,10 @@ before two applications were read; the exception and what is owed are in
   switches nothing off now. It was finding `3`; on a run of English `repair` could not take it out and
   refused the whole file for it, and on a run of Thai it took it out of the history. 0.3.5 did the same
   (`tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_tracked_change_says_was_off_is_history`).
+- A character reference the build refuses in a link, `&shy;`, is named by its own line. In a title of
+  two lines it was named by the last, and in a link definition the address and the title were both
+  named by the definition's first line; 0.3.5 did the same
+  (`tests/test_markdown.py::test_a_reference_refused_in_a_link_is_named_by_its_own_line`).
 - The credit checks read a whole word where a credit joins its name: `Generated without external
   dependencies.` was refused as a credit to `out external dependencies.` A credit in underscores,
   `__Generated with …__`, is refused as one in stars is, and so are `Helped by …` and `ร่วมเขียนโดย …`;

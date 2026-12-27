@@ -460,6 +460,30 @@ def test_what_stands_after_link_definitions_is_named_by_its_own_line(text, line)
     assert [w.split(":")[0] for w in md.parse(text.replace("@", "$y$")).warnings] == [f"line {line}"]
 
 
+# a character the build refuses, `@`, in the address or the title of a link, and the line it is on
+REFERENCES_IN_A_LINK = [
+    ('[x]:\n  /a\n  "ก @"\n\n[x]', 3),
+    ('[x]:\n  /a@\n  "ก"\n\n[x]', 2),
+    ('[x\ny]: /a@\n\n[x y]', 2),
+    ('[a]: /1\n[x]: /a "ก\nข\nค @\nง"\n\n[x] [a]', 4),
+    ('[a]: /1\n[x]:\n/a\n"@"\nก [x] [a]\n===', 4),
+    ('[x](a "ก @\nข")', 1),
+    ('ก\n[x](a "ข\nค @\nง")', 3),
+    ('ก\n![x](a\n"@")', 3),
+    ('ก\n[x](<a@> "ข\nค")', 2),
+]
+
+
+@pytest.mark.parametrize("text,line", REFERENCES_IN_A_LINK)
+def test_a_reference_refused_in_a_link_is_named_by_its_own_line(text, line):
+    """`&shy;` in a link's title was refused by the line the title ends on, and one in a definition by
+    the line the definition begins on (outside review of 0.3.6)."""
+    for ending in ("\n", "\r\n"):
+        with pytest.raises(md.Unsupported) as e:
+            md.parse(text.replace("@", "&shy;").replace("\n", ending))
+        assert e.value.line == line and "&shy;" in e.value.what
+
+
 def test_a_block_after_link_definitions_begins_where_its_text_does():
     doc = md.parse("[a]: /1\n[b]: /2\nก\n===\n\n[c]: /3\nข")
     assert [(b["t"], b["line"]) for b in doc.blocks] == [("heading", 3), ("paragraph", 7)]

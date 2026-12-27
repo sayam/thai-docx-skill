@@ -4809,3 +4809,95 @@
     - tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_tracked_change_says_was_off_is_history
   holds:
     - V36-10
+
+- id: a-link-title-is-named-by-the-line-it-ends-on
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    return unescape_string(title[1:-1], self.line_at(start))
+  replace: |-
+    return unescape_string(title[1:-1], self.line_at(self.pos))
+  test:
+    - tests/test_markdown.py::test_a_reference_refused_in_a_link_is_named_by_its_own_line
+  holds:
+    - V36-11
+
+- id: js-a-link-title-is-named-by-the-line-it-ends-on
+  file: js/40-markdown.js
+  find: |-
+    return unescapeString(title.slice(1, -1), this.lineAt(start));
+  replace: |-
+    return unescapeString(title.slice(1, -1), this.lineAt(this.pos));
+  test:
+    - tests/test_js_parity.py::test_a_reference_refused_in_a_link_is_named_by_the_same_line
+  holds:
+    - V36-11
+
+- id: a-reference-is-named-by-the-line-its-text-begins-on
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    raise Unsupported(line + s.count("\n", 0, at), "character
+  replace: |-
+    raise Unsupported(line, "character
+  test:
+    - tests/test_markdown.py::test_a_reference_refused_in_a_link_is_named_by_its_own_line
+  holds:
+    - V36-11
+
+- id: js-a-reference-is-named-by-the-line-its-text-begins-on
+  file: js/40-markdown.js
+  find: |-
+    throw new Unsupported(line + countChar(s, "\n", 0, at), "character
+  replace: |-
+    throw new Unsupported(line, "character
+  test:
+    - tests/test_js_parity.py::test_a_reference_refused_in_a_link_is_named_by_the_same_line
+  holds:
+    - V36-11
+
+- id: a-definitions-address-is-named-by-its-first-line
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    self.base_line = line + s.count("\n", at, self.pos)
+            dest =
+  replace: |-
+    dest =
+  test:
+    - tests/test_markdown.py::test_a_reference_refused_in_a_link_is_named_by_its_own_line
+  holds:
+    - V36-11
+
+- id: js-a-definitions-address-is-named-by-its-first-line
+  file: js/40-markdown.js
+  find: |-
+    this.baseLine = line + countChar(s, "\n", at, this.pos);
+        const dest
+  replace: |-
+    const dest
+  test:
+    - tests/test_js_parity.py::test_a_reference_refused_in_a_link_is_named_by_the_same_line
+  holds:
+    - V36-11
+
+- id: a-definitions-title-is-named-by-the-line-of-its-address
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    self.base_line = line + s.count("\n", at, self.pos)
+                title =
+  replace: |-
+    title =
+  test:
+    - tests/test_markdown.py::test_a_reference_refused_in_a_link_is_named_by_its_own_line
+  holds:
+    - V36-11
+
+- id: js-a-definitions-title-is-named-by-the-line-of-its-address
+  file: js/40-markdown.js
+  find: |-
+    this.baseLine = line + countChar(s, "\n", at, this.pos);
+          title =
+  replace: |-
+    title =
+  test:
+    - tests/test_js_parity.py::test_a_reference_refused_in_a_link_is_named_by_the_same_line
+  holds:
+    - V36-11

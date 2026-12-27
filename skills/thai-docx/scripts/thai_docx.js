@@ -2072,7 +2072,8 @@ const reFootnoteDef = /^\[\^([^\] ]+)\]:/;
 const reTask = /^\[([ xX])\][ \t]+/;
 const reTableDelimCell = /^:?-+:?$/;
 
-function decodeEntity(ref, line) {
+// It stands at `at` in `s`, which begins on `line`: the lines between are counted only where it is refused.
+function decodeEntity(ref, line, s = "", at = 0) {
   let text;
   if (ref[1] === "#") {
     const cp = ref[2] === "x" || ref[2] === "X" ? parseInt(ref.slice(3, -1), 16) : parseInt(ref.slice(2, -1), 10);
@@ -2086,14 +2087,14 @@ function decodeEntity(ref, line) {
   // refused by number or by name alike (markdown.py's _decode_entity says why)
   for (const ch of text) {
     const label = ch === "\n" ? "a line break" : forbiddenChar(ch);
-    if (label !== null) throw new Unsupported(line, "character reference " + ref + " is " + label + "; the build refuses it (ADR 0015)");
+    if (label !== null) throw new Unsupported(line + countChar(s, "\n", 0, at), "character reference " + ref + " is " + label + "; the build refuses it (ADR 0015)");
   }
   return text;
 }
 
 function unescapeString(s, line) {
   if (s.indexOf("\\") === -1 && s.indexOf("&") === -1) return s;
-  return s.replace(new RegExp(reEntityOrEscapedSrc, "g"), (m) => (m[0] === "\\" ? m[1] : decodeEntity(m, line || 0)));
+  return s.replace(new RegExp(reEntityOrEscapedSrc, "g"), (m, ...rest) => (m[0] === "\\" ? m[1] : decodeEntity(m, line || 0, s, rest[rest.length - 2])));
 }
 
 // --- nodes ------------------------------------------------------------------------
@@ -3280,9 +3281,10 @@ class InlineParser {
   }
 
   parseLinkTitle() {
+    const start = this.pos; // a title may run over lines, and is named from the one it begins on
     const title = this.match(reLinkTitle);
     if (title === null) return null;
-    return unescapeString(title.slice(1, -1), this.lineAt(this.pos));
+    return unescapeString(title.slice(1, -1), this.lineAt(start));
   }
 
   parseCloseBracket(block) {
@@ -3540,6 +3542,7 @@ class InlineParser {
     this.lastHtmlCloser = new Map();
     this.pos = at;
     const startpos = this.pos;
+    const line = this.baseLine; // no table of lines here: the ones since `at` are counted as it reads on
     const matchChars = this.parseLinkLabel();
     if (matchChars === 0) return 0;
     const rawlabel = this.subject.slice(at, at + matchChars);
@@ -3550,6 +3553,7 @@ class InlineParser {
       return 0;
     }
     this.spnl();
+    this.baseLine = line + countChar(s, "\n", at, this.pos);
     const dest = this.parseLinkDestination();
     if (dest === null) {
       this.pos = startpos;
@@ -3558,7 +3562,10 @@ class InlineParser {
     const beforetitle = this.pos;
     this.spnl();
     let title = UNDEFINED;
-    if (this.pos !== beforetitle) title = this.parseLinkTitle();
+    if (this.pos !== beforetitle) {
+      this.baseLine = line + countChar(s, "\n", at, this.pos);
+      title = this.parseLinkTitle();
+    }
     if (title === null) this.pos = beforetitle;
     let atLineEnd = true;
     if (this.match(reSpaceAtEndOfLine) === null) {
@@ -3581,7 +3588,7 @@ class InlineParser {
     }
     if (!refmap.has(normlabel)) {
       refmap.set(normlabel, [dest, title === null || title === UNDEFINED ? "" : title]);
-      this.bp.refLines.set(normlabel, [this.lineAt(startpos), rawlabel.slice(1, -1)]);
+      this.bp.refLines.set(normlabel, [line, rawlabel.slice(1, -1)]);
     }
     return this.pos - startpos;
   }
