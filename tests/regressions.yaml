@@ -2702,3 +2702,11 @@
   test:
     - tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_tracked_change_says_was_off_is_history
     - tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_style_once_had_off_is_history
+
+- id: V36-11
+  what: "a character reference refused in a link's address or title, `&shy;`, was named by the line a title ends on, and in a link definition by the line the definition begins on, not by its own"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_a_reference_refused_in_a_link_is_named_by_its_own_line
+    - tests/test_js_parity.py::test_a_reference_refused_in_a_link_is_named_by_the_same_line

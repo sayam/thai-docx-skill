@@ -259,7 +259,9 @@ re_task = re.compile("^\\[([ xX])\\][ \\t]+")
 re_table_delim_cell = re.compile("^:?-+:?$")
 
 
-def _decode_entity(ref: str, line: int) -> str:
+def _decode_entity(ref: str, line: int, s: str = "", at: int = 0) -> str:
+    """The character a reference stands for. It stands at `at` in `s`, which begins on `line`: the
+    lines between are counted only where it is refused, once."""
     if ref[1] == "#":
         cp = int(ref[3:-1], 16) if ref[2] in "xX" else int(ref[2:-1])
         if cp == 0 or 0xD800 <= cp <= 0xDFFF or cp > 0x10FFFF:
@@ -274,14 +276,15 @@ def _decode_entity(ref: str, line: int) -> str:
     for ch in text:
         label = "a line break" if ch == "\n" else forbidden_char(ch)
         if label is not None:
-            raise Unsupported(line, "character reference " + ref + " is " + label + "; the build refuses it (ADR 0015)")
+            raise Unsupported(line + s.count("\n", 0, at), "character reference " + ref + " is " + label + "; the build refuses it (ADR 0015)")
     return text
 
 
 def unescape_string(s: str, line: int = 0) -> str:
+    """`s`, which begins on `line`, with its escapes and character references read."""
     if "\\" not in s and "&" not in s:
         return s
-    return re_entity_or_escaped.sub(lambda m: m.group(0)[1] if m.group(0)[0] == "\\" else _decode_entity(m.group(0), line), s)
+    return re_entity_or_escaped.sub(lambda m: m.group(0)[1] if m.group(0)[0] == "\\" else _decode_entity(m.group(0), line, s, m.start()), s)
 
 
 # --- nodes ---------------------------------------------------------------------
@@ -1543,10 +1546,11 @@ class InlineParser:
         return unescape_string(res[1:-1], self.line_at(self.pos))
 
     def parse_link_title(self) -> str | None:
+        start = self.pos  # a title may run over lines, and is named from the one it begins on
         title = self.match(re_link_title)
         if title is None:
             return None
-        return unescape_string(title[1:-1], self.line_at(self.pos))
+        return unescape_string(title[1:-1], self.line_at(start))
 
     def parse_close_bracket(self, block: Node) -> bool:
         matched = False
@@ -1788,6 +1792,7 @@ class InlineParser:
         self.last_html_closer = {}
         self.pos = at
         startpos = self.pos
+        line = self.base_line  # there is no table of lines here: the ones since `at` are counted as it reads on
         match_chars = self.parse_link_label()
         if match_chars == 0:
             return 0
@@ -1798,6 +1803,7 @@ class InlineParser:
             self.pos = startpos
             return 0
         self.spnl()
+        self.base_line = line + s.count("\n", at, self.pos)
         dest = self.parse_link_destination()
         if dest is None:
             self.pos = startpos
@@ -1806,6 +1812,7 @@ class InlineParser:
         self.spnl()
         title = _UNDEFINED
         if self.pos != beforetitle:
+            self.base_line = line + s.count("\n", at, self.pos)
             title = self.parse_link_title()
         if title is None:
             self.pos = beforetitle
@@ -1826,7 +1833,7 @@ class InlineParser:
             return 0
         if normlabel not in refmap:
             refmap[normlabel] = (dest, "" if title is None or title is _UNDEFINED else title)
-            self.bp.ref_lines[normlabel] = (self.line_at(startpos), rawlabel[1:-1])
+            self.bp.ref_lines[normlabel] = (line, rawlabel[1:-1])
         return self.pos - startpos
 
 

@@ -26,7 +26,9 @@ from growth import javascript_in_proportion
 from test_build import CODE_MEASURED, LONG_CODE, OVERFULL, REGISTER, TWO_SHORT, WORDS_MEASURED
 from test_markdown import (FENCES, HTML_OPENERS, LINKS_ON_PICTURES, LINKS_TO_ONE_ADDRESS, NUMBERED_UNDER_TEXT, REFUSED_BY_NAME,
                            WHERE_A_REFERENCE_IS_READ, fenced, titles_of)
-from test_markdown import AFTER_DEFINITIONS, AROUND_A_REFERENCE, DOT_APART_CASES, EQUATIONS, MARKED_LABELS, NOTES_IN_NOTES
+from test_markdown import (
+    AFTER_DEFINITIONS, AROUND_A_REFERENCE, DOT_APART_CASES, EQUATIONS, MARKED_LABELS, NOTES_IN_NOTES, REFERENCES_IN_A_LINK,
+)
 from thai_docx import markdown as md
 from thai_docx.check import FONT_SPACES
 
@@ -474,6 +476,14 @@ def test_what_stands_after_link_definitions_is_named_by_the_same_line():
     py = [parity.py_ast(t) for t in texts]
     _same(py, js, texts)
     assert [read.get("line") for read in js[::3]] == [line for _, line in AFTER_DEFINITIONS]
+
+
+def test_a_reference_refused_in_a_link_is_named_by_the_same_line():
+    """A character refused in a link's address or title, in a link and in a definition: the same line."""
+    texts = [text.replace("@", "&shy;") for text, _ in REFERENCES_IN_A_LINK]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    _same([parity.py_ast(t) for t in texts], js, texts)
+    assert [read.get("line") for read in js] == [line for _, line in REFERENCES_IN_A_LINK]
 
 
 def test_a_footnote_whose_label_holds_marks_is_read_the_same():
