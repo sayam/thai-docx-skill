@@ -3133,7 +3133,7 @@ class InlineParser {
   }
 
   processEmphasis(stackBottom) {
-    const openersBottom = new Array(15).fill(stackBottom);
+    const openersBottom = new Array(17).fill(stackBottom);
     let closer = this.delimiters === stackBottom ? null : this.delimiters; // nothing added since (markdown.py)
     while (closer !== null && closer.previous !== stackBottom) closer = closer.previous;
     while (closer !== null) {
@@ -3147,25 +3147,24 @@ class InlineParser {
       let idx;
       if (closercc === "_") idx = 2 + (closer.canOpen ? 3 : 0) + (closer.origdelims % 3);
       else if (closercc === "*") idx = 8 + (closer.canOpen ? 3 : 0) + (closer.origdelims % 3);
-      else idx = 14;
+      else idx = 14 + (closer.origdelims % 3); // a `~` that opens nothing says nothing of a `~~`
       while (opener !== null && opener !== stackBottom && opener !== openersBottom[idx]) {
-        if (closercc === "~") {
-          if (opener.cc === "~" && opener.canOpen && opener.numdelims === closer.numdelims) {
-            openerFound = true;
-            break;
-          }
-        } else {
-          const oddMatch = (closer.canOpen || opener.canClose) && closer.origdelims % 3 !== 0 && (opener.origdelims + closer.origdelims) % 3 === 0;
-          if (opener.cc === closer.cc && opener.canOpen && !oddMatch) {
-            openerFound = true;
-            break;
-          }
+        const oddMatch = (closer.canOpen || opener.canClose) && closer.origdelims % 3 !== 0 && (opener.origdelims + closer.origdelims) % 3 === 0;
+        if (opener.cc === closer.cc && opener.canOpen && !oddMatch) {
+          openerFound = true;
+          break;
         }
         opener = opener.previous;
       }
       const oldCloser = closer;
       if (!openerFound) {
         closer = closer.next;
+      } else if (closercc === "~" && opener.numdelims !== closer.numdelims) {
+        // as GitHub does it: a run closed by one of another length strikes nothing, and both are text
+        this.removeDelimitersBetween(opener, closer);
+        this.removeDelimiter(opener);
+        closer = closer.next;
+        this.removeDelimiter(oldCloser);
       } else {
         const useDelims = closercc === "~" ? closer.numdelims : closer.numdelims >= 2 && opener.numdelims >= 2 ? 2 : 1;
         const openerInl = opener.node;

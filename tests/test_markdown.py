@@ -104,6 +104,17 @@ def test_strikethrough_needs_matching_tilde_runs():
     assert inl("~~gone~~ ~keep~~") == [("gone", "strike", None), (" ~keep~~", "", None)]
 
 
+def test_a_tilde_inside_a_struck_run_does_not_undo_it():
+    """`~` is how a range is written, `10~20 บาท`, and one inside `~~…~~` left the whole run plain with
+    its tildes showing. GitHub strikes it. A run closed by one of another length strikes nothing there,
+    and nothing here."""
+    assert inl("~~ราคา 10~20 บาท~~") == [("ราคา 10~20 บาท", "strike", None)]
+    assert inl("~~x~y~~ ~1~~2~") == [("x~y", "strike", None), (" ", "", None), ("1~~2", "strike", None)]
+    assert inl("~~10~20~~ ก ~~30~40~~") == [("10~20", "strike", None), (" ก ", "", None), ("30~40", "strike", None)]
+    assert inl("a ~~one ~two~~ three~") == [("a ~~one ~two~~ three~", "", None)]
+    assert inl("~~*ก*~~ *~ข~*") == [("ก", "istrike", None), (" ", "", None), ("ข", "istrike", None)]
+
+
 def test_unmatched_delimiters_are_text():
     assert inl("2 * 3 * 4 and **open") == [("2 * 3 * 4 and **open", "", None)]
 

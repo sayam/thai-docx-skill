@@ -62,6 +62,10 @@ before two applications were read; the exception and what is owed are in
   Thai and digits is cut in two, so a part of 25 MiB can come to more than 32; the answer was exit 1, `the
   repair made a file its own checker faults (size in )`, which an agent reads as a defect of the skill
   (`tests/test_check_holds_its_limits.py::test_a_file_that_passes_a_cap_only_once_repaired_is_too_large_and_no_defect`).
+- `~~ราคา 10~20 บาท~~` is struck through, as GitHub draws it. A `~` inside a struck run, which is how a range
+  is written, left the whole run plain with its tildes showing, and no warning; 0.3.5 did the same. A run
+  closed by one of another length strikes nothing now (`a ~~one ~two~~ three~`), as there
+  (`tests/test_markdown.py::test_a_tilde_inside_a_struck_run_does_not_undo_it`).
 - A link with no text between its brackets, `[](url "title")`, is named by its line and its address: a
   reader is shown no link. Both went from the document with nothing said, in 0.3.5 too
   (`tests/test_markdown.py::test_a_link_with_no_text_is_named`).
