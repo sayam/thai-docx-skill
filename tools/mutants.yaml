@@ -5143,3 +5143,69 @@
     - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
   holds:
     - V36-13
+
+- id: a-link-with-no-text-is-not-named
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    if n.destination and not any(item[0] == "image"
+  replace: |-
+    if False and not any(item[0] == "image"
+  test:
+    - tests/test_markdown.py::test_a_link_with_no_text_is_named
+  holds:
+    - V36-14
+
+- id: a-link-of-a-space-has-text
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    item[1].strip(FONT_SPACES)
+  replace: |-
+    item[1]
+  test:
+    - tests/test_markdown.py::test_a_link_with_no_text_is_named
+  holds:
+    - V36-14
+
+- id: a-link-round-a-picture-is-named-twice
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    not any(item[0] == "image" or item[0] == "text"
+  replace: |-
+    not any(item[0] == "text"
+  test:
+    - tests/test_markdown.py::test_a_link_with_no_text_is_named
+  holds:
+    - V36-14
+
+- id: js-a-link-with-no-text-is-not-named
+  file: js/40-markdown.js
+  find: |-
+    if (n.destination && !out.slice(before)
+  replace: |-
+    if (false && !out.slice(before)
+  test:
+    - tests/test_js_parity.py::test_a_link_with_no_text_is_named_the_same
+  holds:
+    - V36-14
+
+- id: js-a-link-of-a-space-has-text
+  file: js/40-markdown.js
+  find: |-
+    (item[0] === "text" && stripChars(item[1], FONT_SPACES))
+  replace: |-
+    (item[0] === "text" && item[1])
+  test:
+    - tests/test_js_parity.py::test_a_link_with_no_text_is_named_the_same
+  holds:
+    - V36-14
+
+- id: js-a-link-round-a-picture-is-named-twice
+  file: js/40-markdown.js
+  find: |-
+    item[0] === "image" || (item[0] === "text"
+  replace: |-
+    (item[0] === "text"
+  test:
+    - tests/test_js_parity.py::test_a_link_with_no_text_is_named_the_same
+  holds:
+    - V36-14

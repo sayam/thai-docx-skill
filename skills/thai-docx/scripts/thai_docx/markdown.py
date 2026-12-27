@@ -36,7 +36,7 @@ import pathlib
 import re
 import unicodedata
 
-from .check import QUOTED_MAX, quoted, quoted_path
+from .check import FONT_SPACES, QUOTED_MAX, quoted, quoted_path
 from .ooxml import THAI_MARKS, THAI_TONES, is_thai, joins, unseen
 
 ENTITIES: dict[str, str] = json.loads(
@@ -1616,8 +1616,7 @@ class InlineParser:
             node = Node("image" if is_image else "link")
             node.destination = dest
             node.title = title or ""
-            if is_image:  # the writer reads it from the disk, and names this line where it refuses it
-                node.line = self.line_at(opener.index)
+            node.line = self.line_at(opener.index)  # for what refuses a picture, or names a link nobody sees
             tmp = opener.node.next
             while tmp is not None:
                 nxt = tmp.next
@@ -2191,7 +2190,13 @@ def _inlines(bp: BlockParser, block: Node, doc: Document) -> list[dict]:
                 key = {"emph": "i", "strong": "b", "strikethrough": "strike"}[t]
                 walk(n, {**flags, key: True}, link, False, title)
             elif t == "link":
+                before = len(out)
                 walk(n, flags, n.destination, n.extended, n.title or "")
+                if n.destination and not any(item[0] == "image" or item[0] == "text" and item[1].strip(FONT_SPACES)
+                                             for item in out[before:]):
+                    # what a reader points at is the link's text: with none, its address goes in silence
+                    bp.warnings.append("line " + str(n.line) + ": the link to '" + quoted_address(n.destination)
+                                       + "' has no text between the brackets of []; a reader is shown no link")
             elif t == "image":
                 if link:
                     # a picture is written with no link: where a link wrapped round one leads is

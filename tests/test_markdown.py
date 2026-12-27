@@ -200,6 +200,27 @@ def test_a_link_wrapped_round_a_picture_is_named_where_it_is_not_written():
         ("image", "p.png", None), ("text", " คำ ", "https://e.x/two"), ("image", "q.png", None)]
 
 
+SHOWS_NO_LINK = "line %d: the link to '%s' has no text between the brackets of []; a reader is shown no link"
+# a link with nothing between its brackets that a reader could point at, and what the build says
+LINKS_WITH_NO_TEXT = [
+    ('ก[](https://e.x/a "ที่มา")ข', [SHOWS_NO_LINK % (1, "https://e.x/a")]),
+    ("ก\nข [](https://e.x/a)\nค [ ](https://e.x/b)", [SHOWS_NO_LINK % (2, "https://e.x/a"), SHOWS_NO_LINK % (3, "https://e.x/b")]),
+    ("ก\n[\n](#top) ข", [SHOWS_NO_LINK % (2, "?top")]),
+    ("# [&nbsp;][r]\n\n[r]: https://e.x/r", [SHOWS_NO_LINK % (1, "https://e.x/r")]),
+    ("| ก |\n|---|\n| [<sup></sup>](https://e.x/a) |", [SHOWS_NO_LINK % (3, "https://e.x/a")]),
+    ("ก[[^1]](https://e.x/a)\n\n[^1]: ข", [SHOWS_NO_LINK % (1, "https://e.x/a")]),
+    ("[]() [**ก**](https://e.x/a) [`ข`](https://e.x/b) <https://e.x/c> https://e.x/d", []),
+    ("[![ก](p.png)](https://e.x/a)", [NOT_WRITTEN % (1, "p.png", "https://e.x/a")]),
+]
+
+
+def test_a_link_with_no_text_is_named():
+    """`[](url "title")` went from the document, address and title, with no word said, and
+    references/markdown.md promises that nothing does (outside review of 0.3.6)."""
+    for text, said in LINKS_WITH_NO_TEXT:
+        assert md.parse(text).warnings == said, text
+
+
 def test_reference_style_image_is_an_image_not_a_bang_and_a_link():
     doc = md.parse("![alt][pic]\n\n[pic]: p.png")
     assert doc.blocks[0]["inlines"] == [{"t": "image", "src": "p.png", "alt": "alt", "line": 1}]

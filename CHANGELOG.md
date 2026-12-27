@@ -43,6 +43,9 @@ before two applications were read; the exception and what is owed are in
   switches nothing off now. It was finding `3`; on a run of English `repair` could not take it out and
   refused the whole file for it, and on a run of Thai it took it out of the history. 0.3.5 did the same
   (`tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_tracked_change_says_was_off_is_history`).
+- A link with no text between its brackets, `[](url "title")`, is named by its line and its address: a
+  reader is shown no link. Both went from the document with nothing said, in 0.3.5 too
+  (`tests/test_markdown.py::test_a_link_with_no_text_is_named`).
 - `repair` keeps an attribute that another program put on `<w:cs>` or on a run's `<w:rPr>`. A mark was
   taken off, or turned on, by its whole tag, and a list of properties left empty went with it. A tag that
   says something more stays now, and its `w:val` is what changes; a value with a `>` in it no longer

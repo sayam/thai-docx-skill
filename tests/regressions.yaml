@@ -2725,3 +2725,11 @@
   found_by: outside-review
   test:
     - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+
+- id: V36-14
+  what: "a link with no text between its brackets, `[](url)`, went from the document with its address and its title and nothing was said, against the promise that nothing goes silently"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_a_link_with_no_text_is_named
+    - tests/test_js_parity.py::test_a_link_with_no_text_is_named_the_same

@@ -3354,7 +3354,7 @@ class InlineParser {
       const node = new Node(isImage ? "image" : "link");
       node.destination = dest;
       node.title = title || "";
-      if (isImage) node.line = this.lineAt(opener.index); // for the writer, where it refuses the picture
+      node.line = this.lineAt(opener.index); // for what refuses a picture, or names a link nobody sees
       let tmp = opener.node.next;
       while (tmp !== null) {
         const nxt = tmp.next;
@@ -3942,7 +3942,13 @@ function toInlines(bp, block, doc) {
         const key = t === "emph" ? "i" : t === "strong" ? "b" : "strike";
         walk(n, { ...flags, [key]: true }, link, false, title);
       } else if (t === "link") {
+        const before = out.length;
         walk(n, flags, n.destination, n.extended, n.title || "");
+        if (n.destination && !out.slice(before).some((item) => item[0] === "image" || (item[0] === "text" && stripChars(item[1], FONT_SPACES)))) {
+          // what a reader points at is the link's text: with none, its address goes in silence
+          bp.warnings.push("line " + n.line + ": the link to '" + quotedAddress(n.destination) +
+            "' has no text between the brackets of []; a reader is shown no link");
+        }
       } else if (t === "image") {
         // a picture is written with no link, and the build says so (markdown.py's _inlines)
         if (link) {
