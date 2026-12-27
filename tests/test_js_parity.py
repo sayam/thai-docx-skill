@@ -27,7 +27,8 @@ from test_build import CODE_MEASURED, LONG_CODE, NO_ROOM_FOR_A_PICTURE, OVERFULL
 from test_markdown import (FENCES, HTML_OPENERS, LINKS_ON_PICTURES, LINKS_TO_ONE_ADDRESS, NUMBERED_UNDER_TEXT, REFUSED_BY_NAME,
                            WHERE_A_REFERENCE_IS_READ, fenced, titles_of)
 from test_markdown import (
-    AFTER_DEFINITIONS, AROUND_A_REFERENCE, DOT_APART_CASES, EQUATIONS, MARKED_LABELS, NOTES_IN_NOTES, REFERENCES_IN_A_LINK,
+    AFTER_DEFINITIONS, AROUND_A_REFERENCE, DOT_APART_CASES, EQUATIONS, LINKS_WITH_NO_TEXT, MARKED_LABELS, NOTES_IN_NOTES,
+    REFERENCES_IN_A_LINK,
 )
 from thai_docx import markdown as md
 from thai_docx.check import FONT_SPACES
@@ -536,6 +537,13 @@ def test_a_link_wrapped_round_a_picture_is_named_the_same():
     py = [parity.py_ast(t) for t in texts]
     _same(py, js, texts)
     assert [read["warnings"] for read in js] == [said for _, said in LINKS_ON_PICTURES]
+
+
+def test_a_link_with_no_text_is_named_the_same():
+    texts = [text for text, _ in LINKS_WITH_NO_TEXT]
+    js = parity.run_js({"op": "ast", "texts": texts})
+    _same([parity.py_ast(t) for t in texts], js, texts)
+    assert [read["warnings"] for read in js] == [said for _, said in LINKS_WITH_NO_TEXT]
 
 
 def test_the_line_a_picture_opens_on_is_read_the_same():
