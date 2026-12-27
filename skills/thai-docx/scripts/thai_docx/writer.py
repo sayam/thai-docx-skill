@@ -51,6 +51,7 @@ XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 DRAWING = "http://schemas.openxmlformats.org/drawingml/2006/main"  # the theme, and a picture's own namespace
 EMU_PER_PX = 9525  # at 96 dpi
 EMU_PER_TWIP = 635
+EMU_PER_MM = 36000
 # The most pixels a side this writes: a PNG may declare two thousand million, and an extent
 # from that is past what the format can hold, or rounds to nothing once it is made to fit.
 MAX_SIDE_PX = 20000
@@ -313,6 +314,7 @@ class Writer:
         self.caption_pictures = 0  # how many pictures the paragraph before a caption holds
         self.doc_pr = 0
         self.has_ordered_list = False  # whether --auto-numbering has anything to count (ADR 0028)
+        self.no_room_lines: set[int] = set()  # the lines whose picture was said to have no room
         self.image_twips = 0  # the width the last image was drawn at, for --caption-matches-object
         self.indent_twips = 0  # what the paragraph being written takes off the line a picture sits on
         self.cs = CS_THAI if opts["thai_language"] else CS
@@ -513,6 +515,11 @@ class Writer:
         cx, cy = wpx * EMU_PER_PX, hpx * EMU_PER_PX
         max_cx = (self.text_width_twips - self.indent_twips) * EMU_PER_TWIP
         if cx > max_cx:
+            if max_cx < EMU_PER_MM and node["line"] not in self.no_room_lines:
+                self.no_room_lines.add(node["line"])  # once a line: a row of a table may hold sixty
+                self.layout_warnings.append("line " + str(node["line"]) + ": a picture has less than a millimetre of room beside its"
+                                            " margin or indent, and is drawn too small to see; give it a wider column, or a place"
+                                            " outside the table or the list")
             cy = cy * max_cx // cx
             cx = max_cx
         # and to the page's height: a picture taller than the text area runs off the page
@@ -864,7 +871,7 @@ class Writer:
                     hold[ci], word[ci] = twips + CELL_MARGIN_TWIPS, token
         if self.opts["table_widths"] == "equal":
             share = width // n
-            short = [ci for ci in range(n) if hold[ci] > share]
+            short = [ci for ci in range(n) if word[ci] and hold[ci] > share]
             if short:
                 ci = max(short, key=lambda ci: hold[ci] - share)
                 # how long the word is, never the word: it is the document's text (ADR 0040 §8)
@@ -880,11 +887,14 @@ class Writer:
             # in the same proportion, and the build says which column is shortest of it
             room, asked = width - floor * n, sum(base) - floor * n
             base = [floor + (h - floor) * room // asked for h in base]
-            ci = max(range(n), key=lambda ci: hold[ci] - base[ci])
-            self.layout_warnings.append("line " + str(b["line"]) + ": the table's " + str(n) + " columns may not all hold their longest"
-                                        " word at this width; column " + str(ci + 1) + ", whose longest word is " + str(len(word[ci]))
-                                        + " characters long, falls shortest of it, and an application then breaks inside the word;"
-                                        " a smaller --table-size, --landscape or fewer columns help")
+            # a column with no word asks for its margins: `image` says what became of a picture in it
+            worded = [ci for ci in range(n) if word[ci]]
+            if worded:
+                ci = max(worded, key=lambda ci: hold[ci] - base[ci])
+                self.layout_warnings.append("line " + str(b["line"]) + ": the table's " + str(n) + " columns may not all hold their longest"
+                                            " word at this width; column " + str(ci + 1) + ", whose longest word is " + str(len(word[ci]))
+                                            + " characters long, falls shortest of it, and an application then breaks inside the word;"
+                                            " a smaller --table-size, --landscape or fewer columns help")
         spare, total = width - sum(base), sum(need)
         widths = [base[ci] + spare * need[ci] // total for ci in range(n)]
         widths[-1] += width - sum(widths)

@@ -2710,3 +2710,11 @@
   test:
     - tests/test_markdown.py::test_a_reference_refused_in_a_link_is_named_by_its_own_line
     - tests/test_js_parity.py::test_a_reference_refused_in_a_link_is_named_by_the_same_line
+
+- id: V36-12
+  what: "a picture in a column no wider than its cell's margins, in a table of very many columns or beside words too long for the page, was drawn one EMU a side, and the build said that the column's longest word, 0 characters long, may be broken, or nothing"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build.py::test_a_picture_with_no_room_is_said_to_be_drawn_too_small_to_see
+    - tests/test_js_parity.py::test_a_picture_with_no_room_is_named_the_same

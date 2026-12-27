@@ -4285,9 +4285,9 @@
 - id: the-column-that-falls-shortest-is-always-the-first
   file: skills/thai-docx/scripts/thai_docx/writer.py
   find: |-
-    ci = max(range(n), key=lambda ci: hold[ci] - base[ci])
+    ci = max(worded, key=lambda ci: hold[ci] - base[ci])
   replace: |-
-    ci = 0
+    ci = worded[0]
   test:
     - tests/test_build.py::test_the_column_shortest_of_its_word_is_the_one_named
   holds:
@@ -4351,9 +4351,9 @@
 - id: js-the-column-that-falls-shortest-is-always-the-first
   file: js/50-writer.js
   find: |-
-    for (let k = 1; k < n; k++) if (hold[k] - base[k] > hold[ci] - base[ci]) ci = k;
+    const ci = worded.reduce((best, k) => (hold[k] - base[k] > hold[best] - base[best] ? k : best), worded[0]);
   replace: |-
-    for (let k = 1; k < 1; k++) ci = k;
+    const ci = worded[0];
   test:
     - tests/test_js_parity.py::test_the_warnings_on_the_widths_of_a_table_are_the_same
   holds:
@@ -4901,3 +4901,91 @@
     - tests/test_js_parity.py::test_a_reference_refused_in_a_link_is_named_by_the_same_line
   holds:
     - V36-11
+
+- id: a-picture-with-no-room-is-not-said
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    if max_cx < EMU_PER_MM and
+  replace: |-
+    if max_cx < 0 and
+  test:
+    - tests/test_build.py::test_a_picture_with_no_room_is_said_to_be_drawn_too_small_to_see
+  holds:
+    - V36-12
+
+- id: js-a-picture-with-no-room-is-not-said
+  file: js/50-writer.js
+  find: |-
+    if (maxCx < BigInt(EMU_PER_MM) &&
+  replace: |-
+    if (maxCx < 0n &&
+  test:
+    - tests/test_js_parity.py::test_a_picture_with_no_room_is_named_the_same
+  holds:
+    - V36-12
+
+- id: a-column-with-no-word-is-named-for-its-word
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    worded = [ci for ci in range(n) if word[ci]]
+  replace: |-
+    worded = list(range(n))
+  test:
+    - tests/test_build.py::test_a_picture_with_no_room_is_said_to_be_drawn_too_small_to_see
+  holds:
+    - V36-12
+
+- id: js-a-column-with-no-word-is-named-for-its-word
+  file: js/50-writer.js
+  find: |-
+    filter((k) => word[k]);
+  replace: |-
+    filter(() => true);
+  test:
+    - tests/test_js_parity.py::test_a_picture_with_no_room_is_named_the_same
+  holds:
+    - V36-12
+
+- id: under-equal-a-column-with-no-word-is-named-for-its-word
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    if word[ci] and hold[ci] > share]
+  replace: |-
+    if hold[ci] > share]
+  test:
+    - tests/test_build.py::test_a_picture_with_no_room_is_said_to_be_drawn_too_small_to_see
+  holds:
+    - V36-12
+
+- id: js-under-equal-a-column-with-no-word-is-named-for-its-word
+  file: js/50-writer.js
+  find: |-
+    filter((ci) => word[ci] && hold[ci] > share);
+  replace: |-
+    filter((ci) => hold[ci] > share);
+  test:
+    - tests/test_js_parity.py::test_a_picture_with_no_room_is_named_the_same
+  holds:
+    - V36-12
+
+- id: every-picture-of-a-row-with-no-room-is-said
+  file: skills/thai-docx/scripts/thai_docx/writer.py
+  find: |-
+    self.no_room_lines.add(node["line"])
+  replace: |-
+    pass
+  test:
+    - tests/test_build.py::test_a_picture_with_no_room_is_said_to_be_drawn_too_small_to_see
+  holds:
+    - V36-12
+
+- id: js-every-picture-of-a-row-with-no-room-is-said
+  file: js/50-writer.js
+  find: |-
+    this.noRoomLines.add(node.line);
+  replace: |-
+    void 0;
+  test:
+    - tests/test_js_parity.py::test_a_picture_with_no_room_is_named_the_same
+  holds:
+    - V36-12

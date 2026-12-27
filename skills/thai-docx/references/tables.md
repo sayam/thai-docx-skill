@@ -14,6 +14,8 @@ Markdown decides what each cell asks of them.
   New, and in Consolas for `` `code` ``, with a tenth to spare: a longer word, or one of the widest
   letters, can still be broken with nothing said. A picture is not counted: its column is as wide as
   the text in it asks, and the picture is drawn to fit, so keep `equal` for a table of pictures.
+  In a column with less than a millimetre beside its margins the build says that the picture is
+  drawn too small to see.
   Where the page has too little for what the columns ask, the build says which falls shortest;
   under `equal` it says which column may be narrower than its word. Pass both warnings on: an
   application breaks such a word inside, and a seven-column table once drew an id one letter a
