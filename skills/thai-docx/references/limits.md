@@ -306,7 +306,9 @@ then breaks inside the word (`--table-widths auto` asks for the width of at most
 Thai word, or sixteen characters of a date, an address or a code, estimated by the class of each
 character in TH Sarabun New, and in Consolas for code, with a tenth to spare: a longer word, or one of
 the widest letters, can still be broken with nothing said), and a table whose columns may not all hold their words
-at the width there is, named by the column that falls shortest; a
+at the width there is, named by the column that falls shortest; a picture with less than a
+millimetre of room, in a table of very many columns or a very deep list, which is drawn too small
+to see; a
 `--caption-hanging-indent` that leaves a caption boxed by `--caption-matches-object` less than an
 inch, whose caption takes the text width; `--thai-language`, `--table-size`, `--thai-digits`,
 `--heading-numbers` or `--page-numbers` where the document has nothing for it, which reached no run,

@@ -5118,6 +5118,7 @@ const XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006/main"; // the theme, and a picture's own namespace
 const EMU_PER_PX = 9525;
 const EMU_PER_TWIP = 635;
+const EMU_PER_MM = 36000;
 // The most pixels a side this writes: a PNG may declare two thousand million, and an extent from
 // that is past what the format can hold, or rounds to nothing once it is made to fit.
 const MAX_SIDE_PX = 20000;
@@ -5379,6 +5380,7 @@ class Writer {
     this.captionPictures = 0; // how many pictures the paragraph before a caption holds
     this.docPr = 0;
     this.hasOrderedList = false; // whether --auto-numbering has anything to count (ADR 0028)
+    this.noRoomLines = new Set(); // the lines whose picture was said to have no room
     this.imageTwips = 0; // the width the last image was drawn at, for --caption-matches-object
     this.indentTwips = 0; // what the paragraph being written takes off the line a picture sits on
     this.cs = opts.thai_language ? CS_THAI : CS;
@@ -5564,6 +5566,12 @@ class Writer {
     let cy = BigInt(hpx) * BigInt(EMU_PER_PX);
     const maxCx = BigInt(this.textWidthTwips - this.indentTwips) * BigInt(EMU_PER_TWIP);
     if (cx > maxCx) {
+      if (maxCx < BigInt(EMU_PER_MM) && !this.noRoomLines.has(node.line)) {
+        this.noRoomLines.add(node.line); // once a line: a row of a table may hold sixty
+        this.layoutWarnings.push("line " + node.line + ": a picture has less than a millimetre of room beside its" +
+          " margin or indent, and is drawn too small to see; give it a wider column, or a place" +
+          " outside the table or the list");
+      }
       cy = (cy * maxCx) / cx;
       cx = maxCx;
     }
@@ -5907,7 +5915,7 @@ class Writer {
     }
     if (this.opts.table_widths === "equal") {
       const share = Math.floor(width / n);
-      const short = [...Array(n).keys()].filter((ci) => hold[ci] > share);
+      const short = [...Array(n).keys()].filter((ci) => word[ci] && hold[ci] > share);
       if (short.length) {
         const ci = short.reduce((best, k) => (hold[k] - share > hold[best] - share ? k : best), short[0]);
         this.layoutWarnings.push("line " + b.line + ": column " + (ci + 1) + " of the table may be narrower than its" +
@@ -5927,12 +5935,15 @@ class Writer {
       const asked = sumBase - floor * n;
       base = base.map((h) => floor + Math.floor(((h - floor) * room) / asked));
       sumBase = base.reduce((a, k) => a + k, 0);
-      let ci = 0;
-      for (let k = 1; k < n; k++) if (hold[k] - base[k] > hold[ci] - base[ci]) ci = k;
-      this.layoutWarnings.push("line " + b.line + ": the table's " + n + " columns may not all hold their longest" +
-        " word at this width; column " + (ci + 1) + ", whose longest word is " + codePointLength(word[ci]) +
-        " characters long, falls shortest of it, and an application then breaks inside the word;" +
-        " a smaller --table-size, --landscape or fewer columns help");
+      // a column with no word asks for its margins: `image` says what became of a picture in it
+      const worded = [...Array(n).keys()].filter((k) => word[k]);
+      if (worded.length) {
+        const ci = worded.reduce((best, k) => (hold[k] - base[k] > hold[best] - base[best] ? k : best), worded[0]);
+        this.layoutWarnings.push("line " + b.line + ": the table's " + n + " columns may not all hold their longest" +
+          " word at this width; column " + (ci + 1) + ", whose longest word is " + codePointLength(word[ci]) +
+          " characters long, falls shortest of it, and an application then breaks inside the word;" +
+          " a smaller --table-size, --landscape or fewer columns help");
+      }
     }
     const spare = width - sumBase;
     const total = need.reduce((a, k) => a + k, 0);

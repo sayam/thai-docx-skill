@@ -23,7 +23,7 @@ import pytest
 
 import parity
 from growth import javascript_in_proportion
-from test_build import CODE_MEASURED, LONG_CODE, OVERFULL, REGISTER, TWO_SHORT, WORDS_MEASURED
+from test_build import CODE_MEASURED, LONG_CODE, NO_ROOM_FOR_A_PICTURE, OVERFULL, REGISTER, TWO_SHORT, WORDS_MEASURED
 from test_markdown import (FENCES, HTML_OPENERS, LINKS_ON_PICTURES, LINKS_TO_ONE_ADDRESS, NUMBERED_UNDER_TEXT, REFUSED_BY_NAME,
                            WHERE_A_REFERENCE_IS_READ, fenced, titles_of)
 from test_markdown import (
@@ -638,6 +638,14 @@ def test_the_warnings_on_the_widths_of_a_table_are_the_same():
     py = [parity.py_build(t) for t in tables]
     _same(py, js, tables)
     assert [len(built["result"]["warnings"]) for built in py] == [1, 1, 1, 0, 1, 1, 1, 0]
+
+
+def test_a_picture_with_no_room_is_named_the_same():
+    cases = [{"text": text, "args": ["--table-widths", widths]} for text, *_ in NO_ROOM_FOR_A_PICTURE for widths in ("equal", "auto")]
+    js = parity.run_js(parity.js_build_request(cases))
+    _same([parity.py_build(c) for c in cases], js, cases)
+    said = [sum("a picture has less" in w["message"] for w in built["result"]["warnings"]) for built in js[1::2]]
+    assert said == [len(lines) for _, lines, _ in NO_ROOM_FOR_A_PICTURE]
 
 
 def test_html_openers_that_nothing_closes_are_read_in_a_moment_by_the_javascript():

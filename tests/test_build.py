@@ -654,6 +654,46 @@ def test_the_column_shortest_of_its_word_is_the_one_named(tmp_path):
         "line 1: column 6 of the table may be narrower than its longest word, 16 characters long"], result["warnings"]
 
 
+# A picture with no room where it stands, `p.png` 200 pixels wide: the text, the line of each picture
+# that is said to be drawn too small to see, and what else the build says, up to its first comma.
+# tests/test_js_parity.py reads them too.
+def _picture_table(columns: int, cell: str, rows: int = 1) -> str:
+    return "ก\n\n| " + "ก |" * columns + "\n|" + "---|" * columns + "\n" + ("|" + cell * columns + "\n") * rows
+
+
+NO_ROOM_FOR_A_PICTURE = [
+    ("| " + " ![รูป](p.png) |" * 39 + "\n|" + "---|" * 39 + "\n", [1], []),
+    (_picture_table(39, " ![รูป](p.png) |", 2), [5, 6], ["line 3: the table's 39 columns may not all hold their longest word at this width"]),
+    (_picture_table(31, " ![รูป](p.png) |"), [5], ["line 3: the table's 31 columns may not all hold their longest word at this width"]),
+    # ten columns, nine of them with a word too long for the page: the tenth is left its floor
+    ("|" + " 1234567890123456 |" * 9 + " |\n|" + "---|" * 10 + "\n|" + " |" * 9 + " ![รูป](p.png) |\n", [3],
+     ["line 1: the table's 10 columns may not all hold their longest word at this width"]),
+    # a list so deep that its indent is the width of the text
+    ("".join("  " * k + "- ก\n" for k in range(12)) + "\n" + "  " * 12 + "![รูป](p.png)\n", [14],
+     ["--table-widths changed nothing: the document has no table"]),
+    (_picture_table(30, " ![รูป](p.png) |"), [], ["line 3: the table's 30 columns may not all hold their longest word at this width"]),
+]
+
+
+@pytest.mark.parametrize("text,lines,others", NO_ROOM_FOR_A_PICTURE,
+                         ids=["39 of pictures", "39 and two rows", "31", "10 and long words", "a deep list", "30 have room"])
+def test_a_picture_with_no_room_is_said_to_be_drawn_too_small_to_see(tmp_path, text, lines, others):
+    """A picture in a column no wider than its cell's margins was drawn one EMU a side, and what the
+    build said was that the column's longest word, 0 characters long, may be broken inside, or
+    nothing (outside review of 0.3.6). It says what became of the picture, on the picture's line, and
+    names a column's word only where the column has one."""
+    shutil.copy(FIXTURES / "pixel.png", tmp_path / "p.png")
+    result, out = build(tmp_path, text, **dict(b.DEFAULTS, table_widths="auto"))
+    drawn = [int(cx) for cx in re.findall(r'<wp:extent cx="(\d+)"', zipfile.ZipFile(out).read("word/document.xml").decode())]
+    assert (min(drawn) < 36000) == bool(lines), drawn  # a last column may take what the others' rounding left
+    said = [w["message"] for w in result["warnings"]]
+    assert [m for m in said if "picture" in m] == [
+        f"line {line}: a picture has less than a millimetre of room beside its margin or indent, and is drawn too small to see;"
+        " give it a wider column, or a place outside the table or the list" for line in lines], said
+    assert [m.split(";")[0].split(", ")[0] for m in said if "picture" not in m] == others and "0 characters" not in str(said), said
+    assert "0 characters" not in str(build(tmp_path, text)[0]["warnings"])
+
+
 def test_the_heading_above_the_contents_is_their_title_not_an_entry(tmp_path):
     """A user's contents listed "สารบัญ" as their own first entry: the heading written above
     <!-- toc --> was a Heading1 like any other, so the build's entries and Word's update both

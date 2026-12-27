@@ -43,6 +43,11 @@ before two applications were read; the exception and what is owed are in
   switches nothing off now. It was finding `3`; on a run of English `repair` could not take it out and
   refused the whole file for it, and on a run of Thai it took it out of the history. 0.3.5 did the same
   (`tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_tracked_change_says_was_off_is_history`).
+- A picture with no room where it stands is said to be drawn too small to see, on its own line: in a
+  table of 31 columns or more on A4 with the default margins, in a column beside words too long for
+  the page, and in a list twelve levels deep. The build said that the column's longest word, `0 characters long`, may be broken, or
+  nothing; 0.3.5 drew the same picture and said nothing
+  (`tests/test_build.py::test_a_picture_with_no_room_is_said_to_be_drawn_too_small_to_see`).
 - A character reference the build refuses in a link, `&shy;`, is named by its own line. In a title of
   two lines it was named by the last, and in a link definition the address and the title were both
   named by the definition's first line; 0.3.5 did the same
