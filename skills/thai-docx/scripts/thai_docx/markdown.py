@@ -2203,7 +2203,7 @@ def _inlines(bp: BlockParser, block: Node, doc: Document) -> list[dict]:
                 if link:
                     # a picture is written with no link: where a link wrapped round one leads is
                     # said here, since nothing may go from the document in silence
-                    bp.warnings.append("line " + str(block.line) + ": the link on the image '" + quoted_path(n.destination)
+                    bp.warnings.append("line " + str(n.line) + ": the link on the image '" + quoted_path(n.destination)
                                        + "' is not written, only the picture; it led to '" + quoted_address(link) + "'")
                 out.append(("image", n.destination, _plain(n), n.title or "", n.line))
             elif t == "footnote_ref":
