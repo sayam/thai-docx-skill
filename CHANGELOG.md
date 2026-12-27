@@ -510,6 +510,15 @@ before two applications were read; the exception and what is owed are in
   them to the application. In the chapters and the appendices the heading above `<!-- toc -->` is one
   like any other, numbered and listed. `references/chapters.md` says both. No golden moves
   (`tests/test_build.py::test_the_contents_title_takes_no_number_and_moves_none`).
+- A document's title above `<!-- toc -->`, with its sections one level below it, is a heading like any
+  other: `# รายงานประจำปี`, the comment, then `## บทนำ` read `0.1 บทนำ` under `--heading-numbers`, with
+  the title in neither the outline nor the contents, for it was taken for the contents' own title. It
+  is `1.` and `1.1` again, as in 0.3.5; the fault came with the entry above and is in no release. No
+  golden moves (`tests/test_build.py::test_a_heading_the_next_ones_stand_under_is_no_title_of_the_contents`).
+- The warning of a heading level skipped passes over the contents' own title, which the outline leaves
+  out: it named a title that skips nothing, and said nothing of the heading after it that does. This
+  too is in no release
+  (`tests/test_build.py::test_the_contents_title_is_no_level_of_the_outline`).
 - An English contents title is aligned like the headings beside it. Under `--align thai` a paragraph
   with no Thai in it is set to the left unless its style fixes an alignment, and the new `TOC
   Heading` style was not known to fix one: `# Contents` stood at the left between `# Abstract` and

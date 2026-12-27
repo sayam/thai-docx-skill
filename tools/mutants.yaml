@@ -4633,3 +4633,69 @@
     - tests/test_repair_reads_xml_as_xml.py::test_a_character_nobody_sees_that_a_repair_puts_in_writes_nothing
   holds:
     - V36-04
+
+- id: a-documents-title-is-taken-for-the-contents
+  file: skills/thai-docx/scripts/thai_docx/layout.py
+  find: |-
+    return after == len(blocks) or blocks[after]["level"] <= level or sub[level - 1] > 0
+  replace: |-
+    return True
+  test:
+    - tests/test_build.py::test_a_heading_the_next_ones_stand_under_is_no_title_of_the_contents
+  holds:
+    - V36-05
+
+- id: js-a-documents-title-is-taken-for-the-contents
+  file: js/48-layout.js
+  find: |-
+    return after === blocks.length || blocks[after].level <= level || sub[level - 1] > 0;
+  replace: |-
+    return true;
+  test:
+    - tests/test_js_parity.py::test_a_heading_the_next_ones_stand_under_is_no_title_of_the_contents_in_either
+  holds:
+    - V36-05
+
+- id: a-contents-title-with-its-level-before-it-is-numbered
+  file: skills/thai-docx/scripts/thai_docx/layout.py
+  find: |-
+    blocks[after]["level"] <= level or sub[level - 1] > 0
+  replace: |-
+    blocks[after]["level"] <= level
+  test:
+    - tests/test_build.py::test_the_contents_title_takes_no_number_and_moves_none
+  holds:
+    - V36-05
+
+- id: js-a-contents-title-with-its-level-before-it-is-numbered
+  file: js/48-layout.js
+  find: |-
+    blocks[after].level <= level || sub[level - 1] > 0;
+  replace: |-
+    blocks[after].level <= level;
+  test:
+    - tests/test_js_parity.py::test_the_contents_title_takes_no_number_in_either
+  holds:
+    - V36-05
+
+- id: the-contents-title-is-a-level-of-the-outline
+  file: skills/thai-docx/scripts/thai_docx/layout.py
+  find: |-
+    if b["t"] == "heading" and "toc_heading" not in item:
+  replace: |-
+    if b["t"] == "heading":
+  test:
+    - tests/test_build.py::test_the_contents_title_is_no_level_of_the_outline
+  holds:
+    - V36-06
+
+- id: js-the-contents-title-is-a-level-of-the-outline
+  file: js/48-layout.js
+  find: |-
+    if (b.t === "heading" && item.toc_heading === undefined) {
+  replace: |-
+    if (b.t === "heading") {
+  test:
+    - tests/test_js_parity.py::test_a_heading_the_next_ones_stand_under_is_no_title_of_the_contents_in_either
+  holds:
+    - V36-06

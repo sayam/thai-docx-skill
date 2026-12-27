@@ -6,6 +6,7 @@
 #           whose names repeat those of the review of 0.2.0; AU3- the documentation audit of 0.3.0;
 #           V31- the reviews of 0.3.1, numbered as they were triaged; V32- found while making 0.3.2;
 #           V33- found while making 0.3.3; V34- the review of 0.3.3, fixed in 0.3.4; V36- found while making 0.3.6
+#           and in its review
 # what      the fault, as a user or an agent met it
 # class     how it is held (comma-separated): C0 the wrong path no longer exists (one reader, one escape point);
 #           C1 a test that fails when it returns; C2 a rule a person or a model reads — only
@@ -2656,3 +2657,19 @@
   test:
     - tests/test_repair_reads_xml_as_xml.py::test_a_run_cut_between_two_characters_nobody_sees_is_written
     - tests/test_repair_reads_xml_as_xml.py::test_a_character_nobody_sees_that_a_repair_puts_in_writes_nothing
+
+- id: V36-05
+  what: "a document's own title above `<!-- toc -->` with `##` sections after it was taken for the contents' title: `--heading-numbers` numbered the sections 0.1 and 0.2, and the title was in neither the outline nor the contents"
+  class: C1
+  found_by: review
+  test:
+    - tests/test_build.py::test_a_heading_the_next_ones_stand_under_is_no_title_of_the_contents
+    - tests/test_js_parity.py::test_a_heading_the_next_ones_stand_under_is_no_title_of_the_contents_in_either
+
+- id: V36-06
+  what: "the warning of a heading level skipped counted the contents' title, which is in no outline: `### สารบัญ` between `#` and `##` was named, and a `###` after `#` and a `#### สารบัญ` was not"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build.py::test_the_contents_title_is_no_level_of_the_outline
+    - tests/test_js_parity.py::test_a_heading_the_next_ones_stand_under_is_no_title_of_the_contents_in_either

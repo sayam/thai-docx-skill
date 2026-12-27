@@ -88,7 +88,8 @@ Table: ผู้ตอบแบบสอบถาม
   by the build; their page numbers appear once fields are updated ([limits.md](limits.md) §3); write the heading above each yourself. The heading just above `<!-- toc -->` is the
   contents' own title: it is drawn as a level-1 heading, takes no number and is not listed in them
   (Word's `TOC Heading`). In `chapters` and `appendices` that heading is one like any other, numbered
-  and listed. The heading above a list of tables or figures is listed, as a thesis lists its
+  and listed; so is one the next heading stands under, as a document's title does above its `##`
+  sections, unless a heading of its own level came before it. The heading above a list of tables or figures is listed, as a thesis lists its
   สารบัญตาราง. Do not add `--toc` as
   well: it puts a second table of contents on the cover, and the build warns so. A flag
   whose region or caption the document lacks is warned about too — pass the warning on.

@@ -304,17 +304,26 @@ def _thai_caption_kind(b: dict) -> str | None:
     return None
 
 
-def _contents_title(blocks: list[dict], i: int, region: str) -> bool:
+def _contents_title(blocks: list[dict], i: int, region: str, sub: list[int]) -> bool:
     """Whether block i is the heading just above <!-- toc -->, a region comment between them aside:
     the contents' own title. It is not listed in them, and its style tells Word so (a user's
     contents opened with "สารบัญ"); and it takes no number, so this is asked before one is given.
-    A heading in the chapters or the appendices is one of them, wherever it stands."""
+    A heading in the chapters or the appendices is one of them, wherever it stands; and so is one
+    the next heading of its region stands under, a document's title above its sections: with no
+    heading of its level before it — `sub`, the counters — they would be numbered from nought."""
     if blocks[i]["t"] != "heading" or region in ("chapters", "appendices"):
         return False
     after = i + 1
     while after < len(blocks) and blocks[after]["t"] == "directive" and blocks[after]["name"] in REGIONS:
         after += 1
-    return after < len(blocks) and blocks[after]["t"] == "directive" and blocks[after]["name"] == "toc"
+    if after == len(blocks) or blocks[after]["t"] != "directive" or blocks[after]["name"] != "toc":
+        return False
+    while after < len(blocks) and blocks[after]["t"] != "heading":
+        if blocks[after]["t"] == "directive" and blocks[after]["name"] in REGIONS:
+            return True
+        after += 1
+    level = blocks[i]["level"]
+    return after == len(blocks) or blocks[after]["level"] <= level or sub[level - 1] > 0
 
 
 def chapter_title(item: dict) -> bool:
@@ -405,7 +414,7 @@ def layout(doc: md.Document, opts: dict) -> tuple[Items, list[str], list[str]]:
             elif region == "appendices":
                 appendix += 1
                 item["number"] = opts["appendix_label"] + " " + number_text(appendix, opts["appendix_numbers"], opts["thai_digits"])
-        if _contents_title(blocks, i, region):
+        if _contents_title(blocks, i, region, sub):
             item["toc_heading"] = True
         elif b["t"] == "heading":
             _count_heading(b["level"], sub)
@@ -415,7 +424,7 @@ def layout(doc: md.Document, opts: dict) -> tuple[Items, list[str], list[str]]:
                 held.more("numbers", number)
             if number is not None:
                 item["number"] = number
-        if b["t"] == "heading":
+        if b["t"] == "heading" and "toc_heading" not in item:  # the contents' title is in no outline
             if b["level"] > last_level + 1 and last_level:
                 warnings.append("line " + str(b["line"]) + ": a heading of level " + str(b["level"])
                                 + " follows one of level " + str(last_level)
