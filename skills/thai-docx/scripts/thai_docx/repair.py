@@ -832,6 +832,8 @@ def repair_parts(parts: dict[str, bytes], findings: list[dict], font: str | None
 
 
 MADE_WORSE = "the repair made a file its own checker faults"
+TOO_LARGE = ("once repaired, the file would be larger than this version reads: 32 MiB of XML in one part, 64 MiB in all, 3,000,000"
+             " elements; nothing was written. Divide it into smaller documents")
 
 
 def package_text(parts: dict[str, bytes]) -> list[str]:
@@ -923,6 +925,11 @@ def repair(in_path: str, out_path: str, font: str | None = None, thai_language: 
     # input did not have is this version's, and nothing is written (exit 1) — counted, as a second
     # fault of a code a part already had is one the input did not have (the review of 0.3.4, D-01)
     after = check_mod.check(io.BytesIO(out))
+    # a run cut where the script changes is two, and a mark is one tag more: a part within the caps
+    # can pass one once repaired. That is a limit met, not a fault of what was made
+    if any(f["code"] == "size" for f in after.findings):
+        result["error"] = TOO_LARGE
+        return result
     had: dict[tuple, int] = {}
     for f in before.findings:
         had[(f["code"], f.get("part"))] = had.get((f["code"], f.get("part")), 0) + 1
