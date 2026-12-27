@@ -635,7 +635,7 @@ class Writer:
             elif self.regions and item["region"] != "chapters" and b["level"] in self.numbered_levels():
                 # appendices take their own list ("ภาคผนวก ก"); headings in any other region, none
                 ppr = ('<w:numPr><w:ilvl w:val="' + str(b["level"] - 1) + '"/><w:numId w:val="' + APPENDIX_MARK + '"/></w:numPr>'
-                       if item["region"] == "appendices" else '<w:numPr><w:numId w:val="0"/></w:numPr>')
+                       if item["region"] == "appendices" and "number" in item else '<w:numPr><w:numId w:val="0"/></w:numPr>')
             return inlines, ppr, self.title_break(item)
         if "number" not in item:
             return inlines, "", ""

@@ -588,7 +588,7 @@ class Writer {
         ppr = this.headingNumbering() ? '<w:numPr><w:numId w:val="0"/></w:numPr>' : "";
       } else if (this.regions.length && item.region !== "chapters" && this.numberedLevels().has(b.level)) {
         // appendices take their own list ("ภาคผนวก ก"); headings in any other region, none
-        ppr = item.region === "appendices"
+        ppr = item.region === "appendices" && item.number !== undefined
           ? '<w:numPr><w:ilvl w:val="' + (b.level - 1) + '"/><w:numId w:val="' + APPENDIX_MARK + '"/></w:numPr>'
           : '<w:numPr><w:numId w:val="0"/></w:numPr>';
       }

@@ -840,6 +840,19 @@ def test_a_link_wrapped_round_a_picture_is_named_in_the_warnings(tmp_path):
     assert b"https://example.com/on-words" in written and b"on-the-picture" not in written
 
 
+def test_a_heading_before_the_first_appendix_names_no_list(tmp_path):
+    """A `##` that stands in the appendices before any `#` has no number: nothing is lettered yet. With
+    `--auto-numbering` it still named the appendices' list, which the file defines only for a heading
+    that has one, so it named a list that is not there and `check` said the file is well."""
+    for text, lists in (("<!-- appendices -->\n\n## ท้าย\n", ["0"]), ("<!-- chapters -->\n\n# หนึ่ง\n\n<!-- appendices -->\n\n## ท้าย\n", ["0"]),
+                        ("<!-- appendices -->\n\n## ก่อน\n\n# แรก\n\n## ท้าย\n", ["0", "3", "3"])):
+        (tmp_path / "in.md").write_text(text, encoding="utf-8")
+        code, result = both(["build", "in.md", "out.docx", "--heading-numbers", "--auto-numbering"], tmp_path)
+        named = re.findall(r'<w:numId w:val="([^"]*)"/>', part(tmp_path / "out.docx", "word/document.xml"))
+        defined = re.findall(r'<w:num w:numId="([^"]*)">', part(tmp_path / "out.docx", "word/numbering.xml"))
+        assert code == 0 and named == lists and set(named) - {"0"} <= set(defined), (text, named, defined)
+
+
 def test_a_struck_price_range_is_struck_in_the_file(tmp_path):
     """`~~ราคา 10~20 บาท~~`, in both implementations and in the file itself; a run closed by one of
     another length is text there, tildes and all."""

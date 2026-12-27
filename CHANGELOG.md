@@ -71,6 +71,10 @@ before two applications were read; the exception and what is owed are in
 - `tools/render_libreoffice.py` takes away the pages an earlier export left before it writes new ones. Where
   LibreOffice ended well and wrote nothing, the old PDF was still there and the command said `ok`
   (`tests/test_oracle_set.py::test_a_page_of_an_earlier_export_is_not_taken_for_this_one_s`).
+- With `--auto-numbering` a `##` that stands in the appendices before any `#` names no list, as it carries no
+  number without the flag. It named the appendices' list in a file that defines none, and `check` passed it;
+  0.3.5 did the same. No golden holds such a heading
+  (`tests/test_build_writes_what_it_was_given.py::test_a_heading_before_the_first_appendix_names_no_list`).
 - A link with no text between its brackets, `[](url "title")`, is named by its line and its address: a
   reader is shown no link. Both went from the document with nothing said, in 0.3.5 too
   (`tests/test_markdown.py::test_a_link_with_no_text_is_named`).
