@@ -2694,3 +2694,11 @@
   found_by: review
   test:
     - tests/test_credit_lines.py::test_a_long_link_and_many_open_credits_are_read_in_linear_time
+
+- id: V36-10
+  what: "a `<w:noProof/>` in what a tracked change says the formatting was counted as finding 3: one on a run of English could not be repaired and refused every other repair of the file with it, and one on a run of Thai was taken out of the history"
+  class: C1
+  found_by: review
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_tracked_change_says_was_off_is_history
+    - tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_style_once_had_off_is_history

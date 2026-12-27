@@ -14,7 +14,7 @@ not a damaged document. Explain each finding by its code, in the user's language
 |---|---|---|
 | `1` | compatibility mode is not 15 | "Compatibility Mode" in Word's title bar; Thai lines break only at spaces |
 | `2` | a run whose text is complex script — Thai, and Lao, Khmer, Myanmar, Tibetan, the Indic scripts, Arabic, Hebrew, Syriac, Thaana — is not marked so (`<w:cs/>`; `<w:cs w:val="0"/>` says it is not; a run with `<w:rtl/>` on, as Word writes Arabic and Hebrew, is marked by that) — deleted text included. A Latin run carrying the mark is not a finding — `--force-cs-whole-doc` writes that on purpose | red squiggles under Thai words, Latin line breaking |
-| `3` | proofing switched off (`<w:noProof/>`; one that says `w:val="0"` switches it on, and is not a finding, nor is one on a run whose text holds no complex script — code, as the build writes it) | squiggles gone, but Thai lines no longer break inside words |
+| `3` | proofing switched off (`<w:noProof/>`; one that says `w:val="0"` switches it on, and is not a finding, nor is one on a run whose text holds no complex script — code, as the build writes it — nor one in what a tracked change says the formatting was) | squiggles gone, but Thai lines no longer break inside words |
 | `4` | one word split across two runs with the same formatting | odd gaps or breaks where formatting changed |
 | `5` | a Latin property with no complex-script twin (`w:cs` font, `szCs`, `bCs`, `iCs`) — in a run, a style, a paragraph mark or a numbering level — or a Symbol-font bullet | Thai in the wrong font or size, bold not bold, broken bullets |
 | `invisible` | a character a reader cannot see: the zero-width five by name, and any other format character (a soft hyphen, a direction mark) or noncharacter by its code point — but for U+200C or U+200D between two letters of a complex script other than Thai, which Persian and Devanagari spell with | words that do not wrap, text that searches wrongly or reads in the wrong direction |
@@ -51,8 +51,8 @@ The check reads every part of the package that holds text a reader sees: the bod
 comments, the footnotes and endnotes, and each header and footer. It finds them as Word does,
 by the package's relationships, not by their file names — a first-page header may be
 `headerFirst.xml`. A finding names the part it is in, so say which one when the answer is not
-the body. Formatting that a tracked change says a style once had is history: its twins are not asked for,
-though its order still is.
+the body. Formatting that a tracked change says a run, a paragraph or a style once had is history: a
+`<w:noProof/>` in it is no finding and its twins are not asked for, though its order still is.
 
 This reports. To fix a file whose content the user does not have, `repair` writes a new one
 with every finding gone but `4`, `invisible` and a compatibility mode the file never declared, which it reports — [repair.md](repair.md).
