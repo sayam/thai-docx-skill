@@ -2756,3 +2756,10 @@
     - tests/test_package_skill.py::test_no_page_a_user_receives_sends_them_to_a_file_they_do_not_have
     - tests/test_package_skill.py::test_no_message_gives_a_record_s_number_for_its_reason
     - tests/test_build_writes_what_it_was_given.py::test_a_refused_character_written_by_name_stops_the_build_at_its_line
+
+- id: V36-18
+  what: "the first paragraph of a footnote with no Thai in it was drawn spread across its line under --align thai, `( 2 0 2 4 a)`, where every other paragraph with no Thai keeps left alignment"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_footnote_with_no_thai_is_not_spread_across_its_line

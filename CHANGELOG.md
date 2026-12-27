@@ -55,6 +55,9 @@ before two applications were read; the exception and what is owed are in
   words. The numbers in the code's comments stay, and the head of each program says where the records are
   (`tests/test_package_skill.py::test_no_page_a_user_receives_sends_them_to_a_file_they_do_not_have`,
   `tests/test_package_skill.py::test_no_message_gives_a_record_s_number_for_its_reason`).
+- Under `--align thai` a footnote with no Thai in it keeps left alignment, as every other paragraph with no
+  Thai does: its first line was spread, `( 2 0 2 4 a)`, in 0.3.5 too. No golden holds such a note, so none
+  moves (`tests/test_build_writes_what_it_was_given.py::test_a_footnote_with_no_thai_is_not_spread_across_its_line`).
 - A link with no text between its brackets, `[](url "title")`, is named by its line and its address: a
   reader is shown no link. Both went from the document with nothing said, in 0.3.5 too
   (`tests/test_markdown.py::test_a_link_with_no_text_is_named`).

@@ -1073,3 +1073,20 @@ def test_where_this_reading_and_githubs_differ_the_build_stops_at_the_line(tmp_p
     (tmp_path / "in.md").write_text(" ก \n", encoding="utf-8")
     assert both(["build", "in.md", "out.docx"], tmp_path)[0] == 0
     assert "> ก <" in part(tmp_path / "out.docx", "word/document.xml")
+
+
+def test_a_footnote_with_no_thai_is_not_spread_across_its_line(tmp_path):
+    """Under --align thai a paragraph with no Thai keeps left alignment, so `(2024a)` is not drawn
+    `( 2 0 2 4 a)`. The first paragraph of a footnote was written by hand beside that rule and took
+    the document's alignment, where a second of the same note kept its own (the review of 0.3.6). A
+    note is where an English reference stands."""
+    (tmp_path / "in.md").write_text("ไทย[^1] และ[^2] และ[^3]\n\n[^1]: Smith, J. (2024a).\n\n    Second (2024b).\n[^2]: ดู Smith (2024c)\n"
+                                    "[^3]: - a list first\n", encoding="utf-8")
+    for flags, latin in ((["--align", "thai"], ["left"]), ([], [])):
+        code, result = both(["build", "in.md", "out.docx", *flags], tmp_path)
+        assert code == 0, result
+        with zipfile.ZipFile(tmp_path / "out.docx") as zf:
+            notes = zf.read("word/footnotes.xml").decode("utf-8")
+        drawn = {"".join(re.findall(r"<w:t[^>]*>([^<]*)", p)): re.findall(r'<w:jc w:val="(\w+)"/>', p) for p in re.findall(r"<w:p>.*?</w:p>", notes)}
+        drawn.pop("", None)  # the separators, and the mark that stands alone before a list
+        assert drawn == {"Smith, J. (2024a).": latin, "Second (2024b).": latin, "ดู Smith (2024c)": [], "a list first": latin}, flags
