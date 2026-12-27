@@ -2770,3 +2770,10 @@
   found_by: outside-review
   test:
     - tests/test_check_holds_its_limits.py::test_a_file_that_passes_a_cap_only_once_repaired_is_too_large_and_no_defect
+
+- id: V36-20
+  what: "a `~` inside a struck run, as a range is written (`~~10~20 บาท~~`), left the run plain with its tildes showing and no warning: one search bottom stood for runs of one tilde and of two"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_a_tilde_inside_a_struck_run_does_not_undo_it

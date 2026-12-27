@@ -1398,7 +1398,7 @@ class InlineParser:
             top.previous = bottom
 
     def process_emphasis(self, stack_bottom: Delimiter | None) -> None:
-        openers_bottom = [stack_bottom] * 15
+        openers_bottom = [stack_bottom] * 17
         # nothing stands above the bottom where nothing was added since: walked down to it, each link
         # would read every mark left open before it
         closer = None if self.delimiters is stack_bottom else self.delimiters
@@ -1416,22 +1416,23 @@ class InlineParser:
             elif closercc == "*":
                 idx = 8 + (3 if closer.can_open else 0) + closer.origdelims % 3
             else:
-                idx = 14
+                idx = 14 + closer.origdelims % 3  # a `~` that opens nothing says nothing of a `~~`
             while opener is not None and opener is not stack_bottom and opener is not openers_bottom[idx]:
-                if closercc == "~":
-                    if opener.cc == "~" and opener.can_open and opener.numdelims == closer.numdelims:
-                        opener_found = True
-                        break
-                else:
-                    odd_match = ((closer.can_open or opener.can_close) and closer.origdelims % 3 != 0
-                                 and (opener.origdelims + closer.origdelims) % 3 == 0)
-                    if opener.cc == closer.cc and opener.can_open and not odd_match:
-                        opener_found = True
-                        break
+                odd_match = ((closer.can_open or opener.can_close) and closer.origdelims % 3 != 0
+                             and (opener.origdelims + closer.origdelims) % 3 == 0)
+                if opener.cc == closer.cc and opener.can_open and not odd_match:
+                    opener_found = True
+                    break
                 opener = opener.previous
             old_closer = closer
             if not opener_found:
                 closer = closer.next
+            elif closercc == "~" and opener.numdelims != closer.numdelims:
+                # as GitHub does it: a run closed by one of another length strikes nothing, and both are text
+                self.remove_delimiters_between(opener, closer)
+                self.remove_delimiter(opener)
+                closer = closer.next
+                self.remove_delimiter(old_closer)
             else:
                 if closercc == "~":
                     use_delims = closer.numdelims
