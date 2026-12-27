@@ -5374,3 +5374,25 @@
     - tests/test_markdown.py::test_a_tilde_inside_a_struck_run_does_not_undo_it
   holds:
     - V36-20
+
+- id: link-round-a-picture-named-at-its-paragraph
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    str(n.line) + ": the link on the image
+  replace: |-
+    str(block.line) + ": the link on the image
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_link_round_a_picture_is_named_at_the_picture_s_line
+  holds:
+    - V36-21
+
+- id: js-link-round-a-picture-named-at-its-paragraph
+  file: js/40-markdown.js
+  find: |-
+    n.line + ": the link on the image
+  replace: |-
+    block.line + ": the link on the image
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_link_round_a_picture_is_named_at_the_picture_s_line
+  holds:
+    - V36-21

@@ -3952,7 +3952,7 @@ function toInlines(bp, block, doc) {
       } else if (t === "image") {
         // a picture is written with no link, and the build says so (markdown.py's _inlines)
         if (link) {
-          bp.warnings.push("line " + block.line + ": the link on the image '" + quotedPath(n.destination) +
+          bp.warnings.push("line " + n.line + ": the link on the image '" + quotedPath(n.destination) +
             "' is not written, only the picture; it led to '" + quotedAddress(link) + "'");
         }
         out.push(["image", n.destination, plainOf(n), n.title || "", n.line]);

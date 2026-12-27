@@ -840,6 +840,17 @@ def test_a_link_wrapped_round_a_picture_is_named_in_the_warnings(tmp_path):
     assert b"https://example.com/on-words" in written and b"on-the-picture" not in written
 
 
+def test_a_link_round_a_picture_is_named_at_the_picture_s_line(tmp_path):
+    """The two warnings of one picture named two lines: the link's gave the line its paragraph begins on,
+    where no picture stands."""
+    (tmp_path / "p.png").write_bytes(png(96, 40))
+    (tmp_path / "in.md").write_text("ก\nข\n[![](p.png)](https://example.com/a)\n\n- ค\n  [![รูป](p.png)](https://example.com/b)\n", encoding="utf-8")
+    code, result = both(["build", "in.md", "out.docx"], tmp_path)
+    said = [w["message"] for w in result["warnings"]]
+    assert code == 0 and sorted(m.split(":")[0] for m in said) == ["line 3", "line 3", "line 6"], said
+    assert sum("the link on the image" in m for m in said) == 2, said
+
+
 def test_a_picture_with_no_text_is_named_wherever_it_stands(tmp_path):
     """Three pages say the build names a picture with nothing between the brackets of `![]`, and set
     no condition. It looked at the paragraphs and headings of the top level alone, so one in an item,
