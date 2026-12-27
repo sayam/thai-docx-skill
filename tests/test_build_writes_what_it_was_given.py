@@ -840,6 +840,16 @@ def test_a_link_wrapped_round_a_picture_is_named_in_the_warnings(tmp_path):
     assert b"https://example.com/on-words" in written and b"on-the-picture" not in written
 
 
+def test_a_struck_price_range_is_struck_in_the_file(tmp_path):
+    """`~~ราคา 10~20 บาท~~`, in both implementations and in the file itself; a run closed by one of
+    another length is text there, tildes and all."""
+    (tmp_path / "in.md").write_text("~~ราคา 10~20 บาท~~\n\nก ~~ข ~ค~~ ง~\n", encoding="utf-8")
+    code, result = both(["build", "in.md", "out.docx"], tmp_path)
+    struck, plain = re.findall(r"<w:p>.*?</w:p>", part(tmp_path / "out.docx", "word/document.xml"), re.S)
+    assert code == 0 and struck.count("<w:strike/>") == struck.count("<w:r>") > 0 and "~~" not in struck, struck
+    assert "<w:strike/>" not in plain and "".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)", plain)) == "ก ~~ข ~ค~~ ง~", plain
+
+
 def test_a_link_round_a_picture_is_named_at_the_picture_s_line(tmp_path):
     """The two warnings of one picture named two lines: the link's gave the line its paragraph begins on,
     where no picture stands."""

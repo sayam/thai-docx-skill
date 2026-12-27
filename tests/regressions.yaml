@@ -2777,6 +2777,7 @@
   found_by: outside-review
   test:
     - tests/test_markdown.py::test_a_tilde_inside_a_struck_run_does_not_undo_it
+    - tests/test_build_writes_what_it_was_given.py::test_a_struck_price_range_is_struck_in_the_file
 
 - id: V36-21
   what: "the warning that a link round a picture is not written gave the line its paragraph begins on, and the other warning of the same picture gave the picture's"
