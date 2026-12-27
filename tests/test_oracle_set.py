@@ -148,3 +148,20 @@ def test_a_page_that_was_not_exported_fails_the_command(tmp_path, monkeypatch, c
     said = capsys.readouterr()
     assert said.out == "" and "*-libreoffice_writter.docx" in said.err, said
     assert ran == ["soffice"], "with nothing to export LibreOffice is not started"
+
+
+def test_a_page_of_an_earlier_export_is_not_taken_for_this_one_s(tmp_path, monkeypatch, capsys):
+    """In a folder exported before, an export that ends well and writes nothing left the old PDF there,
+    and the command said `ok`: the pages of another version were read as this one's. What another
+    document's export wrote stays."""
+    import render_libreoffice as rl
+    monkeypatch.setattr(rl, "soffice", lambda env=None: ["soffice"])
+    monkeypatch.setattr(rl.shutil, "which", lambda name: None)
+    monkeypatch.setattr(rl.subprocess, "run", lambda args, **kw: None)  # ends well, and writes nothing
+    (tmp_path / "a.docx").write_bytes(b"x")
+    (tmp_path / "render").mkdir()
+    for name in ("a.pdf", "a-1.png", "a-02.png", "a-b.pdf", "a-b-1.png"):
+        (tmp_path / "render" / name).write_bytes(b"old")
+    assert rl.main([str(tmp_path)]) == 1
+    assert capsys.readouterr().out == f"FAIL {tmp_path / 'render' / 'a.pdf'}\n"
+    assert sorted(p.name for p in (tmp_path / "render").iterdir() if p.is_file()) == ["a-b-1.png", "a-b.pdf"]
