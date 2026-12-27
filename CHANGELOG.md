@@ -39,6 +39,13 @@ before two applications were read; the exception and what is owed are in
   the Thai `โดยใช้` and `ร่วมกับ`. A mention in the middle of a sentence still passes
   (`tests/test_credit_lines.py::test_a_credit_with_a_word_before_or_inside_its_verb_is_refused`,
   `tests/test_credit_lines.py::test_a_worded_mention_or_a_phrase_after_the_verb_passes`).
+- The credit checks read a whole word where a credit joins its name: `Generated without external
+  dependencies.` was refused as a credit to `out external dependencies.` A credit in underscores,
+  `__Generated with …__`, is refused as one in stars is, and so are `Helped by …` and `ร่วมเขียนโดย …`;
+  and a line of many spaces after `Generated with` is read in time by its length, not by the square
+  of it (`tests/test_credit_lines.py::test_a_link_or_a_tag_round_a_phrase_passes`,
+  `tests/test_credit_lines.py::test_a_credit_in_a_link_or_a_tag_is_refused`,
+  `tests/test_credit_lines.py::test_a_long_link_and_many_open_credits_are_read_in_linear_time`).
 - The author check reads a commit's sign-off from its trailer block, the last paragraph, where
   `git commit -s` writes it: the same line quoted in the body signs nothing. Every sign-off is by the commit's
   author or its committer; a `Signed-off-by:` from an address that did neither is named
@@ -908,6 +915,10 @@ holds such a value, and `profile list` marks it, one imported earlier too.
 - The records of the three reviews of 2026-09-18 refer to each reviewer by number, not by
   product, and the ledger ids of their findings carry that number (`REV2-`, `REV3-`). A record
   says how many rounds and how many reviewers; it names none.
+- The mutant list runs in eight parts side by side, on a pull request and at the tag: with a row for
+  every finding it takes longer than the job that ran it was given. `tools/run_mutants.py --part N/M`
+  runs one part; `tests` and `release-check` pass only when every part has
+  (`tests/test_mutants.py::test_the_list_runs_on_every_pull_request_and_at_the_tag`).
 
 ## [0.3.4] - 2026-10-09
 
@@ -919,10 +930,6 @@ supplies as `check` shows one, and `profile list` lists at most a hundred rows o
 `check` says a font's name that begins or ends with a space; the tag check reads `PROMPT.th.md`;
 and `SKILL.md` says a setting asked for without a value takes its default and the answer after a
 repair passes on the warnings `repair` gives.
-- The mutant list runs in eight parts side by side, on a pull request and at the tag: with a row for
-  every finding it takes longer than the job that ran it was given. `tools/run_mutants.py --part N/M`
-  runs one part; `tests` and `release-check` pass only when every part has
-  (`tests/test_mutants.py::test_the_list_runs_on_every_pull_request_and_at_the_tag`).
 
 ### Changed
 
