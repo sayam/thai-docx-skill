@@ -68,6 +68,9 @@ before two applications were read; the exception and what is owed are in
   (`tests/test_markdown.py::test_a_tilde_inside_a_struck_run_does_not_undo_it`).
 - The warning that a link round a picture is not written gives the picture's line, not the line its
   paragraph begins on (`tests/test_build_writes_what_it_was_given.py::test_a_link_round_a_picture_is_named_at_the_picture_s_line`).
+- `tools/render_libreoffice.py` takes away the pages an earlier export left before it writes new ones. Where
+  LibreOffice ended well and wrote nothing, the old PDF was still there and the command said `ok`
+  (`tests/test_oracle_set.py::test_a_page_of_an_earlier_export_is_not_taken_for_this_one_s`).
 - A link with no text between its brackets, `[](url "title")`, is named by its line and its address: a
   reader is shown no link. Both went from the document with nothing said, in 0.3.5 too
   (`tests/test_markdown.py::test_a_link_with_no_text_is_named`).

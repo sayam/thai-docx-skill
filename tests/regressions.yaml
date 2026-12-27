@@ -2784,3 +2784,10 @@
   found_by: outside-review
   test:
     - tests/test_build_writes_what_it_was_given.py::test_a_link_round_a_picture_is_named_at_the_picture_s_line
+
+- id: V36-22
+  what: "an export of pages that ended well and wrote nothing was `ok` in a folder exported before: the PDF of the earlier version was still there, and was the one read"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_oracle_set.py::test_a_page_of_an_earlier_export_is_not_taken_for_this_one_s

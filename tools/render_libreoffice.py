@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import re
 import shlex
 import shutil
 import subprocess
@@ -70,6 +71,10 @@ def render(directory: pathlib.Path, dpi: int = 150, match: str = "*.docx") -> li
         raise SystemExit("LibreOffice was not found: install it, or name it in THAI_DOCX_SOFFICE")
     out = directory / "render"
     out.mkdir(exist_ok=True)
+    for d in documents:  # an export may end well and write nothing: what an earlier one left is not its page
+        for old in out.iterdir():
+            if re.fullmatch(re.escape(d.stem) + r"(?:\.pdf|-[0-9]+\.png)", old.name):
+                old.unlink()
     home = profile(out)
     subprocess.run([*command, "-env:UserInstallation=" + home.resolve().as_uri(), "--headless", "--convert-to", "pdf",
                     "--outdir", str(out.resolve()), *[str(d.resolve()) for d in documents]], check=True, capture_output=True)
