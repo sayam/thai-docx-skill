@@ -5418,3 +5418,25 @@
     - tests/test_oracle_set.py::test_a_page_of_an_earlier_export_is_not_taken_for_this_one_s
   holds:
     - V36-22
+
+- id: js-one-search-bottom-for-both-tilde-runs
+  file: js/40-markdown.js
+  find: |-
+    idx = 14 + (closer.origdelims % 3);
+  replace: |-
+    idx = 14;
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_struck_price_range_is_struck_in_the_file
+  holds:
+    - V36-20
+
+- id: js-tilde-runs-of-two-lengths-strike
+  file: js/40-markdown.js
+  find: |-
+    closercc === "~" && opener.numdelims !== closer.numdelims
+  replace: |-
+    closercc === "~" && opener.numdelims > 9
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_struck_price_range_is_struck_in_the_file
+  holds:
+    - V36-20
