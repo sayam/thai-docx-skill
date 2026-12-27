@@ -43,6 +43,11 @@ before two applications were read; the exception and what is owed are in
   switches nothing off now. It was finding `3`; on a run of English `repair` could not take it out and
   refused the whole file for it, and on a run of Thai it took it out of the history. 0.3.5 did the same
   (`tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_tracked_change_says_was_off_is_history`).
+- `SKILL.md` and `references/check.md` send the reader to `remaining` for what a repair left. They said
+  that every finding is gone but three, and a part that holds an XML comment is left as it came, with
+  all of its own (`tests/test_the_docs_say_what_the_skill_does.py::test_no_page_promises_that_a_repair_leaves_three_findings_at_most`).
+- `references/repair.md` says that `--thai-language` writes `th-TH` over the language of a run in which
+  Thai stands beside Lao or Arabic (`tests/test_the_docs_say_what_the_skill_does.py::test_the_repair_page_says_what_the_thai_language_does_beside_another_script`).
 - A link with no text between its brackets, `[](url "title")`, is named by its line and its address: a
   reader is shown no link. Both went from the document with nothing said, in 0.3.5 too
   (`tests/test_markdown.py::test_a_link_with_no_text_is_named`).

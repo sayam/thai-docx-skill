@@ -2733,3 +2733,17 @@
   test:
     - tests/test_markdown.py::test_a_link_with_no_text_is_named
     - tests/test_js_parity.py::test_a_link_with_no_text_is_named_the_same
+
+- id: V36-15
+  what: "SKILL.md and references/check.md said that a repair leaves no finding but three, and a part that holds an XML comment, a CDATA section or a processing instruction is left as it came with all of its own"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_no_page_promises_that_a_repair_leaves_three_findings_at_most
+
+- id: V36-16
+  what: "no page said that repair --thai-language writes th-TH over the language of a run in which Thai stands beside Lao or Arabic, which the build cuts"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_the_docs_say_what_the_skill_does.py::test_the_repair_page_says_what_the_thai_language_does_beside_another_script

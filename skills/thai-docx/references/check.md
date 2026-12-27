@@ -54,7 +54,8 @@ by the package's relationships, not by their file names — a first-page header 
 the body. Formatting that a tracked change says a run, a paragraph or a style once had is history: a
 `<w:noProof/>` in it is no finding and its twins are not asked for, though its order still is.
 
-This reports. To fix a file whose content the user does not have, `repair` writes a new one
-with every finding gone but `4`, `invisible` and a compatibility mode the file never declared, which it reports — [repair.md](repair.md).
+This reports. To fix a file whose content the user does not have, `repair` writes a new one and
+lists in `remaining` what it left: `4`, `invisible`, a compatibility mode the file never declared,
+and every finding of a part it could not edit, which a `left` warning names — [repair.md](repair.md).
 When they do have the content, rebuilding from Markdown fixes everything, and is the better
 move.
