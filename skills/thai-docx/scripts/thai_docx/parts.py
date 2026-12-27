@@ -6,6 +6,7 @@ footnotes, headers and footers, core properties, content types and relationships
 
 from __future__ import annotations
 
+from . import markdown as md
 from .layout import CAPTION_STYLE, CAPTION_STYLE_NAME, list_entries
 from .ooxml import W
 from .settings import APPENDIX_NUMBERS, FRONT_NUMBERS, half_up
@@ -143,7 +144,9 @@ class Package(Writer):
             else:
                 first, rest = [], blocks
             self.counts["paragraphs"] += 1
-            body = '<w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>' + mark + self.inlines(first) + "</w:p>" + self.blocks(rest)
+            head = '<w:pStyle w:val="FootnoteText"/>'
+            body = ("<w:p><w:pPr>" + head + self.latin_jc(head, md.inline_text(first)) + "</w:pPr>" + mark + self.inlines(first) + "</w:p>"
+                    + self.blocks(rest))
             parts.append('<w:footnote w:id="' + str(fid) + '">' + body + "</w:footnote>")
             self.more("text", parts[-1])
         self.part_rels = self.rels

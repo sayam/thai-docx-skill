@@ -6149,7 +6149,9 @@ class Package extends Writer {
         rest = blocks;
       }
       this.counts.paragraphs += 1;
-      const body = '<w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>' + mark + this.inlines(first) + "</w:p>" + this.blocks(rest);
+      const head = '<w:pStyle w:val="FootnoteText"/>';
+      const body = "<w:p><w:pPr>" + head + this.latinJc(head, inlineText(first)) + "</w:pPr>" + mark + this.inlines(first) + "</w:p>" +
+        this.blocks(rest);
       parts.push('<w:footnote w:id="' + fid + '">' + body + "</w:footnote>");
       this.more("text", parts[parts.length - 1]);
     });
