@@ -4989,3 +4989,157 @@
     - tests/test_js_parity.py::test_a_picture_with_no_room_is_named_the_same
   holds:
     - V36-12
+
+- id: what-another-program-keeps-on-a-tag-is-not-seen
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    return any(name != b"w:val" and not name.startswith(b"xmlns") for name, _double, _single in ATTRIBUTE.findall(start))
+  replace: |-
+    return False
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+  holds:
+    - V36-13
+
+- id: a-prefix-declared-is-what-a-tag-says
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    name != b"w:val" and not name.startswith(b"xmlns") for
+  replace: |-
+    name != b"w:val" for
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+  holds:
+    - V36-13
+
+- id: a-mark-turned-on-is-written-anew
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    _switched(raw, True) if
+  replace: |-
+    b"<w:cs/>" if
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+  holds:
+    - V36-13
+
+- id: an-empty-list-cut-loses-its-own-tag
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    rpr_start, rpr_inner = rpr.group(0)[:-2] + b">", b""
+  replace: |-
+    rpr_start, rpr_inner = b"<w:rPr>", b""
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+  holds:
+    - V36-13
+
+- id: a-list-left-empty-goes-in-a-cut
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    if new_body or unmarked and _says_more(rpr_start):
+  replace: |-
+    if new_body:
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+  holds:
+    - V36-13
+
+- id: a-list-left-empty-goes
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    if new_body or unmarked and _says_more(start):
+  replace: |-
+    if new_body:
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+  holds:
+    - V36-13
+
+- id: a-greater-than-in-a-value-ends-the-tag
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    return re.match(rb"<[^\s/>]+" + ATTRS, raw).group(0)
+  replace: |-
+    return raw[:raw.index(b">")].rstrip(b"/")
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+  holds:
+    - V36-13
+
+- id: js-what-another-program-keeps-on-a-tag-is-not-seen
+  file: js/54-repair.js
+  find: |-
+    return [...start.matchAll(RE_ATTRIBUTE)].some((a) => a[1] !== "w:val" && !a[1].startsWith("xmlns"));
+  replace: |-
+    return false;
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+  holds:
+    - V36-13
+
+- id: js-a-prefix-declared-is-what-a-tag-says
+  file: js/54-repair.js
+  find: |-
+    a[1] !== "w:val" && !a[1].startsWith("xmlns")
+  replace: |-
+    a[1] !== "w:val"
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+  holds:
+    - V36-13
+
+- id: js-a-mark-turned-on-is-written-anew
+  file: js/54-repair.js
+  find: |-
+    switched(raw, true) : raw
+  replace: |-
+    "<w:cs/>" : raw
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+  holds:
+    - V36-13
+
+- id: js-an-empty-list-cut-loses-its-own-tag
+  file: js/54-repair.js
+  find: |-
+    rpr[1] ? rpr[0].slice(0, -2) + ">" : rpr[0];
+  replace: |-
+    rpr[1] ? "<w:rPr>" : rpr[0];
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+  holds:
+    - V36-13
+
+- id: js-a-list-left-empty-goes-in-a-cut
+  file: js/54-repair.js
+  find: |-
+    newBody || (unmarked && saysMore(rprStart))
+  replace: |-
+    newBody
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+  holds:
+    - V36-13
+
+- id: js-a-list-left-empty-goes
+  file: js/54-repair.js
+  find: |-
+    if (newBody || (unmarked && saysMore(start)))
+  replace: |-
+    if (newBody)
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+  holds:
+    - V36-13
+
+- id: js-a-greater-than-in-a-value-ends-the-tag
+  file: js/54-repair.js
+  find: |-
+    return new RegExp("^<[^\\s/>]+" + ATTRS).exec(raw)[0];
+  replace: |-
+    return raw.slice(0, raw.indexOf(">")).replace(/\/$/, "");
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept
+  holds:
+    - V36-13

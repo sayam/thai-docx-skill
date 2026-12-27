@@ -477,6 +477,39 @@ def test_a_mark_that_is_a_runs_only_property_is_taken_off(tmp_path, mark):
     assert both(["repair", "out.docx", "again.docx"], tmp_path)[1]["warnings"][0]["code"] == "clean"
 
 
+NOTED = ' xmlns:e="urn:example" e:note="draft > 1, w:val=\'1\'"'  # what another program keeps on a tag
+
+
+@pytest.mark.parametrize("came, repaired, written", [
+    ("<w:r><w:rPr" + NOTED + "><w:cs/></w:rPr>" + _t("Work") + "</w:r>", {"unmarked": 1},
+     "<w:r><w:rPr" + NOTED + "></w:rPr>" + _t("Work") + "</w:r>"),
+    ("<w:r><w:rPr><w:cs" + NOTED + "/></w:rPr>" + _t("Work") + "</w:r>", {"unmarked": 1},
+     "<w:r><w:rPr><w:cs" + NOTED + ' w:val="0"/></w:rPr>' + _t("Work") + "</w:r>"),
+    ("<w:r><w:rPr><w:cs" + NOTED + ' w:val="true"></w:cs></w:rPr>' + _t("Work") + "</w:r>", {"unmarked": 1},
+     "<w:r><w:rPr><w:cs" + NOTED + ' w:val="0"></w:cs></w:rPr>' + _t("Work") + "</w:r>"),
+    ("<w:r><w:rPr><w:cs" + NOTED + ' w:val="0"/></w:rPr>' + _t("ไทย") + "</w:r>", {"2": 1},
+     "<w:r><w:rPr><w:cs" + NOTED + "/></w:rPr>" + _t("ไทย") + "</w:r>"),
+    ('<w:r><w:rPr><w:cs w:val="0"' + NOTED + "/></w:rPr>" + _t("ไทย") + "</w:r>", {"2": 1},
+     "<w:r><w:rPr><w:cs" + NOTED + "/></w:rPr>" + _t("ไทย") + "</w:r>"),
+    ("<w:r><w:rPr" + NOTED + "/>" + _t("ไทย Word") + "</w:r>", {"2": 1, "split": 1},
+     "<w:r><w:rPr" + NOTED + "><w:cs/></w:rPr>" + _t("ไทย ") + "</w:r><w:r><w:rPr" + NOTED + "/>" + _t("Word") + "</w:r>"),
+    ("<w:r><w:rPr" + NOTED + "><w:cs/></w:rPr>" + _t("ไทย Word") + "</w:r>", {"split": 1, "unmarked": 1},
+     "<w:r><w:rPr" + NOTED + "><w:cs/></w:rPr>" + _t("ไทย ") + "</w:r><w:r><w:rPr" + NOTED + "></w:rPr>" + _t("Word") + "</w:r>"),
+    ('<w:r><w:rPr xmlns:e="urn:example"><w:cs xmlns:e="urn:example"/></w:rPr>' + _t("Work") + "</w:r>", {"unmarked": 1},
+     "<w:r>" + _t("Work") + "</w:r>"),
+], ids=["a list left empty", "a mark taken off", "a mark that says true", "a mark that says 0", "the same, the switch first",
+        "an empty list, cut in two", "a list left empty in half a cut", "a prefix declared and no more"])
+def test_what_another_program_keeps_on_a_tag_is_kept(tmp_path, came, repaired, written):
+    """`repair` took a mark off, or turned one on, by its whole tag, and took the list with it where it
+    was left empty: an attribute of another program's on either went with no word said (outside review
+    of 0.3.6). The tag stays where it says something, and its `w:val` is what changes."""
+    body(tmp_path, came, parts=replaced(good(), *NO_MARK_IN_THE_DEFAULTS))
+    code, result = both(["repair", "in.docx", "out.docx"], tmp_path)
+    assert code == 0 and result["repaired"] == repaired and result["remaining"] == [], result
+    assert "<w:p>" + written + "</w:p>" in part(tmp_path / "out.docx", "word/document.xml")
+    assert both(["repair", "out.docx", "again.docx"], tmp_path)[1]["warnings"][0]["code"] == "clean"
+
+
 CS, SPELLED = "<w:cs/>", '<w:proofErr w:type="spellEnd"/>'
 ARIAL = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Tahoma"/>'
 

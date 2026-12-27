@@ -6768,10 +6768,15 @@ function* startTags(xml) {
   }
 }
 
+// An element's start tag up to what closes it: a value in it may hold a `>`.
+function opens(raw) {
+  return new RegExp("^<[^\\s/>]+" + ATTRS).exec(raw)[0];
+}
+
 // `raw` with one more attribute in its start tag, however the element closes — _with_attribute()
 // in thai_docx/repair.py says why
 function withAttribute(raw, attribute) {
-  const at = new RegExp("^<[^\\s/>]+" + ATTRS).exec(raw)[0].length;
+  const at = opens(raw).length;
   return raw.slice(0, at).replace(/\s+$/, "") + " " + attribute + raw.slice(at);
 }
 
@@ -6779,6 +6784,19 @@ function tagAttrs(tag) {
   const out = new Map();
   for (const m of tag.matchAll(RE_ATTR)) out.set(m[1], m[2] !== undefined ? m[2] : m[3]);
   return out;
+}
+
+// Whether a start tag holds more than a switch and the prefixes it declares — _says_more() in
+// thai_docx/repair.py says why
+function saysMore(start) {
+  return [...start.matchAll(RE_ATTRIBUTE)].some((a) => a[1] !== "w:val" && !a[1].startsWith("xmlns"));
+}
+
+// A switch turned on or off by its `w:val`, and nothing else in its tag touched.
+function switched(raw, on) {
+  const said = [...opens(raw).matchAll(RE_ATTRIBUTE)].find((a) => a[1] === "w:val");
+  const rest = said === undefined ? raw : raw.slice(0, said.index).replace(/[ \t\r\n]+$/, "") + raw.slice(said.index + said[0].length);
+  return on ? rest : withAttribute(rest, 'w:val="0"');
 }
 
 // A switch that says off (ST_OnOff), as the checker reads it.
@@ -6956,9 +6974,11 @@ function fixRpr(inner, font, mark, thaiLanguage) {
   }
 
   const cs = byName.get("w:cs");
-  const csOn = cs !== undefined && !saysOff(cs.slice(0, cs.indexOf(">") + 1));
+  const csOn = cs !== undefined && !saysOff(opens(cs));
   if (mark === false && csOn) {
-    children = dropChild(children, "w:cs");
+    children = saysMore(opens(cs))
+      ? children.map(([n, raw]) => [n, n === "w:cs" ? switched(raw, false) : raw])
+      : dropChild(children, "w:cs");
     unmarked += 1; // not a finding of its own, so it is counted apart from the code 2 repairs
   }
   if (mark) {
@@ -6966,7 +6986,7 @@ function fixRpr(inner, font, mark, thaiLanguage) {
       children = insertChild(children, "w:cs", "<w:cs/>");
       two += 1;
     } else if (!csOn) { // <w:cs w:val="0"/> says the run is not complex script: say it is
-      children = children.map(([n, raw]) => [n, n === "w:cs" ? "<w:cs/>" : raw]);
+      children = children.map(([n, raw]) => [n, n === "w:cs" ? switched(raw, true) : raw]);
       two += 1;
     }
     if (thaiLanguage) {
@@ -7114,7 +7134,7 @@ function splitRun(inner, font, counts, thaiLanguage) {
   // each piece has the list under its own start tag, which may declare a prefix its elements use
   const rpr = rprRaw === undefined ? null : RE_RUN_RPR.exec(rprRaw);
   const none = rpr === null || rpr[1];
-  const rprStart = none ? "<w:rPr>" : rpr[0];
+  const rprStart = rpr === null ? "<w:rPr>" : rpr[1] ? rpr[0].slice(0, -2) + ">" : rpr[0];
   const rprInner = none ? "" : rprRaw.slice(rprStart.length, -"</w:rPr>".length);
   if (rightToLeft(rprInner)) return null;
   const out = [];
@@ -7125,9 +7145,10 @@ function splitRun(inner, font, counts, thaiLanguage) {
     counts["5"] = (counts["5"] || 0) + five;
     counts["thai-language"] = (counts["thai-language"] || 0) + marked;
     counts.unmarked = (counts.unmarked || 0) + unmarked;
-    // a list that held nothing stays as it came; one that held the mark alone goes with it
+    // a list that held nothing stays as it came; one that held the mark alone goes with it, unless
+    // its own tag says something
     const asItCame = unmarked || rprRaw === undefined ? "" : rprRaw;
-    out.push([newBody ? rprStart + newBody + "</w:rPr>" : asItCame, topen + esc(piece) + "</w:t>"]);
+    out.push([newBody || (unmarked && saysMore(rprStart)) ? rprStart + newBody + "</w:rPr>" : asItCame, topen + esc(piece) + "</w:t>"]);
   }
   counts.split = (counts.split || 0) + 1;
   return out;
@@ -7239,7 +7260,7 @@ function fixRun(inner, font, counts, thaiLanguage, csAll, asMarked) {
   counts["5"] = (counts["5"] || 0) + five;
   counts["thai-language"] = (counts["thai-language"] || 0) + marked;
   counts.unmarked = (counts.unmarked || 0) + unmarked;
-  if (newBody) return [start + newBody + end, inner.slice(restFrom)];
+  if (newBody || (unmarked && saysMore(start))) return [start + newBody + end, inner.slice(restFrom)];
   // a list that held nothing stays as it came; one that held the mark alone goes with it
   return [unmarked ? "" : inner.slice(0, restFrom), inner.slice(restFrom)];
 }
