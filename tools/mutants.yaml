@@ -5242,3 +5242,69 @@
     - tests/test_the_docs_say_what_the_skill_does.py::test_the_repair_page_says_what_the_thai_language_does_beside_another_script
   holds:
     - V36-16
+
+- id: page-gives-a-record-by-its-number
+  file: skills/thai-docx/SKILL.md
+  find: |-
+    which every machine that types Thai has. Add
+  replace: |-
+    which every machine that types Thai has (ADR 0038). Add
+  test:
+    - tests/test_package_skill.py::test_no_page_a_user_receives_sends_them_to_a_file_they_do_not_have
+  holds:
+    - V36-17
+
+- id: page-names-a-file-of-the-repository
+  file: skills/thai-docx/references/limits.md
+  find: |-
+    ([record](https://github.com/sayam/thai-docx-skill/blob/main/docs/evidence/2026-09-23-editing-in-word-after-the-build.md)).
+  replace: |-
+    (record: `docs/evidence/2026-09-23-editing-in-word-after-the-build.md`).
+  test:
+    - tests/test_package_skill.py::test_no_page_a_user_receives_sends_them_to_a_file_they_do_not_have
+  holds:
+    - V36-17
+
+- id: page-gives-the-address-of-no-file
+  file: skills/thai-docx/references/limits.md
+  find: |-
+    https://github.com/sayam/thai-docx-skill/blob/main/docs/evidence/2026-09-23-editing-in-word-after-the-build.md
+  replace: |-
+    https://github.com/sayam/thai-docx-skill/blob/main/docs/evidence/2026-09-22-editing-in-word-after-the-build.md
+  test:
+    - tests/test_package_skill.py::test_no_page_a_user_receives_sends_them_to_a_file_they_do_not_have
+  holds:
+    - V36-17
+
+- id: python-message-gives-a-record-by-its-number
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    never over the one given; give the output another name
+  replace: |-
+    never over the one given (ADR 0037); give the output another name
+  test:
+    - tests/test_package_skill.py::test_no_message_gives_a_record_s_number_for_its_reason
+  holds:
+    - V36-17
+
+- id: python-head-does-not-say-where-the-records-are
+  file: skills/thai-docx/scripts/thai_docx/__init__.py
+  find: |-
+    are records of the repository: https://github.com/sayam/thai-docx-skill
+  replace: |-
+    are records of the repository
+  test:
+    - tests/test_package_skill.py::test_no_message_gives_a_record_s_number_for_its_reason
+  holds:
+    - V36-17
+
+- id: js-refusal-gives-a-record-for-its-reason
+  file: js/40-markdown.js
+  find: |-
+    "character reference " + ref + " is " + label + "; the build refuses it: a reader of the document would not see it"
+  replace: |-
+    "character reference " + ref + " is " + label + "; the build refuses it (ADR 0015)"
+  test:
+    - tests/test_build_writes_what_it_was_given.py::test_a_refused_character_written_by_name_stops_the_build_at_its_line
+  holds:
+    - V36-17

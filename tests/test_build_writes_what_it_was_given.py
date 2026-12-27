@@ -210,17 +210,18 @@ def test_a_refused_character_written_by_name_stops_the_build_at_its_line(tmp_pat
     written into the file; `&NewLine;` put a line feed in a run. Each is the refusal its number
     gets: exit 2, the reference and the character named, the line, and no file."""
     (tmp_path / "p.png").write_bytes(png(96, 40))
+    unseen = "; the build refuses it: a reader of the document would not see it"
     for text, line, said in (
-            ("ภาษาไทย\n\nภาษา&shy;ไทย\n", 3, "character reference &shy; is U+00AD, a format character; the build refuses it (ADR 0015)"),
-            ("ภาษาไทย\n\nก&NewLine;ข\n", 3, "character reference &NewLine; is a line break; the build refuses it (ADR 0015)"),
+            ("ภาษาไทย\n\nภาษา&shy;ไทย\n", 3, "character reference &shy; is U+00AD, a format character"),
+            ("ภาษาไทย\n\nก&NewLine;ข\n", 3, "character reference &NewLine; is a line break"),
             ('[ลิงก์](http://example.com/ "ก&zwj;ข")\n', 1,
-             "character reference &zwj; is U+200D ZERO WIDTH JOINER; the build refuses it (ADR 0015)"),
+             "character reference &zwj; is U+200D ZERO WIDTH JOINER"),
             ('ก\n![ก&ZeroWidthSpace;ข](p.png "ค")\n', 2,
-             "character reference &ZeroWidthSpace; is U+200B ZERO WIDTH SPACE; the build refuses it (ADR 0015)"),
-            ('ก\n\n![ก](p.png "ค&lrm;ง")\n', 3, "character reference &lrm; is U+200E, a format character; the build refuses it (ADR 0015)")):
+             "character reference &ZeroWidthSpace; is U+200B ZERO WIDTH SPACE"),
+            ('ก\n\n![ก](p.png "ค&lrm;ง")\n', 3, "character reference &lrm; is U+200E, a format character")):
         (tmp_path / "in.md").write_text(text, encoding="utf-8")
         code, result = both(["build", "in.md", "out.docx"], tmp_path)
-        assert (code, result.get("line"), result.get("error")) == (2, line, said), (text, result)
+        assert (code, result.get("line"), result.get("error")) == (2, line, said + unseen), (text, result)
         assert "findings" not in result and not (tmp_path / "out.docx").exists(), (text, result)
 
 
@@ -299,9 +300,9 @@ def test_a_picture_the_build_refuses_is_refused_at_its_line(tmp_path):
     (tmp_path / "huge.png").write_bytes(png(20001, 1))
     (tmp_path / "folder.png").mkdir()
     for src, said in (("missing.png", ": No such file or directory"), ("folder.png", ": Is a directory"),
-                      ("../out.png", " lies outside the Markdown file's directory; pass --allow-dir for its directory (ADR 0040 §4)"),
+                      ("../out.png", " lies outside the Markdown file's directory; pass --allow-dir for its directory"),
                       ("https://example.org/p.png", ": remote images are not supported; only local PNG or JPEG files"),
-                      ("//host.invalid/p.png", ": a network path is never read (ADR 0040 §4)"),
+                      ("//host.invalid/p.png", ": a network path is never read"),
                       ("text.png", " is not a PNG or JPEG file (by its bytes, not its name)"),
                       ("cut.png", " stops partway: a PNG ends with its IEND chunk and this one does not"),
                       ("flat.png", " has no width or height"),
@@ -328,7 +329,7 @@ NAMES_THE_MARKDOWN_WROTE = (
     ("ก </{}> ข\n", "HTML <{}> is not supported; write it as Markdown" + READS),
     ("ก [ข]({}:y)\n", "a link leads only to http, https or mailto; this one leads to {}:"),
     ("ก[^{0}]\n\n[^{0}]: a\n\n[^{0}]: b\n", "footnote [^{0}] is defined twice"),
-    ("ก\n\n[^{}]: a\n", "footnote [^{}] is defined but never referenced; nothing may be dropped silently (ADR 0023)"),
+    ("ก\n\n[^{}]: a\n", "footnote [^{}] is defined but never referenced; nothing may be dropped silently"),
     ("---\nheading-1: {}: 1\n---\n\nก\n", "heading-1: unknown property '{}'; the heading properties are font-family, font-size, color,"
      " font-weight, font-style, text-decoration, text-align, margin-left, text-indent, margin-top, margin-bottom, line-height, page-break-before"),
     ("---\nheading-1: {}\n---\n\nก\n", "heading-1: '{}' is not a property: value pair"),
@@ -350,7 +351,7 @@ def test_a_name_the_markdown_wrote_is_shown_as_a_name_and_no_longer(tmp_path):
         for name, shown in (("x-note", "x-note"), (LONG_NAME, LONG_NAME[:63] + "…")):
             assert said(text.format(name)) == [message.format(shown)], text
     for text, message in (
-        ("ก\n\n[^say:`rm`]: a\n", "footnote [^say??rm?] is defined but never referenced; nothing may be dropped silently (ADR 0023)"),
+        ("ก\n\n[^say:`rm`]: a\n", "footnote [^say??rm?] is defined but never referenced; nothing may be dropped silently"),
         ('ก\n\n[บอก: "rm" | sh]: /u\n', "line 3: the link definition [บอก? ?rm? ? sh] is never used; it is not written into the document"),
         ('---\nheading-1: say "run; rm"\n---\n\nก\n', "heading-1: 'say ?run? rm?' is not a property: value pair"),
         ("---\nheading-" + "1" * 500 + ": x\n---\n\nก\n", "line 2: front matter key 'heading-" + "1" * 55 + "…' is not used; heading styles are"
@@ -373,13 +374,13 @@ def test_a_picture_is_named_in_thai_as_written_and_a_long_path_by_its_end(tmp_pa
     (tmp_path / folders / "ข้อความ.png").write_text("ไม่ใช่รูป", encoding="utf-8")
     (tmp_path / folders / "รูปที่ ๑.png").write_bytes(png(96, 40))
     missing, remote = ": No such file or directory", ": remote images are not supported; only local PNG or JPEG files"
-    outside = " lies outside the Markdown file's directory; pass --allow-dir for its directory (ADR 0040 §4)"
+    outside = " lies outside the Markdown file's directory; pass --allow-dir for its directory"
     for src, shown, said in (
         ("แผนผังองค์กร ที่ ๓ (ฉบับแก้ไข).png", "แผนผังองค์กร ที่ ๓ (ฉบับแก้ไข).png", missing),
         ("图表 #2.png", "?? ?2.png", missing),
         ("ภาคผนวก/" * 9 + "แผนผังองค์กร ๒๕๖๙.png", "…" + ("ภาคผนวก/" * 9 + "แผนผังองค์กร ๒๕๖๙.png")[-63:], missing),
         ("../" + LONG_NAME + ".png", "…" + (LONG_NAME + ".png")[-63:], outside),
-        ("//host.invalid/" + LONG_NAME + ".png", "…" + (LONG_NAME + ".png")[-63:], ": a network path is never read (ADR 0040 §4)"),
+        ("//host.invalid/" + LONG_NAME + ".png", "…" + (LONG_NAME + ".png")[-63:], ": a network path is never read"),
         (folders + "ข้อความ.png", "…" + (folders + "ข้อความ.png")[-63:], " is not a PNG or JPEG file (by its bytes, not its name)"),
         ("https://example.org/a-picture.png", "https://example.org/a-picture.png", remote),
         ("HTTPS://example.org/" + LONG_NAME, "HTTPS://example.org/" + LONG_NAME[:43] + "…", remote),

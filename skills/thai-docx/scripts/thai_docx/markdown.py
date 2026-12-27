@@ -276,7 +276,8 @@ def _decode_entity(ref: str, line: int, s: str = "", at: int = 0) -> str:
     for ch in text:
         label = "a line break" if ch == "\n" else forbidden_char(ch)
         if label is not None:
-            raise Unsupported(line + s.count("\n", 0, at), "character reference " + ref + " is " + label + "; the build refuses it (ADR 0015)")
+            raise Unsupported(line + s.count("\n", 0, at), "character reference " + ref + " is " + label
+                              + "; the build refuses it: a reader of the document would not see it")
     return text
 
 
@@ -2065,7 +2066,7 @@ def parse(text: str) -> Document:
         for i, ch in enumerate(ln):
             label = None if joins(ln, i) else forbidden_char(ch)
             if label is not None:
-                raise Unsupported(no, f"text contains {label}; the build refuses it (ADR 0023, 0015)")
+                raise Unsupported(no, f"text contains {label}; the build refuses it: a reader of the document would not see it")
         # ำ written the long way. No normalisation joins these: NFC leaves them apart and NFKC
         # takes ำ the other way, into these two. So it is named and left alone (ADR 0034).
         if NIKHAHIT + SARA_AA in ln:
@@ -2083,7 +2084,7 @@ def parse(text: str) -> Document:
     if unreferenced:
         fn = unreferenced[0]
         raise Unsupported(fn.line, f"footnote [^{quoted(fn.label)}] is defined but never referenced;"
-                          " nothing may be dropped silently (ADR 0023)")
+                          " nothing may be dropped silently")
     # a link definition nobody refers to is dropped by CommonMark itself. This project promises
     # that nothing goes silently (references/markdown.md), so it is named — a warning, not a
     # refusal, because unlike a footnote it takes no room in the document either way.

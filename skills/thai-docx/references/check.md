@@ -41,11 +41,11 @@ style tied to a numbering definition, a `SEQ` field in a caption, a list item nu
 `written` (the number is text at the head of the paragraph, as this skill writes it by default),
 `mixed`, or `none` — with how many headings, captions and list items of each. It is read, never
 changed: say it when the user asks about the numbers, or before they edit a numbered document.
-`repair` does not renumber yet (ADR 0037).
+`repair` does not renumber yet.
 
 `counts` says how many run properties carry the Thai complex-script language
-(`thai_language_runs`). Its absence is not a finding: the language is `--thai-language`'s to write
-(ADR 0038), and a document without it takes the language from the reader's machine.
+(`thai_language_runs`). Its absence is not a finding: the language is `--thai-language`'s to write,
+and a document without it takes the language from the reader's machine.
 
 The check reads every part of the package that holds text a reader sees: the body, the
 comments, the footnotes and endnotes, and each header and footer. It finds them as Word does,

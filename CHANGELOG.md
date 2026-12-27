@@ -48,6 +48,13 @@ before two applications were read; the exception and what is owed are in
   all of its own (`tests/test_the_docs_say_what_the_skill_does.py::test_no_page_promises_that_a_repair_leaves_three_findings_at_most`).
 - `references/repair.md` says that `--thai-language` writes `th-TH` over the language of a run in which
   Thai stands beside Lao or Arabic (`tests/test_the_docs_say_what_the_skill_does.py::test_the_repair_page_says_what_the_thai_language_does_beside_another_script`).
+- No page and no message of the skill sends its reader to a file the skill does not hold. Twelve lines of
+  `SKILL.md` and the references gave a decision's number for the reason, `(ADR 0038)`, and so did eight
+  refusals; three lines of `limits.md` named a record under `docs/evidence/`. Each gives the reason itself or
+  the record's whole address, and a character refused because a reader would not see it is refused with those
+  words. The numbers in the code's comments stay, and the head of each program says where the records are
+  (`tests/test_package_skill.py::test_no_page_a_user_receives_sends_them_to_a_file_they_do_not_have`,
+  `tests/test_package_skill.py::test_no_message_gives_a_record_s_number_for_its_reason`).
 - A link with no text between its brackets, `[](url "title")`, is named by its line and its address: a
   reader is shown no link. Both went from the document with nothing said, in 0.3.5 too
   (`tests/test_markdown.py::test_a_link_with_no_text_is_named`).

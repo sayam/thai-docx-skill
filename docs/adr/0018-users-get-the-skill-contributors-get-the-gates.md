@@ -29,6 +29,13 @@ the repository [S32], and git cannot give one of them less than the other.
   `CHANGELOG.md`, `PROMPT.md` and (**later**) `PROMPT.th.md` as `export-ignore` [S33], so "Download ZIP" and a
   release's source archives, which GitHub builds with `git archive` [S34], leave the
   development files out.
+
+  > **Later (2026-12-27):** what is packed sends nobody to what is not. From 0.3.6 no page of
+  > the skill and no message of its programs gives a record of this directory by its number, or a
+  > path of the repository: it says the reason, or the whole address of the record. A comment in
+  > the code keeps the number, for whoever changes the code, and the head of each program says
+  > where the records are. `tests/test_package_skill.py` and ESLint hold it.
+
 - The README gives a sparse checkout of `/skills/thai-docx/` for users who want git.
 
 **What a contributor gets — everything, and a merge that enforces it.**

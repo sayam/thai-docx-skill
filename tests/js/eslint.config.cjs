@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Sayam Sriphua
 // SPDX-License-Identifier: MIT
 // ESLint over js/*.js, the sources of skills/thai-docx/scripts/thai_docx.js: the rules
-// @eslint/js calls recommended, and nothing else. Run it from the repository root:
+// @eslint/js calls recommended, and one of this project's own: no message gives a decision
+// record's number, which a user of the skill cannot open (ADR 0018). Run it from the repository root:
 //   tests/js/node_modules/.bin/eslint --config tests/js/eslint.config.cjs js
 // The generated bundle is not linted; it is these files joined (tools/bundle_js.py).
 "use strict";
@@ -30,6 +31,9 @@ const WRAPPER = { VERSION: "readonly" }; // declared by the bundler before the p
 // a name as a regular expression that matches only itself
 const escapeRegExp = (text) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 const NODE_ONLY = new Set(["55-profiles.js", "90-entry.js"]);
+// what a program prints; tests/test_package_skill.py reads the strings of the Python the same way
+const SAID = { message: "a user is not given the decision records: say the reason, not the number" };
+const RECORD = "/\\bADR \\d{4}/";
 const NODE = { require: "readonly", process: "readonly", __dirname: "readonly" };
 
 module.exports = [
@@ -51,6 +55,11 @@ module.exports = [
       rules: {
         // `_` is a value a loop must take and does not use, as in the Python it ports
         "no-unused-vars": ["error", { varsIgnorePattern: "^(?:" + ["_", ...usedElsewhere].map(escapeRegExp).join("|") + ")$" }],
+        "no-restricted-syntax": [
+          "error",
+          { selector: "Literal[value=" + RECORD + "]", ...SAID },
+          { selector: "TemplateElement[value.raw=" + RECORD + "]", ...SAID },
+        ],
       },
     };
   }),

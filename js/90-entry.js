@@ -244,7 +244,7 @@ function nodeBuild(mdPath, outPath, opts, allowDirs, profile) {
   let total = 0;
   const readImage = (given) => {
     const src = quotedPath(given); // as every message here shows it
-    const network = "image '" + src + "': a network path is never read (ADR 0040 §4)";
+    const network = "image '" + src + "': a network path is never read";
     if (NETWORK.test(given)) throw new BuildError(network);
     if (enc.encode(given).length > MAX_PATH) throw new BuildError("image '" + src + "': cannot be read");
     let p;
@@ -258,9 +258,9 @@ function nodeBuild(mdPath, outPath, opts, allowDirs, profile) {
     if (!roots.some((root) => inside(path, p, root))) {
       if (atRoot) {
         throw new BuildError("image '" + src + "' lies outside the folders a build may read: the Markdown file is at the" +
-          " filesystem's root, which allows no picture by itself; pass --allow-dir for its directory (ADR 0040 §4)");
+          " filesystem's root, which allows no picture by itself; pass --allow-dir for its directory");
       }
-      throw new BuildError("image '" + src + "' lies outside the Markdown file's directory; pass --allow-dir for its directory (ADR 0040 §4)");
+      throw new BuildError("image '" + src + "' lies outside the Markdown file's directory; pass --allow-dir for its directory");
     }
     const over = overInput(fs, "the picture", p, outPath);
     if (over !== null) throw new BuildError("image '" + src + "': " + over);
@@ -348,13 +348,13 @@ function nodeRepair(argv) {
   const [inPath, outPath] = argv;
   const result = { ok: false, file: outPath };
   if (sameFile(fs, inPath, outPath)) {
-    result.error = "the output is the file to repair; repair writes a new file, never over the one given (ADR 0037)";
+    result.error = "the output is the file to repair; repair writes a new file, never over the one given";
     process.stdout.write(pyDumps(result) + "\n");
     return 2;
   }
   if (sameFile(fs, inPath, outPath + PARTIAL)) {
     result.error = "the output is first written as " + outPath + PARTIAL + ", which is the file to repair;" +
-      " repair writes a new file, never over the one given (ADR 0037); give the output another name";
+      " repair writes a new file, never over the one given; give the output another name";
     process.stdout.write(pyDumps(result) + "\n");
     return 2;
   }
@@ -593,7 +593,7 @@ function buildDocument(markdown, args, images) {
   const readImage = (given) => {
     const src = quotedPath(given); // as both messages here show it
     if (given.split(/[\\/]/).includes("..") || given.startsWith("/") || given.startsWith("\\")) {
-      throw new BuildError("image '" + src + "' lies outside the Markdown file's directory; pass --allow-dir for its directory (ADR 0040 §4)");
+      throw new BuildError("image '" + src + "' lies outside the Markdown file's directory; pass --allow-dir for its directory");
     }
     if (!Object.prototype.hasOwnProperty.call(table, given)) throw new BuildError("image '" + src + "': No such file or directory");
     return [given, table[given]];

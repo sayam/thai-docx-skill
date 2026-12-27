@@ -1,6 +1,6 @@
 # Settings
 
-Generated from the settings registry by `tools/gen_settings_docs.py`; do not edit by hand.
+Generated from the registry the build itself reads its settings from; do not edit by hand.
 
 The defaults, and the flag that changes each one. Add a flag only for what the user asked
 for; every other setting keeps its default.

@@ -205,7 +205,7 @@ def py_build(case: dict) -> dict:
     def reader(given):
         src = check_mod.quoted_path(given)
         if ".." in given.replace("\\", "/").split("/") or given.startswith(("/", "\\")):
-            raise b.BuildError("image '" + src + "' lies outside the Markdown file's directory; pass --allow-dir for its directory (ADR 0040 §4)")
+            raise b.BuildError("image '" + src + "' lies outside the Markdown file's directory; pass --allow-dir for its directory")
         if given not in IMAGES:
             raise b.BuildError("image '" + src + "': No such file or directory")
         return given, IMAGES[given]
