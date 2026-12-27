@@ -43,6 +43,10 @@ before two applications were read; the exception and what is owed are in
   switches nothing off now. It was finding `3`; on a run of English `repair` could not take it out and
   refused the whole file for it, and on a run of Thai it took it out of the history. 0.3.5 did the same
   (`tests/test_repair_reads_xml_as_xml.py::test_proofing_that_a_tracked_change_says_was_off_is_history`).
+- `repair` keeps an attribute that another program put on `<w:cs>` or on a run's `<w:rPr>`. A mark was
+  taken off, or turned on, by its whole tag, and a list of properties left empty went with it. A tag that
+  says something more stays now, and its `w:val` is what changes; a value with a `>` in it no longer
+  ends the tag (`tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept`).
 - A picture with no room where it stands is said to be drawn too small to see, on its own line: in a
   table of 31 columns or more on A4 with the default margins, in a column beside words too long for
   the page, and in a list twelve levels deep. The build said that the column's longest word, `0 characters long`, may be broken, or

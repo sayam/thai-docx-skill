@@ -2718,3 +2718,10 @@
   test:
     - tests/test_build.py::test_a_picture_with_no_room_is_said_to_be_drawn_too_small_to_see
     - tests/test_js_parity.py::test_a_picture_with_no_room_is_named_the_same
+
+- id: V36-13
+  what: "repair took a complex-script mark off, or turned one on, by its whole tag, and a list of properties it left empty with it: an attribute of another program's on either went with no word said"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_repair_reads_xml_as_xml.py::test_what_another_program_keeps_on_a_tag_is_kept

@@ -92,12 +92,30 @@ def _right_to_left(rpr_inner: bytes) -> bool:
     return own is not None and not _off(own)
 
 
+def _opens(raw: bytes) -> bytes:
+    """An element's start tag up to what closes it: a value in it may hold a `>`."""
+    return re.match(rb"<[^\s/>]+" + ATTRS, raw).group(0)
+
+
 def _with_attribute(raw: bytes, attribute: bytes) -> bytes:
     """`raw` with one more attribute in its start tag, however the element closes: `/>`, or an
     end tag of its own, which the schema allows as well (the reviews of 0.3.1: a repair that cut
     the last two characters wrote `<w:rFonts …></w:rFonts w:cs="…"/>`)."""
-    at = re.match(rb"<[^\s/>]+" + ATTRS, raw).end()
+    at = len(_opens(raw))
     return raw[:at].rstrip() + b" " + attribute + raw[at:]
+
+
+def _says_more(start: bytes) -> bool:
+    """Whether a start tag holds more than a switch and the prefixes it declares: an attribute of
+    another program's, which goes where its element goes (outside review of 0.3.6)."""
+    return any(name != b"w:val" and not name.startswith(b"xmlns") for name, _double, _single in ATTRIBUTE.findall(start))
+
+
+def _switched(raw: bytes, on: bool) -> bytes:
+    """A switch turned on or off by its `w:val`, and nothing else in its tag touched."""
+    said = next((a for a in ATTRIBUTE.finditer(_opens(raw)) if a.group(1) == b"w:val"), None)
+    raw = raw if said is None else raw[:said.start()].rstrip(b" \t\r\n") + raw[said.end():]
+    return raw if on else _with_attribute(raw, b'w:val="0"')
 
 
 def _off(tag: bytes) -> bool:
@@ -289,16 +307,17 @@ def fix_rpr(inner: bytes, font: bytes, mark: bool | None,
             five += 1
 
     cs = by_name.get(b"w:cs")
-    cs_on = cs is not None and not _off(cs[:cs.index(b">") + 1])
+    cs_on = cs is not None and not _off(_opens(cs))
     if mark is False and cs_on:
-        children = _drop(children, b"w:cs")
+        children = ([(n, _switched(raw, False) if n == b"w:cs" else raw) for n, raw in children]
+                    if _says_more(_opens(cs)) else _drop(children, b"w:cs"))
         unmarked += 1  # not a finding of its own, so it is counted apart from the code 2 repairs
     if mark:
         if cs is None:
             children = _insert(children, b"w:cs", b"<w:cs/>")
             two += 1
         elif not cs_on:  # <w:cs w:val="0"/> says the run is not complex script: say it is
-            children = [(n, b"<w:cs/>" if n == b"w:cs" else raw) for n, raw in children]
+            children = [(n, _switched(raw, True) if n == b"w:cs" else raw) for n, raw in children]
             two += 1
         if thai_language:
             # the Thai complex-script language, only where the caller asked for it (ADR 0038)
@@ -429,8 +448,10 @@ def _split_run(inner: bytes, font: bytes, counts: dict[str, int], thai_language:
         return None
     # each piece has the list under its own start tag, which may declare a prefix its elements use
     rpr = None if rpr_raw is None else RPR_START.match(rpr_raw)
-    if rpr is None or rpr.group(1):
+    if rpr is None:
         rpr_start, rpr_inner = b"<w:rPr>", b""
+    elif rpr.group(1):
+        rpr_start, rpr_inner = rpr.group(0)[:-2] + b">", b""
     else:
         rpr_start, rpr_inner = rpr.group(0), rpr_raw[rpr.end():-len(b"</w:rPr>")]
     if _right_to_left(rpr_inner):
@@ -442,8 +463,12 @@ def _split_run(inner: bytes, font: bytes, counts: dict[str, int], thai_language:
                                                         thai_language and any(is_thai(c) for c in piece))
         for key, n in (("2", two), ("5", five), ("thai-language", marked), ("unmarked", unmarked)):
             counts[key] = counts.get(key, 0) + n
-        # a list that held nothing stays as it came; one that held the mark alone goes with it
-        head = rpr_start + new_body + b"</w:rPr>" if new_body else b"" if unmarked or rpr_raw is None else rpr_raw
+        # a list that held nothing stays as it came; one that held the mark alone goes with it, unless
+        # its own tag says something
+        if new_body or unmarked and _says_more(rpr_start):
+            head = rpr_start + new_body + b"</w:rPr>"
+        else:
+            head = b"" if unmarked or rpr_raw is None else rpr_raw
         out.append((head, topen + _escape(piece.encode("utf-8")) + b"</w:t>"))
     counts["split"] = counts.get("split", 0) + 1
     return out
@@ -541,7 +566,7 @@ def _fix_run(inner: bytes, font: bytes, counts: dict[str, int], thai_language: b
     counts["5"] = counts.get("5", 0) + five
     counts["thai-language"] = counts.get("thai-language", 0) + marked
     counts["unmarked"] = counts.get("unmarked", 0) + unmarked
-    if new_body:
+    if new_body or unmarked and _says_more(start):
         return start + new_body + end, inner[rest_from:]
     # a list that held nothing stays as it came; one that held the mark alone goes with it
     return b"" if unmarked else inner[:rest_from], inner[rest_from:]
