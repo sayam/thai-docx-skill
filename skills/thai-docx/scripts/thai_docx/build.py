@@ -237,6 +237,9 @@ def image_reader(md_dir: str, allow_dirs: list[str], at_root: bool = False, out_
             raise BuildError(network)  # judged as written: looking it up is what reaches the host
         if len(given.encode("utf-8", "surrogatepass")) > MAX_PATH:
             raise BuildError("image '" + src + "': cannot be read")
+        why = package.misread(given)
+        if why is not None:
+            raise BuildError("image '" + src + "': " + why)
         try:
             path = real_path(given if os.path.isabs(given) else md_dir + os.sep + given, refuse_network=True)
         except NetworkPath:

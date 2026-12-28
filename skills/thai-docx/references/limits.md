@@ -284,7 +284,9 @@ XML in one part of the file. A short Markdown asks for that by using one thing o
 **Refused before anything is read:** a Markdown file larger than 16 MiB, or one that is not a
 regular file (a FIFO, a device); an output path that is the Markdown file itself, or whose
 `.partial` is — the name the file is written under first; an argument that
-is not UTF-8 text.
+is not UTF-8 text. A computer set to an older encoding, TIS-620 or Latin-1, has Python read names by it:
+an argument or a picture's path in Thai is then refused, and `python3 -X utf8` in place of
+`python3` reads it. An ASCII one works as it is, and so does Node.js with either.
 
 **A picture is fitted to the page** — to the text width, and to the text height too, so a tall
 one no longer runs off the page. Its bytes are written as they came: the build neither resamples

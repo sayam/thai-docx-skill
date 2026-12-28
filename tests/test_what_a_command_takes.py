@@ -334,6 +334,45 @@ def test_an_argument_in_another_encoding_is_refused_the_same_way(tmp_path):
     assert not (tmp_path / "out.docx").exists()
 
 
+
+ASCII_ONLY = {"LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"}
+
+
+@pytest.mark.skipif(not POSIX or sys.platform == "darwin", reason="names are always read as UTF-8 there")
+def test_a_python_that_does_not_read_names_as_utf_8_says_so_and_how_to_start_it(tmp_path):
+    """A computer set to an older encoding, TIS-620 or Latin-1, has Python read names and values by it.
+    A Thai one was refused as "not UTF-8 text", which it was; the reason and the way out are said now,
+    for an argument and for a picture the document names. An ASCII name works as before."""
+    (tmp_path / "in.md").write_text("ก\n", encoding="utf-8")
+    (tmp_path / "รูป.md").write_text("ก\n", encoding="utf-8")
+    (tmp_path / "picture.md").write_text("![กราฟ](รูป.png)\n", encoding="utf-8")
+    shutil.copy(FIXTURES / "pixel.png", tmp_path / "รูป.png")
+    why = "this Python reads names as ascii, not UTF-8; start it as python3 -X utf8"
+    for args, said in ((["build", "รูป.md", "out.docx"], "argument 2 cannot be read: " + why),
+                       (["build", "in.md", "out.docx", "--header", "ลับ"], "argument 5 cannot be read: " + why),
+                       (["build", "picture.md", "out.docx"], "image 'รูป.png': " + why)):
+        code, result = one(PY, args, tmp_path, ASCII_ONLY)
+        assert (code, result["error"]) == (2, said), args
+        assert not (tmp_path / "out.docx").exists()
+        assert one([PY[0], "-X", "utf8", *PY[1:]], args, tmp_path, ASCII_ONLY)[0] == 0, args
+        (tmp_path / "out.docx").unlink()
+    assert one(PY, ["build", "in.md", "out.docx"], tmp_path, ASCII_ONLY)[0] == 0
+
+
+def test_a_value_read_as_latin_1_is_never_written(tmp_path, monkeypatch, capsys):
+    """Every byte is a letter in Latin-1, so nothing told a value misread by it: `--header ส` came to
+    be `à¸ª` in the file, with exit 0."""
+    sys.path.insert(0, PY[1].rsplit(os.sep, 1)[0])
+    from thai_docx import __main__
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "in.md").write_text("ก\n", encoding="utf-8")
+    args = ["build", "in.md", "out.docx", "--header", "ส".encode().decode("latin-1")]
+    monkeypatch.setattr(sys, "getfilesystemencoding", lambda: "iso8859-1")
+    assert __main__.main(args) == 2 and not (tmp_path / "out.docx").exists()
+    assert "reads names as iso8859-1, not UTF-8" in json.loads(capsys.readouterr().out)["error"]
+
+
 def test_a_number_too_long_for_a_float_is_refused_not_a_traceback(tmp_path):
     (tmp_path / "in.md").write_text("ก\n", encoding="utf-8")
     long = "1" + "0" * 400
