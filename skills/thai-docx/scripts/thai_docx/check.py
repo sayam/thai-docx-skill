@@ -398,7 +398,7 @@ def part_roles(names: list[str], tree_of) -> dict:
 def part_roles_of(parts: dict[str, bytes]) -> dict:
     """`part_roles` for a package the checker has already read without a finding that refuses it."""
     def tree_of(name: str):
-        if not name.endswith(".rels") or name not in parts:
+        if not _ascii_lower(name).endswith(".rels") or name not in parts:
             return None
         try:
             return parsed(parts[name])
