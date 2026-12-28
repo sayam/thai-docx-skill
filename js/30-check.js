@@ -414,7 +414,7 @@ function partRoles(names, treeOf) {
 // partRoles for a package the checker has already read without a finding that refuses it.
 function partRolesOf(parts) {
   return partRoles([...parts.keys()], (name) => {
-    if (!name.endsWith(".rels") || !parts.has(name)) return null;
+    if (!asciiLower(name).endsWith(".rels") || !parts.has(name)) return null;
     const text = fromUtf8(parts.get(name));
     if (text === null) return null;
     try {

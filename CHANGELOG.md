@@ -80,6 +80,9 @@ before two applications were read; the exception and what is owed are in
   `python3 -X utf8`. It was refused as "not UTF-8 text", and with Latin-1 it could be taken: `--header ส` was
   written as three Latin letters with exit 0, in 0.3.5 too. An ASCII name works as before, and Node.js was
   never touched by it (`tests/test_what_a_command_takes.py::test_a_value_read_as_latin_1_is_never_written`).
+- `repair` reads a part's relationships under a name in any case, as `check` does: with `document.xml.RELS` a
+  header under a name of its own was found by `check` and left as it came by `repair`
+  (`tests/test_check_reads_the_whole_package.py::test_a_header_found_by_relationships_named_in_upper_case_is_repaired`).
 - A link with no text between its brackets, `[](url "title")`, is named by its line and its address: a
   reader is shown no link. Both went from the document with nothing said, in 0.3.5 too
   (`tests/test_markdown.py::test_a_link_with_no_text_is_named`).

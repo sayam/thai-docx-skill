@@ -2807,3 +2807,10 @@
   test:
     - tests/test_what_a_command_takes.py::test_a_python_that_does_not_read_names_as_utf_8_says_so_and_how_to_start_it
     - tests/test_what_a_command_takes.py::test_a_value_read_as_latin_1_is_never_written
+
+- id: V36-25
+  what: "check found a header through relationships whose part is named document.xml.RELS and repair did not, so the header kept the finding that check named"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_check_reads_the_whole_package.py::test_a_header_found_by_relationships_named_in_upper_case_is_repaired

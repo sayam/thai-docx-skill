@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import zipfile
 
+import pytest
+
 from docx_fixture import REVISION, RUN_PROPS, W, good, pack, replaced
 from growth import in_proportion
 from test_what_a_command_takes import UNMEASURED, _node, both  # noqa: F401  the fixture runs here too
@@ -178,6 +180,18 @@ def test_a_part_named_in_upper_case_is_read(tmp_path):
                          "<w:p><w:r><w:rPr><w:noProof/></w:rPr><w:t>หัวกระดาษ</w:t></w:r></w:p>")
     code, result = checked(tmp_path, parts)
     assert code == 1 and sorted(codes(result)) == [("2", "word/header1.XML"), ("3", "word/header1.XML")], result
+    assert repaired(tmp_path, parts) == {"2": 1, "3": 1}
+
+
+@pytest.mark.parametrize("ending", [".rels", ".RELS", ".Rels"])
+def test_a_header_found_by_relationships_named_in_upper_case_is_repaired(tmp_path, ending):
+    """`check` found the header by them and `repair` did not: the finding named the part, and the
+    repair answered that nothing there is a repair it makes."""
+    parts = _with_header(good(), "word/running.xml",
+                         "<w:p><w:r><w:rPr><w:noProof/></w:rPr><w:t>หัวกระดาษ</w:t></w:r></w:p>")
+    parts = {name.replace("document.xml.rels", "document.xml" + ending): data for name, data in parts.items()}
+    code, result = checked(tmp_path, parts)
+    assert code == 1 and sorted(codes(result)) == [("2", "word/running.xml"), ("3", "word/running.xml")], result
     assert repaired(tmp_path, parts) == {"2": 1, "3": 1}
 
 
