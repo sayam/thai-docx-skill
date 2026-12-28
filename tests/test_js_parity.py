@@ -877,7 +877,7 @@ def _scenarios(tmp: pathlib.Path) -> list[list[str]]:
         ["repair", "not-a-zip.docx", "nope.docx"],
         ["repair", "missing.docx", "nope.docx"],
         ["repair", "legacy.docx"],                          # one path is not two
-        ["repair", "legacy.docx", "dir.md"],                # a path that cannot be written
+        ["repair", "legacy.docx", "doc/dir.md"],            # a path that cannot be written: a folder
         ["repair", "cut.docx.partial", "./cut.docx"],
         ["check", "doc"],
         ["check"],
@@ -960,16 +960,23 @@ def _scenarios(tmp: pathlib.Path) -> list[list[str]]:
     ]
 
 
+# every file a scenario may leave beside its input: compared, and gone before the next run
+LEFT = ("out.docx", "ผล.docx", "shared.json", "repaired.docx", "ordered.docx")
+
+
 def _run(cmd: list[str], args: list[str], cwd: pathlib.Path) -> tuple:
-    for leftover in ("out.docx", "ผล.docx", "shared.json"):
+    for leftover in LEFT:
         (cwd / leftover).unlink(missing_ok=True)
+    before = set(os.listdir(cwd))
     # both implementations start each run from the same home: profiles saved or imported
     # by one must not be there for the other (ADR 0024)
     shutil.rmtree(cwd / "home", ignore_errors=True)
     env = {**os.environ, "HOME": str(cwd / "home"), "USERPROFILE": str(cwd / "home")}
     # a bounded wait: a path walk that never ends must fail this test, not hang the job
     done = subprocess.run(cmd + args, cwd=cwd, capture_output=True, timeout=60, env=env)
-    written = {name: (cwd / name).read_bytes() for name in ("out.docx", "ผล.docx", "shared.json") if (cwd / name).exists()}
+    left = set(os.listdir(cwd)) - before - {"home"}
+    assert left <= set(LEFT), f"{args}: a file no comparison reads: {sorted(left - set(LEFT))}"
+    written = {name: (cwd / name).read_bytes() for name in sorted(left)}
     home = cwd / "home" / ".thai-docx" / "profiles"
     written.update({"home/" + p.name: p.read_bytes() for p in sorted(home.glob("*.json"))} if home.is_dir() else {})
     return done.returncode, done.stdout.decode("utf-8"), done.stderr.decode("utf-8"), written
@@ -1100,6 +1107,11 @@ def test_command_line_is_the_same(tmp_path):
         assert py[2] == "", f"{args}: python wrote to stderr: {py[2][-800:]}"
         assert py == js, f"{args}:\n python: {py[:3]}\n     js: {js[:3]}"
         runs.append((args, py))
+    # a repair that says it wrote a file left one, and one with nothing to repair left none
+    repaired = [(a[2], code, written) for a, (code, _out, _err, written) in runs if a[:1] == ["repair"] and len(a) == 3]
+    assert [name for name, _, written in repaired if written] == ["repaired.docx", "ordered.docx"]
+    assert all(list(written) == [name] for name, _, written in repaired if written)
+    assert [code for name, code, _ in repaired if name == "doc/dir.md"] == [2]
     codes = {tuple(a[:1]) + (code,) for a, (code, *_rest) in runs}
     assert {("build", 0), ("build", 2), ("check", 0), ("check", 1), ("check", 2)} <= codes  # build exits 1 only on a writer defect
     default = next(r for a, r in runs if a == ["build", "doc/in.md", "out.docx"])

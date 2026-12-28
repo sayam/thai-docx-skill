@@ -12,10 +12,12 @@ broken in one implementation or both.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pathlib
 import shutil
+import stat
 import subprocess
 import sys
 import zipfile
@@ -55,17 +57,32 @@ def one(cli: list[str], args: list[str], cwd: pathlib.Path, env: dict | None = N
     return done.returncode, json.loads(lines[0])
 
 
+def files_of(cwd: pathlib.Path) -> dict:
+    """Each regular file straight under `cwd`, and what tells it was written again."""
+    stats = {p.name: p.lstat() for p in cwd.iterdir()} if cwd.is_dir() else {}
+    return {name: (s.st_ino, s.st_mtime_ns, s.st_size) for name, s in stats.items() if stat.S_ISREG(s.st_mode)}
+
+
 def both(args: list[str], cwd: pathlib.Path, env: dict | None = None, setup=None) -> tuple[int, dict]:
-    """The one answer both implementations give; a difference fails here. Each starts from an
-    empty home, then `setup`, so what one saves is not there for the other."""
-    answers = []
+    """The one answer both implementations give, and the same bytes in the files they write; a
+    difference fails here. Each starts from an empty home, then `setup`, and with no file the other
+    made, so what one writes is not there for the other."""
+    answers, wrote = [], []
     for cli in (PY, JS):
         shutil.rmtree(cwd / "home", ignore_errors=True)
         if setup is not None:
             setup()
+        before = files_of(cwd)
         answers.append(one(cli, args, cwd, env))
+        changed = [name for name, was in files_of(cwd).items() if before.get(name) != was]
+        wrote.append({name: hashlib.sha256((cwd / name).read_bytes()).hexdigest() for name in changed})
+        if cli is PY:
+            for name in changed:
+                if name not in before:
+                    (cwd / name).unlink()
     py, js = answers
     assert py == js, f"{args}:\n python: {py}\n     js: {js}"
+    assert wrote[0] == wrote[1], f"{args}: the files written differ: {wrote}"
     return py
 
 

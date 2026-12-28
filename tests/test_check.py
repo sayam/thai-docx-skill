@@ -457,3 +457,46 @@ def test_an_expat_that_refuses_a_name_of_the_table_is_told():
     import measure_xml_names
     assert measure_xml_names.refused({"start": [[0x2D, 0x2D]], "char": [[0x2D, 0x2D], [0x20, 0x21]]}) == [
         "U+002D opening a name", "U+0021 in a name"]
+
+
+FONTS_WITH_THAI = """
+    angsana new, angsanaupc, anuphan, arial unicode ms, athiti, ayuthaya, bai jamjuree, browallia new, browalliaupc,
+    chakra petch, charm, charmonman, chonburi, cordia new, cordiaupc, dilleniaupc, eucrosiaupc, fahkwang, freesiaupc,
+    garuda, ibm plex sans thai, ibm plex sans thai looped, irisupc, itim, jasmineupc, k2d, kanit, kinnari, kodchasan,
+    kodchiangupc, koho, krub, krungthep, laksaman, leelawadee, leelawadee ui, libre sarabun, lilyupc, loma, maitree, mali,
+    microsoft sans serif, mitr, niramit, norasi, noto sans thai, noto sans thai looped, noto sans thai ui, noto serif thai,
+    pattaya, pridi, prompt, purisa, sarabun, sathu, sawasdee, segoe ui, silom, sriracha, srisakdi, tahoma, taviraj,
+    th baijam, th chakra petch, th charm of au, th charmonman, th fah kwang, th k2d july8, th kodchasal, th koho, th krub,
+    th mali grade6, th niramit as, th sarabun new, th sarabun psk, th sarabunpsk, th srisakdi, thasadith, thonburi,
+    tlwg typist, tlwg typo, tlwgmono, trirong, umpush, waree
+"""
+
+
+def test_the_fonts_known_to_carry_thai_are_these():
+    """A name lost from the table warned of a font that carries Thai, `Kanit`, and no test saw it: the
+    list is what the maintainer knows, so a change of it is made here as well."""
+    from thai_docx import ooxml
+
+    assert ooxml.THAI_FONTS == {name.strip() for name in FONTS_WITH_THAI.replace("\n", " ").split(",")}
+
+
+@pytest.mark.parametrize("first,last,scripts", [
+    (0x0590, 0x08FF, "Hebrew to Arabic Extended-A"), (0x0900, 0x0DFF, "Devanagari to Sinhala"), (0x0E00, 0x0FFF, "Thai, Lao, Tibetan"),
+    (0x1000, 0x109F, "Myanmar"), (0x1780, 0x17FF, "Khmer"), (0x19E0, 0x19FF, "Khmer Symbols"), (0xA8E0, 0xA8FF, "Devanagari Extended"),
+    (0xA9E0, 0xA9FF, "Myanmar Extended-B"), (0xAA60, 0xAA7F, "Myanmar Extended-A"),
+    (0xFB1D, 0xFDFF, "Hebrew and Arabic Presentation Forms-A"), (0xFE70, 0xFEFF, "Arabic Presentation Forms-B")])
+def test_each_complex_script_is_marked_from_its_first_character_to_its_last(first, last, scripts):
+    """The ends come from Unicode's blocks and not from the table, which the other tests read to know
+    what to ask: a range cut to its first character left the rest unmarked with every test green."""
+    from thai_docx import ooxml
+
+    assert (first, last) in ooxml.COMPLEX_SCRIPT, scripts
+    assert all(ooxml.is_complex(chr(cp)) for cp in range(first, last + 1)), scripts
+
+
+def test_no_script_is_marked_but_those():
+    from thai_docx import ooxml
+
+    assert len(ooxml.COMPLEX_SCRIPT) == 11
+    assert not any(ooxml.is_complex(chr(cp)) for cp in (0x058F, 0x10A0, 0x177F, 0x1800, 0x19DF, 0x1A00, 0xA8DF, 0xA900, 0xA9DF, 0xAA00,
+                                                        0xAA5F, 0xAA80, 0xFB1C, 0xFE00, 0xFE6F, 0xFF00))

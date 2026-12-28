@@ -83,6 +83,13 @@ before two applications were read; the exception and what is owed are in
 - `repair` reads a part's relationships under a name in any case, as `check` does: with `document.xml.RELS` a
   header under a name of its own was found by `check` and left as it came by `repair`
   (`tests/test_check_reads_the_whole_package.py::test_a_header_found_by_relationships_named_in_upper_case_is_repaired`).
+- Four holds of the tests are tighter, and none found a fault behind it: the tables of fonts, of characters'
+  names and of complex scripts are said a second time where a test reads them; the files both command lines
+  write are compared byte for byte, `repair`'s among them; what the build refuses of the documents put to
+  cmark-gfm is counted by its reason; and an escaped backslash is held to the end of its line (V36-26 to V36-29;
+  `tests/test_js_parity.py::test_command_line_is_the_same`,
+  `tests/test_check.py::test_the_fonts_known_to_carry_thai_are_these`,
+  `tests/test_oracle.py::test_gfm_dialect_matches_cmark_gfm`, `tests/test_markdown.py::test_escapes_and_entities`).
 - A link with no text between its brackets, `[](url "title")`, is named by its line and its address: a
   reader is shown no link. Both went from the document with nothing said, in 0.3.5 too
   (`tests/test_markdown.py::test_a_link_with_no_text_is_named`).
