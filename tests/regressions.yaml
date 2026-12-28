@@ -2814,3 +2814,35 @@
   found_by: outside-review
   test:
     - tests/test_check_reads_the_whole_package.py::test_a_header_found_by_relationships_named_in_upper_case_is_repaired
+
+- id: V36-26
+  what: "three tables of assets/ were held by no test that did not read them first: Kanit lost from the Thai fonts, Aogon from the names of characters and all but the first Khmer symbol from the complex scripts left every test passing"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_check.py::test_the_fonts_known_to_carry_thai_are_these
+    - tests/test_check.py::test_each_complex_script_is_marked_from_its_first_character_to_its_last
+    - tests/test_check.py::test_no_script_is_marked_but_those
+    - tests/test_markdown.py::test_the_names_of_characters_are_those_of_html
+
+- id: V36-27
+  what: "the tests that run both command lines compared what they said and not every file they wrote: repair in one of the two could leave no file, or another's, and the comparison passed"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_js_parity.py::test_command_line_is_the_same
+    - tests/test_what_a_command_takes.py::test_repair_adds_to_an_element_that_closes_with_an_end_tag
+
+- id: V36-28
+  what: "the comparison with cmark-gfm passed over every document the build refused, whatever for, so a table refused by mistake was a document not compared"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_oracle.py::test_gfm_dialect_matches_cmark_gfm
+
+- id: V36-29
+  what: "the test of backslash escapes held how its answer begins and not how it ends, so an escaped backslash lost from the text passed it"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_markdown.py::test_escapes_and_entities

@@ -4,14 +4,17 @@
 (ADR 0015): commonmark.js on CommonMark-only text, cmark-gfm on GFM text.
 
 Every document is generated from a fixed seed, so a failure names a seed that
-reproduces it. A mismatch passes only when known_divergence() names it; a
-refusal passes only when the reference shows the raw HTML the build refuses.
+reproduces it. A mismatch passes only when known_divergence() names it. A
+refusal passes in the first corpus only when the reference shows the raw HTML
+the build refuses, and in the second only as one of the refusals counted here.
 The large campaigns behind these samples are recorded in docs/evidence/.
 """
 
 from __future__ import annotations
 
+import collections
 import os
+import re
 import shutil
 
 import pytest
@@ -51,20 +54,31 @@ def test_core_dialect_matches_commonmark_js():
     assert unexplained == [], f"differs from commonmark.js: seeds {unexplained[:10]}"
 
 
+# what the build refuses of the second corpus, by its reason: a document refused for another reason, or
+# one more or fewer for these, is a change of what the build takes, and is made here as well
+GFM_REFUSED = {
+    "footnote [^…] refers to footnote [^…] in its own text": 45,
+    "footnote [^…] is defined twice": 1,
+    "table row has 3 cells": 1,
+}
+
+
 def test_gfm_dialect_matches_cmark_gfm():
     oracle.gfm_task_presence_only[0] = True
     try:
-        unexplained = []
+        unexplained, refused = [], collections.Counter()
         for seed in range(GFM_DOCS):
             text = oracle.generate_gfm(seed)
             try:
                 doc = md.parse(text)
-            except md.Unsupported:
+            except md.Unsupported as exc:
+                refused[re.sub(r"\[\^[^\]]*\]", "[^…]", exc.what.split(";")[0])] += 1
                 continue
             ours, ref = oracle.ours_canon(doc), oracle.gfm_canon(text)
             if ours != ref and oracle.known_divergence(text, ours, ref) is None:
                 unexplained.append(seed)
         assert unexplained == [], f"differs from cmark-gfm outside the named divergences: seeds {unexplained[:10]}"
+        assert refused == GFM_REFUSED
     finally:
         oracle.gfm_task_presence_only[0] = False
 

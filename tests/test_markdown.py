@@ -126,8 +126,15 @@ def test_code_span_keeps_markup_and_strips_one_padding_space():
 
 
 def test_escapes_and_entities():
-    assert (inl(r"\*not\* &amp; &#169; &copy; &bogus; \\") == [(r"*not* & © © &bogus; \ ", "", None)][:1]
-            or inl(r"\*not\* &amp; &#169; &copy; &bogus; \\")[0][0].startswith("*not* & © © &bogus;"))
+    assert inl(r"\*not\* &amp; &#169; &copy; &bogus; \\") == [("*not* & © © &bogus; \\", "", None)]
+
+
+def test_the_names_of_characters_are_those_of_html():
+    """The table is HTML's own, and the tests that read it to know what to ask shrink with it: a name
+    lost from it left `&Aogon;` standing in the text, with no warning and every test green."""
+    from html.entities import html5
+
+    assert md.ENTITIES == {name[:-1]: value for name, value in html5.items() if name.endswith(";")}
 
 
 def test_links_inline_reference_collapsed_shortcut():

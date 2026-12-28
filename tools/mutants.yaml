@@ -5517,3 +5517,80 @@
     - tests/test_check_reads_the_whole_package.py::test_a_header_found_by_relationships_named_in_upper_case_is_repaired
   holds:
     - V36-25
+
+- id: a-thai-font-is-lost
+  file: skills/thai-docx/assets/ooxml.json
+  find: |-
+    "kanit",
+  replace: |-
+    "kanit-not-shipped",
+  test:
+    - tests/test_check.py::test_the_fonts_known_to_carry_thai_are_these
+  holds:
+    - V36-26
+
+- id: a-name-of-a-character-is-lost
+  file: skills/thai-docx/assets/entities.json
+  find: |-
+    "Aogon":
+  replace: |-
+    "Aogonx":
+  test:
+    - tests/test_markdown.py::test_the_names_of_characters_are_those_of_html
+  holds:
+    - V36-26
+
+- id: a-complex-script-is-cut-to-its-first-character
+  file: skills/thai-docx/assets/ooxml.json
+  find: |-
+    6655
+  replace: |-
+    6624
+  test:
+    - tests/test_check.py::test_each_complex_script_is_marked_from_its_first_character_to_its_last
+  holds:
+    - V36-26
+
+- id: js-repair-writes-under-another-name
+  file: js/90-entry.js
+  find: |-
+    writeWhole(fs, outPath, out);
+  replace: |-
+    writeWhole(fs, outPath + "x", out);
+  test:
+    - tests/test_js_parity.py::test_command_line_is_the_same
+  holds:
+    - V36-27
+
+- id: repair-says-it-wrote-and-did-not
+  file: skills/thai-docx/scripts/thai_docx/repair.py
+  find: |-
+    package.write_whole(out_path, out)
+  replace: |-
+    pass
+  test:
+    - tests/test_what_a_command_takes.py::test_repair_adds_to_an_element_that_closes_with_an_end_tag
+  holds:
+    - V36-27
+
+- id: a-table-row-two-cells-short-is-refused
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    if len(cells) > width:
+  replace: |-
+    if len(cells) > width or width - len(cells) > 1:
+  test:
+    - tests/test_oracle.py::test_gfm_dialect_matches_cmark_gfm
+  holds:
+    - V36-28
+
+- id: an-escaped-backslash-is-dropped
+  file: skills/thai-docx/scripts/thai_docx/markdown.py
+  find: |-
+    block.append_child(_text(subj[self.pos]))
+  replace: |-
+    block.append_child(_text("" if subj[self.pos] == chr(92) else subj[self.pos]))
+  test:
+    - tests/test_markdown.py::test_escapes_and_entities
+  holds:
+    - V36-29
