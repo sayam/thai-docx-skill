@@ -2799,3 +2799,11 @@
   found_by: outside-review
   test:
     - tests/test_build_writes_what_it_was_given.py::test_a_heading_before_the_first_appendix_names_no_list
+
+- id: V36-24
+  what: "on a computer set to an older encoding Python read names and values by it: a Thai file name was refused as not UTF-8 text, which it was, and with Latin-1 a header of one Thai letter came to be three Latin ones in the file, with exit 0"
+  class: C1
+  found_by: outside-review
+  test:
+    - tests/test_what_a_command_takes.py::test_a_python_that_does_not_read_names_as_utf_8_says_so_and_how_to_start_it
+    - tests/test_what_a_command_takes.py::test_a_value_read_as_latin_1_is_never_written

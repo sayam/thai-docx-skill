@@ -24,9 +24,9 @@ sys.dont_write_bytecode = True
 if __package__ in (None, ""):
     # `python3 scripts/thai_docx …` runs this file as a script, not a package.
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-    from thai_docx import build, check, grill, profiles, repair
+    from thai_docx import build, check, grill, package, profiles, repair
 else:
-    from . import build, check, grill, profiles, repair
+    from . import build, check, grill, package, profiles, repair
 
 
 COMMANDS = {"check": check.main, "build": build.main, "repair": repair.main, "profile": profiles.main, "grill": grill.main}
@@ -45,6 +45,10 @@ def refuse(message: str, code: int) -> int:
 
 
 def main(argv: list[str]) -> int:
+    for i, arg in enumerate(argv):
+        why = package.misread(arg)
+        if why is not None:
+            return refuse("argument " + str(i + 1) + " cannot be read: " + why, 2)
     bad = next((i for i, arg in enumerate(argv) if not_text(arg)), None)
     if bad is not None:
         return refuse("argument " + str(bad + 1) + " is not UTF-8 text; a name or value in another encoding cannot be read", 2)

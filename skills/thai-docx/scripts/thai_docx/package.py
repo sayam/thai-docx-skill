@@ -11,6 +11,7 @@ from __future__ import annotations
 import errno
 import os
 import stat
+import sys
 import zlib
 
 from .deflate import deflate
@@ -34,6 +35,16 @@ def os_error(exc: OSError, otherwise: str = "cannot be read") -> str:
     if isinstance(exc, NotRegularFile):
         return "not a regular file"
     return _OS_ERRORS.get(exc.errno, otherwise)
+
+
+def misread(name: str) -> str | None:
+    """Why a name or value outside ASCII is not the one given, or None. Started on a computer set to
+    an older encoding, Python reads names by it — every byte a letter in Latin-1, so nothing in the
+    text tells. Node reads UTF-8 whatever the computer is set to, and has no such refusal."""
+    encoding = sys.getfilesystemencoding()
+    if name.isascii() or encoding.lower().replace("-", "") == "utf8":
+        return None
+    return "this Python reads names as " + encoding + ", not UTF-8; start it as python3 -X utf8"
 
 
 PARTIAL = ".partial"  # what write_whole adds to a path until the file is whole

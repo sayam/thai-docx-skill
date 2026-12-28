@@ -75,6 +75,11 @@ before two applications were read; the exception and what is owed are in
   number without the flag. It named the appendices' list in a file that defines none, and `check` passed it;
   0.3.5 did the same. No golden holds such a heading
   (`tests/test_build_writes_what_it_was_given.py::test_a_heading_before_the_first_appendix_names_no_list`).
+- Started on a computer set to an older encoding, TIS-620 or Latin-1, Python reads names and values by it.
+  A Thai argument, or a picture the document names in Thai, is refused with that reason and the way out,
+  `python3 -X utf8`. It was refused as "not UTF-8 text", and with Latin-1 it could be taken: `--header ส` was
+  written as three Latin letters with exit 0, in 0.3.5 too. An ASCII name works as before, and Node.js was
+  never touched by it (`tests/test_what_a_command_takes.py::test_a_value_read_as_latin_1_is_never_written`).
 - A link with no text between its brackets, `[](url "title")`, is named by its line and its address: a
   reader is shown no link. Both went from the document with nothing said, in 0.3.5 too
   (`tests/test_markdown.py::test_a_link_with_no_text_is_named`).
